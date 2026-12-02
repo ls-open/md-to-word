@@ -11,47 +11,12 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from lxml import etree
-
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
-from md_to_word.template.core import (
-    _PPR_ORDER,
-    _RPR_ORDER,
-    _SECTPR_ORDER,
-    _SETTINGS_ORDER,
-    _STYLE_ORDER,
-    _TBLPR_ORDER,
-    _TCPR_ORDER,
-)
+
+from _ooxml_order import assert_ooxml_order
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PRESET = REPO_ROOT / "src" / "md_to_word" / "presets" / "zh-academic.txt"
-W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-_TRPR_ORDER = [
-    "cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter",
-    "cantSplit", "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden",
-]
-_TBLBORDERS_ORDER = ["top", "left", "bottom", "right", "insideH", "insideV"]
-_PBDR_ORDER = ["top", "left", "bottom", "right", "between", "bar"]
-_TBLSTYLEPR_ORDER = ["pPr", "rPr", "tblPr", "trPr", "tcPr"]
-_TCMAR_ORDER = ["top", "left", "bottom", "right"]
-ORDERS = {
-    "pPr": _PPR_ORDER,
-    "rPr": _RPR_ORDER,
-    "sectPr": _SECTPR_ORDER,
-    "tblPr": _TBLPR_ORDER,
-    "tcPr": _TCPR_ORDER,
-    "trPr": _TRPR_ORDER,
-    "tblBorders": _TBLBORDERS_ORDER,
-    "tcBorders": _TBLBORDERS_ORDER,
-    "pBdr": _PBDR_ORDER,
-    "tblStylePr": _TBLSTYLEPR_ORDER,
-    "tcMar": _TCMAR_ORDER,
-    "numPr": ["ilvl", "numId"],
-    "style": _STYLE_ORDER,
-    "settings": _SETTINGS_ORDER,
-    "numbering": ["abstractNum", "num"],
-}
 
 MANUSCRIPT = """{{< section 封面 >}}
 
@@ -109,15 +74,5 @@ def test_one_combined_document_has_no_order_violations(tmp_path: Path) -> None:
     assert "<w:keepNext" in document_xml
     assert "headerReference" in document_xml and "footerReference" in document_xml
 
-    for part in archive.namelist():
-        if not part.endswith(".xml"):
-            continue
-        try:
-            root = etree.fromstring(archive.read(part))
-        except etree.XMLSyntaxError:
-            continue
-        for name, order in ORDERS.items():
-            for element in root.iter(W + name):
-                seq = [etree.QName(child).localname for child in element]
-                known = [order.index(tag) for tag in seq if tag in order]
-                assert known == sorted(known), (part, name, seq)
+    archive.close()
+    assert_ooxml_order(out)

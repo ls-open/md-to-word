@@ -20,6 +20,8 @@ from docx import Document
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
 from md_to_word.template.base_inject import inspect_base
 
+from _ooxml_order import assert_ooxml_order
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "testdata" / "base_templates"
 MANIFEST = FIXTURES / "MANIFEST.json"
@@ -307,6 +309,8 @@ def test_real_templates_keep_the_body_identical(
             f"{record['slug']} 本应被拒绝，却成功导出了")
         successes += 1
         Document(with_base)  # 产物仍是合法 docx
+        # 真实底模带来的页眉/页脚/批注都要经得起顺序扫描，不只看正文文本。
+        assert_ooxml_order(with_base)
         assert _tail(with_base, marker) == _tail(reference, marker), record["slug"]
 
         ref_rows = _table_rows(reference)

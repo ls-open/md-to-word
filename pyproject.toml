@@ -87,6 +87,8 @@ md_to_word = [
 [tool.pytest.ini_options]
 # 裸 `pytest` 只收 tests/：仓库根下的临时脚本、构建副本不该混进同一份结果。
 testpaths = ["tests"]
+# 测试之间共用的小工具（如 OOXML 顺序扫描）；不装成包，也不从 src 里出。
+pythonpath = ["tests"]
 # marker 拼错（`wrod`）要当场报错：CI 用 `-m "not word"` 排除，拼错的测试会被当普通
 # 测试放进 CI，直到它真的去启动 Word 才红。
 addopts = "--strict-markers"

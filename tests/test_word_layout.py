@@ -27,6 +27,34 @@ HEADER = "表头行号"
 ROWS = 45
 
 
+def _char_boxes(textpage) -> list[tuple[str, float, float, float, float]]:
+    boxes = []
+    for i in range(textpage.count_chars()):
+        ch = textpage.get_text_range(i, 1)
+        try:
+            left, bottom, right, top = textpage.get_charbox(i)
+        except Exception:
+            continue
+        boxes.append((ch, left, bottom, right, top))
+    return boxes
+
+
+def _gap_before(boxes, left: float, bottom: float) -> float | None:
+    """同一行里，关系符前一个可见字形的右缘到关系符左缘的距离。"""
+    candidates = [
+        box for box in boxes
+        if abs(box[2] - bottom) < 2.5
+        and box[3] <= left + 0.05
+        and left - box[3] < 20
+        and not box[0].isspace()
+        and (box[0] != "" or box[3] > box[1])
+    ]
+    if not candidates:
+        return None
+    previous = max(candidates, key=lambda box: box[3])
+    return left - previous[3]
+
+
 def _pdf_pages_text(pdf: Path) -> list[str]:
     import pypdfium2 as pdfium
 
@@ -135,16 +163,66 @@ def test_diverse_equations_alignment_and_same_line_numbering_in_word(tmp_path: P
     try:
         tp = doc[0].get_textpage()
         try:
-            full = tp.get_text_range()
-            # 1) 验证 (1)（回归公式）和 (2)（分式）均未掉行
-            for num in ("(1)", "(2)", "(3)"):
-                assert num in full, full
-            idx_1 = full.find("(1)")
-            y_num1 = tp.get_charbox(idx_1)[1]
-            eq1_pos = full.rfind("=", 0, idx_1)
-            assert eq1_pos != -1
-            y_eq1 = tp.get_charbox(eq1_pos)[1]
-            assert abs(y_num1 - y_eq1) < 3.0, f"(1) 掉行了: y_eq={y_eq1}, y_num={y_num1}"
+            boxes = _char_boxes(tp)
+            from docx import Document
+
+            section = Document(out).sections[0]
+            content_right = (
+                section.page_width - section.right_margin - section.gutter
+            ) / 12700
+
+            # 编号从字符流里认，不能用 get_text_range() 的字符串下标：
+            # PDFium 的文本串会压缩空白，下标与 charbox 对不上。
+            numbers = []
+            for i in range(tp.count_chars() - 2):
+                if (tp.get_text_range(i, 1) == "("
+                        and tp.get_text_range(i + 1, 1).isdigit()
+                        and tp.get_text_range(i + 2, 1) == ")"):
+                    box = tp.get_charbox(i + 2)
+                    if box[2] > content_right - 20:
+                        numbers.append((tp.get_text_range(i + 1, 1), box))
+            assert [num for num, _box in numbers] == ["1", "2", "3"], numbers
+
+            rights = []
+            for num, box in numbers:
+                left, bottom, right, top = box
+                # 字体右缘有留白：中文全角括号约 7pt，所以给 10pt 容差；
+                # 编号被拉回版心中央时会差出 100pt 以上。
+                assert content_right - 10 <= right <= content_right + 2, (
+                    num, right, content_right)
+                rights.append(right)
+
+                # 单行公式的编号应与公式同一水平线。分式/矩阵这类多行公式
+                # 的编号是整块垂直居中，不能要求它和某个等号同线。
+                if num == "1":
+                    center = (bottom + top) / 2
+                    eq_centers = [
+                        (b + t) / 2 for ch, _l, b, _r, t in boxes
+                        if ch == "=" and _l < left
+                    ]
+                    assert eq_centers, "(1) 找不到公式里的等号"
+                    assert min(abs(c - center) for c in eq_centers) < 4.0, (
+                        num, center, eq_centers)
+            assert max(rights) - min(rights) < 1.0, rights
+
+            # aligned：两行等号横坐标一致，且等号前有间距。
+            # `cGp=0` 会排成 `y=`；只看 OMML 结构（等号是第一个 run）看不见。
+            equals = [(l, b, r, t) for ch, l, b, r, t in boxes if ch == "="]
+            pairs = [
+                (first, second)
+                for i, first in enumerate(equals)
+                for second in equals[i + 1:]
+                if abs(first[0] - second[0]) < 0.8
+                and 8 < abs(first[1] - second[1]) < 30
+            ]
+            assert pairs, "aligned 的两行等号没有对齐"
+            for left, bottom, _right, _top in pairs[0]:
+                gap = _gap_before(boxes, left, bottom)
+                assert gap is not None and gap >= 3.0, (left, bottom, gap)
+
+            # 任何字都不能越出版心右缘（长公式裁剪/撑破列宽）。
+            max_right = max((box[3] for box in boxes), default=0)
+            assert max_right <= content_right + 3, (max_right, content_right)
         finally:
             tp.close()
     finally:
