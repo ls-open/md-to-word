@@ -259,3 +259,19 @@ def test_first_page_different_survives_section_breaks(tmp_path: Path) -> None:
         )
     )
     assert all("<w:titlePg" in sect for sect in sections), "分节后第一节的 titlePg 被删了"
+
+
+def test_header_references_come_before_footer_references(tmp_path: Path) -> None:
+    """`CT_SectPr` 的子元素顺序是 schema 强制的：所有 headerReference 在 footerReference 之前。"""
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    out = _docx(tmp_path, "# 一\n\n正文。\n\n{{< section >}}\n\n# 二\n\n正文。\n")
+    root = etree.fromstring(zipfile.ZipFile(out).read("word/document.xml"))
+    checked = 0
+    for sect in root.iter(W + "sectPr"):
+        tags = [etree.QName(child).localname for child in sect]
+        headers = [i for i, tag in enumerate(tags) if tag == "headerReference"]
+        footers = [i for i, tag in enumerate(tags) if tag == "footerReference"]
+        if headers and footers:
+            checked += 1
+            assert max(headers) < min(footers), tags
+    assert checked, "这份稿件没有同时带页眉和页脚引用的节，测试没有覆盖到顺序"

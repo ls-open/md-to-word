@@ -105,7 +105,11 @@ def _write_borders(tbl_pr, sides):
     if old is not None:
         tbl_pr.remove(old)
     borders = ensure_ordered_child(tbl_pr, 'tblBorders', _TBLPR_ORDER)
-    for side, width in sides.items():
+    # 按 schema 顺序写，不能跟 dict 的插入顺序：上下边框常先于左右生成。
+    for side in TABLE_BORDER_SIDES:
+        if side not in sides:
+            continue
+        width = sides[side]
         _add_border(borders, side, 'none' if width is None else _pt_to_border_sz(width))
     return borders
 
@@ -125,7 +129,10 @@ def _write_cell_borders(tbl_style_pr, sides):
     if old is not None:
         tc_pr.remove(old)
     borders = ensure_ordered_child(tc_pr, 'tcBorders', _TCPR_ORDER)
-    for side, width in sides.items():
+    for side in TABLE_BORDER_SIDES:
+        if side not in sides:
+            continue
+        width = sides[side]
         _add_border(borders, side, 'none' if width is None else _pt_to_border_sz(width))
     return borders
 

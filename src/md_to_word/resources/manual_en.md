@@ -78,23 +78,11 @@ md-to-word manuscript.md -o out.docx --verbose                # per-style log, f
 md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx   # see §9.3
 ```
 
-**Choosing the format file — one of three**: pass `-f`; otherwise a file named exactly
-`format.txt` beside the manuscript is used; otherwise a built-in preset — auto-selected by the
-**manuscript's language** (`zh-academic` for Chinese, `en-nature` for every other language). The
-preset list and each preset's setup are in §3.3. No other `.txt` is guessed at — when `format.txt` is absent, any
-other `.txt` beside the manuscript is named in a reminder; pass one with `-f`. Which file was
-used is recorded in `--json`'s `format_source` (`file:` or `preset:`).
+- **Format source, in order**: `-f` > `format.txt` beside the manuscript > built-in preset (Chinese: `zh-academic`; other languages: `en-nature`). Other `.txt` files are not picked up; `--json`'s `format_source` records which one was used (`file:` / `preset:`).
+- **Three language settings are separate**: `--lang` is the message language only; the default preset follows the manuscript's language; the default CSL, cross-reference prefixes and equation-number appearance follow `doc_lang` (format `Proofing language:` first, otherwise the prose).
+- **Encoding**: manuscripts, format files and `.bib` files may be UTF-8 (with or without BOM), UTF-16, GB18030 or a common legacy Chinese/Japanese encoding; a non-UTF-8 file is read with a reminder to save it as UTF-8.
 
-`--lang` changes the **message language** only. The default preset follows the **manuscript's
-prose**; the default CSL, cross-reference prefixes and equation-number appearance follow
-`doc_lang` (the format's `Proofing language:` row wins, otherwise the prose). Neither follows
-`--lang`. Manuscripts, format files and `.bib` files may be UTF-8
-(with or without BOM), UTF-16 or GB18030; a non-UTF-8 file is read and reported, with a reminder to
-save it as UTF-8 for portable Git diffs.
-
-**Exit codes**: `0` done; `1` a manuscript, gate or dependency problem; `2` a usage error; `3` the `.docx` was written
-but `--pdf` was not rendered (not macOS, Word missing, or Word failed to start). `0` means every gate passed — **it does not mean the
-layout has been checked by eye** (§5.3).
+**Exit codes**: `0` done; `1` manuscript/gate/dependency error; `2` usage error; `3` `.docx` written but `--pdf` not rendered. `0` means the gates passed, not that the layout was checked by eye (§5.3).
 
 **`--json`**: for programs and agents. stdout carries one JSON object; progress and errors still go
 to stderr:
@@ -108,25 +96,9 @@ to stderr:
                   "file": "…/paper.md", "line": 7, "message": "…"}]}
 ```
 
-The keys are fixed and do not change between versions; the values of `messages` and `errors` are
-sentences for humans, in the manuscript's language. `messages` holds progress, **reminders** and the
-closing check prompt (one merged line per reminder kind, listing up to eight line numbers), so everything worth
-relaying on a successful run is there — no need to parse stderr. `warnings` is the subset of
-`messages` that are reminders, for consumers that need to tell them apart. `lang` is the message
-language; `doc_lang` is the document language actually used (it decides the default CSL,
-cross-reference prefixes and default equation-number appearance): the format's proofing language
-wins, and the manuscript is used only when the format declares none. `pdf_skip_reason` carries a
-reason code when `--pdf` produced nothing (`no-word`, `not-darwin`, `no-render-script`, `timeout`, `word-error`, ...) and is `null`
-on success. `format_source` is `file:/abs/path` or `preset:zh-academic`. Parse the keys, not the
-wording.
+Keys are fixed. `messages` holds human-readable progress and reminders (one merged line per kind, up to eight line numbers); `warnings` contains only reminders; `lang` is the message language, `doc_lang` the document language, `format_source` `file:/abs/path` or `preset:name`; `pdf_skip_reason` is the reason code when `--pdf` was skipped, else `null`. Parse keys, not wording.
 
-`diagnostics` is the same set of findings as structured data, five fixed keys each: `severity`
-(`error` / `warning`), `code` (a stable identifier such as `gate.image.missing`), `file`, `line`
-(`null` when no single line applies) and `message`. **Branch on `code`**; use `message` for display.
-`--contract --json` returns the full contract: version, guide/manual paths, preset paths and
-`sha256`, accepted style names in both languages, YAML keys, block markers, figure formats, exit
-codes and the exact `--json` keys. A usage error (exit code `2`) happens during argument parsing,
-so no JSON is produced.
+`diagnostics` has five fixed keys per finding: `severity`, `code`, `file`, `line`, `message`. **Branch on `code`**; use `message` for display. `--contract --json` returns the full contract (version, paths, `sha256`, style names, YAML keys, markers, exit codes, key set). A usage error (exit code `2`) produces no JSON.
 
 **Library call**:
 
@@ -176,10 +148,7 @@ To style a paragraph, start the line with `%% Style Name content`:
 ```
 
 - Symbol, style name and content on the same line; **one line is one paragraph and a blank line
-  ends it**; there is no closing symbol — the same layout rule as `# Heading`.
-- Why headings can use a symbol and paragraphs cannot: there are only six heading levels, so the
-  number of `#` characters encodes the level; there are thirty-odd paragraph styles, which a symbol
-  cannot encode, so the name follows the symbol.
+  ends it**; there is no closing symbol.
 - Style names come from the closed vocabulary in §3.4; a wrong name is an error with a line number.
   **Heading styles (`Heading 1` etc.) cannot be written here**; the level is set by `#` only.
 - `Bibliography` cannot be written here either: the reference list is generated from a bibliography
@@ -508,11 +477,7 @@ in print preview.
   widths also take `pt` in English input (`磅` in Chinese input). A font size written as `12磅` is
   an error with the expected form. Note that a bare number after `line-spacing` is a multiple:
   `line-spacing 20` means 20×, not 20 pt — write `line-spacing 20pt` for an exact height.
-- **Indent is a required field on every style line**, and the criterion is not "does this style
-  need an indent" but "would omitting it be silently inherited": once the body declares
-  `indent 2chars`, `Normal` carries it, and every style based on `Normal` without its own
-  declaration inherits the indent. Image paragraphs and text inside tables, pushed right and then
-  centred, **push past the right edge**.
+- **Indent is a required field on every style line**: omitting it inherits `Normal`; image paragraphs and table text pushed right and then centred **push past the right edge**.
 - **`Figure` and `Image Caption` are two different styles**: `Figure` is the paragraph holding the
   image (its alignment is controlled by its style line); `Image Caption` is the caption text.
   Without an indent on `Figure`, the paragraph is pushed right and looks like "the image is not
@@ -655,21 +620,10 @@ pre-flight check → build the style template → read into the document model �
 → content-integrity check → audit the product against the format file line by line
 ```
 
-The style template is generated fresh on every export and never cached, and **styles** have exactly
-one source: the format file.
+The style template is generated fresh on every export; styles come from the format file only.
 
-To check a manuscript without writing a file, run `md-to-word manuscript.md --validate-only`. It
-uses the same format resolution, pre-flight check and **full trial export** as a real run: exit `0`
-means the manuscript and format are exportable, exit `1` carries line-numbered errors. The trial
-export writes only to a temporary directory (style template and `.docx` are created there and then
-removed); no target `.docx` is written.
-Whether the output directory exists and is writable is only known when the file is actually written.
-Pair it with `--json` in CI or agent workflows.
-
-A failed export (pre-flight, writing, or the audit) never leaves a half-written `.docx`: the product
-is built in a temporary file in the same folder and swapped into place only after every gate passes.
-If the target already holds the previous build, it is left untouched and the result says so (code
-`pipeline.stale_output` in `--json` `warnings`), so that file is not mistaken for this run's output.
+- Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` with line-numbered errors. Add `--json` for CI or agents.
+- A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
 
 A `.docx` supplied by an institution, university or journal goes one of two ways:
 
@@ -683,40 +637,15 @@ md-to-word-template template.docx -o format.txt   # reverse-engineered draft; ch
 md-to-word paper.md -f format.txt -o paper.docx
 ```
 
-Only format data is read: paper size, margins, gutter, mirror margins, punctuation compression,
-header/footer distance from the edge, page-number format, document grid, proofing language,
-header/footer text and fields, tables (read from the style the document's tables **actually
-reference** — it need not be called Table), and each style's fonts, size, line spacing, paragraph
-spacing and indent. The export still builds its own template. Multi-section templates (cover, TOC,
-body) work the same way — section breaks are marked in the manuscript with `{{< section >}}`.
+Reads **effective style values**: paper size, margins, gutter, mirror margins, punctuation compression, header/footer distances, page-number format, document grid, proofing language, header/footer text and fields, table styles (the style the tables actually reference), and each style's fonts, size, spacing, indent and alignment after walking `basedOn` and `docDefaults`. The export still builds its own template; mark multi-section templates with `{{< section >}}`.
 
-Properties are read at their **effective** value: whatever a style does not set itself is looked up
-along the `basedOn` chain and in `docDefaults`, so the most common shape — a derived style whose
-properties live on the base style — is read correctly instead of falling back to empty or default.
+Extraction limits (listed at the end of the draft):
 
-**It refuses md-to-word's own products**: an exported `.docx` or an injected product carries
-`customXml/mdw_meta.xml` with `kind="product"`, and the extractor stops there — the styles in a
-product are the ones we wrote, and a same-named `Heading 1` from the base can be read instead.
-Keep the `format.txt` used for the export, or reverse-engineer the original school/publisher
-template.
+- Not read: direct paragraph formatting (hand-tuned spacing, manual indents, a single bold word) and tables without a style.
+- Read but not expressible: borders other than the bottom one, shading, pictures/shapes in headers and footers. Add them in Word after export.
+- Headers and footers are resolved by reference; when sections differ, the body's is used with a note.
 
-**Where reverse-engineering stops** — two kinds, neither guessed. It reads the **styles part**:
-direct formatting on individual paragraphs cannot be detected and leaves no trace in the draft —
-check it against the original. Everything else it can detect but cannot express is listed at the
-end of the draft:
-
-- **Cannot be read**: anything a reference file expresses through **direct paragraph formatting**
-  (hand-tuned spacing, manual indents, a single bold word), and tables that carry no style. This tool
-  reads the styles part; that layer is invisible to it.
-- **Read, but not expressible in a format file**: borders other than the bottom one (top/left/right,
-  full boxes), shading (paragraph fill, table-header grey, highlighted text), and pictures or shapes
-  in headers and footers (a school logo, a rule line). These are summarised as one note naming the
-  styles involved; add them in Word after export.
-
-Headers and footers are resolved **by reference** (when sections differ, the body's is taken and a note
-is added), so three chapter names are never mistaken for three kinds of header. The result is a
-**draft**: items it can read but cannot express are listed at its end; direct formatting leaves no
-trace — check the draft against the original before typesetting.
+**Do not extract this tool's own products**: they carry `customXml/mdw_meta.xml` (`kind="product"`) and are refused. Keep the exported `format.txt` or use the original template. Treat the draft as a draft: check it item by item before typesetting.
 
 ### 5.2 Two pre-flight levels; the criterion is "would the mistake be visible?"
 
@@ -725,41 +654,21 @@ trace — check the draft against the original before typesetting.
 | **Blocking** | A silent error you cannot see afterwards | Lost characters (a table row with the wrong column count), degradation to literal text (`\tag{}`, undefined cross-references), formatting that never takes effect (a style name missing from the template, a table style missing from the format file), an abstract or keywords written in YAML, a caption written into the image's square brackets |
 | **Reminder** | Visible, just non-compliant | An over-wide image (it gets clamped), a caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
 
-Reminders do not block export: the author may have meant it, or may intend to finish the job in
-Word. If they blocked, the only way out would be `--no-check`, which would also switch off the real
-blockers. `--no-postflight` (content integrity) and `--no-audit` (the post-export audit) are the same
-kind of switch; all three exist for debugging the tool itself, not for delivery.
+Reminders do not block export. `--no-check`, `--no-postflight` and `--no-audit` exist only for debugging the tool; do not use them for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`.
 
-The post-flight check compares **every digit string**, **every Chinese character**, and **every
-Latin-script word** in the manuscript against the output. It compares counts (`no fewer than the
-source`), so generated content — table of contents, caption numbers, the bibliography — is ignored.
-It does not verify order, position, or layout, and it does not inspect the `.bib` library or
-headers/footers. Beyond those three classes, spot-check before delivery; this is the boundary of
-that check, not a whole-document integrity promise.
+The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
 
-Reminders of one kind are **merged into a single line** listing up to eight line numbers, rather than one
-line per occurrence; they are also carried in `--json` `messages`, so skills and scripts can relay
-them.
+### 5.3 Check with your own eyes before delivery
 
-### 5.3 You must check with your own eyes before delivery
+Exit `0` only means the gates passed. Table row heights and column widths, equation/caption placement, headers and footers still need a check in Word.
 
-A `0` return only says structure, styles and counts passed the gates; **the layout still requires a
-manual check in Word**: table row heights and column widths adapt to content, where equations and
-captions land, and headers and footers can only be confirmed by opening the file. The export prints
-this one reminder at the end.
-
-**With dynamic fields (TOC, `{style-title}` headers, cross-section page numbers) or wide complex
-tables, run `--pdf` once before formal delivery** — it is the only way to expand the fields and see
-the real pagination:
+With dynamic fields (TOC, `{style-title}` headers, cross-section page numbers) or wide complex tables, run `--pdf` before delivery:
 
 ```bash
 md-to-word manuscript.md -o out.docx --pdf
 ```
 
-From the PDF, check four places: the first page / the widest table page / the equation-heavy page /
-the references page. When PDF rendering is unavailable (Windows, Word not installed, or installed
-but never launched) it is skipped automatically and does not affect the `.docx` output (exit code
-`3`).
+Check four places: first page / widest table page / equation-heavy page / references page. On Windows, or when Word is missing or fails to start, PDF rendering is skipped and the `.docx` is still written (exit code `3`).
 
 ### 5.4 Theses
 
@@ -815,6 +724,8 @@ covers in Word.
 | Arbitrary tab stops | The format file recognises `dot-leader-tab` only (right-aligned with a dot leader); add other tab stops in Word |
 | Fenced code block directly after a list item's text (no blank line) | A list item carries paragraphs only; the export stops and asks you to move the code block out of the list. Put a blank line before the indented fence instead: the block is then written as a standalone paragraph after the list (no longer part of the item) |
 | Equations inside footnotes | Footnotes support inline formatting, links and citations; an equation stops the export |
+| Automatic splitting of over-long equations | Not split; Word wraps at an operator — split it into several equations if the break is awkward |
+| Vector PDF figures | Rasterised at 300 dpi; replace it in Word after export if you need the vector |
 | Automatic updates of citations and the bibliography (Word fields / Zotero plugin) | Citations and the bibliography are written as text at export time, not Word fields; edits in Word do not update them — re-export after changing the manuscript. Use the Zotero plugin if you need live updating inside Word |
 | Right-to-left scripts (Arabic, Hebrew) | Laid out left to right (no paragraph bidi): nothing is lost, but alignment and punctuation direction do not follow RTL convention; set paragraph direction in Word after export |
 | A style declaring both `no-toc` and `join-header` | Format validation fails: the two conflict. Change the declaration, or split sections with `{{< section >}}` to set that section's header |
@@ -823,7 +734,6 @@ covers in Word.
 
 | What you see | Why |
 |:--|:--|
-| A formula wider than the text block | Word wraps it inside the middle column and the number still sits at the right margin; split the formula if the break is awkward |
 | Inline math containing sums/integrals/roots makes that line taller | Line spacing is a paragraph property; Word will not shrink a single inline formula (often about 1.5×) |
 
 **Design parameters (configurable, not defects)**:
@@ -833,7 +743,6 @@ covers in Word.
 | Table cell padding | 0.19 cm left/right, 0 top/bottom (Word's Normal Table) | Declare `cell-margin <N>cm` to use one value on all four sides; narrow columns shrink accordingly |
 | Table column widths | Proportional to the dashes in the separator row | More columns mean narrower columns; pre-flight warns about narrow ones. Reduce columns or add padding |
 | List depth | Three levels; the fourth level and beyond merge into the third | Split into a new three-level list, or demote to body paragraphs |
-| PDF figures | Rasterised at 300 dpi | Vector figures are out of scope; replace them in Word after export |
 | Image wider than the text block | Clamped to the text block (15.92 cm on A4 with 2.54 cm margins, less any gutter) | Reduce `width=` or widen the text block before export |
 
 Pre-flight computes the real text block from the format file and warns when an absolute width or a
@@ -934,22 +843,11 @@ Three-line tables and repeating header rows: §2.4 and §3.1.
 
 ### 9.2 Cover and front matter
 
-The cover is rarely one page: Chinese cover, English cover, originality statement, copyright
-authorisation, with blank pages in between. All of it is **layout**, and `format.txt` cannot express
-layout — Markdown gives you centring, sizes, spacing and pictures, not absolute positioning, text
-boxes or exact alignment inside a fixed line grid.
+A cover is usually a set (Chinese/English cover, originality statement, authorisation), and `format.txt` cannot express absolute positioning, text boxes or exact alignment in a fixed line grid. Three routes:
 
-Three routes, ordered by how much can be guaranteed:
-
-1. **Pour the body into an existing template (`--base-template`, recommended)**: keep the
-   institution's or journal's `.docx` as front matter and replace the rest with our typeset body.
-   See the next section.
-2. **Text-only covers**: if the cover is plain text with no crest or fixed rules, Markdown can do it
-   (`%%` style lines, a picture, and a marker naming a no-header role, e.g. `{{< section front >}}`). Check
-   first whether your guidelines allow this.
-3. **Lay it out yourself in Word**: the tool produces the body, you merge the cover by hand. Most
-   robust, most manual. **Never paste an existing cover into the output** — Word redefines
-   same-named styles and the whole body follows.
+1. `--base-template` (recommended): keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
+2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}`; confirm first that this is allowed.
+3. Merge the cover in Word after export. Never paste an existing cover into the output: same-named styles are redefined and the body follows.
 
 ### 9.3 Pour the body into an existing cover template (`--base-template`)
 
@@ -957,54 +855,13 @@ Three routes, ordered by how much can be guaranteed:
 md-to-word manuscript.md -f format.txt --base-template base.docx --keep-until "author signature" -o out.docx
 ```
 
-`--keep-until <text>`: the paragraph containing that text is the **last kept line** (inclusive); a
-section break is inserted after it and everything after is dropped. The same rule applies to
-single- and multi-section bases; to keep whole sections, use `--cover-sections N`. To keep a whole
-page, name that page's last line (e.g. the signature or date), not its title. Missing, ambiguous,
-or text after the contents page is refused. The cut point is a **body paragraph**: text inside a
-table cannot be used (a section break cannot sit in a cell) — pick a phrase after the table, or make
-the cover its own section in Word first.
-
-**The contents page is never kept**: if the base has one (a field or entries typed by hand, either
-counts), the cut must stop before it — the manuscript writes `{{< toc >}}` to generate it. Cutting too
-deep is refused.
-
-What the base contributes: the front-matter sections verbatim (their page setup, headers, footers, page
-numbering), its theme and default font/size, and any style you did not declare. The body's paper
-size, margins, gutter, page numbering, mirroring, punctuation compression, proofing language, and
-declared styles come from the format file.
-
-Document-level settings exist once per `.docx`: `Mirror Margins`, `Punctuation Compression`, odd/even
-headers and Word compatibility mode must match the base. A mismatch is refused; nothing silently
-changes the cover, and no special compatibility is invented to support more templates. Edit the
-format file or use another base. For a compatibility mismatch, open the base in Word and use
-File > Info > Convert (a normal save does not upgrade it); conversion may reflow the cover, so
-re-check the cut point afterwards. Proofing language follows the format or manuscript language
-(spell-check only); theme and default font/size follow the base, so paragraphs without an explicit
-style (table cells, empty paragraphs) may differ slightly.
-
-**Body pagination is not promised page-for-page**: the front matter is preserved node-for-node and
-the body's content, styles and page setup match, but Word treats space-before after a section start
-differently, so body page breaks can differ from a standalone export. The export verifies front
-matter pages on a Word machine; review the body in Word.
-
-**No file is produced unless it verifies.** The structural check runs everywhere: front matter
-node-for-node identical, none of the original's styles/numbering/theme missing, and every style the body
-references present. The layout check runs where Word is installed: both files are laid out and the
-front-matter pages compared word by word; any mismatch deletes the output. Windows gets the first layer
-only, and the export says so.
-
-Two things it cannot verify: whether the cut point is right (the export warns that everything after
-the cut is not kept and names the first paragraph), and whether fields or macro buttons in the cover
-need a click when opened. When the base carries comments or tracked changes, those markers shift
-Word's layout and page-by-page comparison is unreliable; the tool skips layout verification and asks
-for a manual check.
-
-**Blind submission**: the base's `docProps/` travels into the output verbatim — author, company,
-custom properties (student ID), cover thumbnail, comments (including their text). Pass
-`--blind-review` to strip those file properties before publishing (core/app, custom properties,
-thumbnail, comments and revision authors); without it, an identifying base is reported in the result.
-Text is not anonymised: names in the body, cover and headers still need to be replaced by the author.
+- `--keep-until <text>`: the paragraph containing that text is the last kept line (inclusive); a section break is inserted after it and the rest is dropped. To keep whole sections use `--cover-sections N`. To keep a whole page, name that page's last line. Missing, ambiguous, or a cut after the contents page is refused. The cut point must be a body paragraph: text inside a table cannot be used; pick a phrase after the table, or split the cover into its own section in Word first.
+- The contents page is never kept: if the base has one, cut before it; the manuscript writes `{{< toc >}}`.
+- The base contributes the front-matter sections (page setup, headers, footers, page numbering), theme, default font/size and undeclared styles. The body's paper, margins, gutter, page numbering, mirroring, punctuation compression, proofing language and declared styles come from the format file.
+- `Mirror Margins`, `Punctuation Compression`, odd/even headers and Word compatibility mode must match the base, otherwise the export is refused. For a compatibility mismatch, use Word File > Info > Convert (a normal save does not upgrade), then re-check the cut point.
+- Front matter is preserved node-for-node, but body pagination can differ from a standalone export; front-matter pages are verified on a Word machine, the body still needs a look in Word.
+- No file is produced unless it verifies. The structural check runs everywhere; the layout check needs Word. Comments or tracked changes in the base skip layout verification and ask for a manual check. The cut point and any fields/macro buttons need a manual check.
+- Blind submission: `--blind-review` strips `docProps/` author, company, custom properties, thumbnail, comments and revision authors. It does not anonymise text: names in the body, cover and headers must be handled separately.
 
 ### 9.4 Sections and page numbers
 

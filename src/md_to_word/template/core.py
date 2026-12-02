@@ -189,6 +189,36 @@ def ensure_ordered_child(parent, tag, order):
     return el
 
 
+_HEADER_FOOTER_REFS = ("headerReference", "footerReference")
+
+
+def order_header_footer_references(root) -> None:
+    """把每个 sectPr 的页眉引用统一排到页脚引用之前（`CT_SectPr` 的 schema 顺序）。
+
+    python-docx 的 `add_headerReference` 不保证插在已有的 `footerReference` 之前；
+    顺序错了 Word 会忽略引用或让整节设置失效，所以落盘前统一收一遍。
+    """
+    for sect in root.iter(W("sectPr")):
+        refs = [c for c in sect if etree.QName(c).localname in _HEADER_FOOTER_REFS]
+        if len(refs) < 2:
+            continue
+        headers = [c for c in refs if etree.QName(c).localname == "headerReference"]
+        ordered = headers + [c for c in refs if etree.QName(c).localname == "footerReference"]
+        if refs == ordered:
+            continue
+        anchor = next(
+            (c for c in sect if etree.QName(c).localname not in _HEADER_FOOTER_REFS),
+            None,
+        )
+        for ref in refs:
+            sect.remove(ref)
+        for ref in ordered:
+            if anchor is None:
+                sect.append(ref)
+            else:
+                anchor.addprevious(ref)
+
+
 def _neutralize_inherited_first_line(ind):
     """设置悬挂缩进时，显式将继承的首行缩进置零，避免二者冲突。"""
     ind.set(W('firstLineChars'), '0')

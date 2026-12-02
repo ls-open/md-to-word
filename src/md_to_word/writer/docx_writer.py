@@ -57,6 +57,7 @@ from md_to_word.template.core import (
     _STYLE_ORDER,
     content_width,
     ensure_ordered_child,
+    order_header_footer_references,
 )
 from md_to_word.template.decor import read_header_styles_meta, write_header_styles_meta
 from md_to_word.transform.mathml2omml import UnsupportedMath, latex_to_omml
@@ -737,6 +738,8 @@ class _Writer:
         公式在中间列内按 Word 规则换行，编号在右列垂直居中、始终贴版心右缘。
         左右列等宽，公式仍以页面中线居中。
         """
+        # 连续两个编号公式就是两张表；Word 会把相邻的表并成一张，行距/属性跟着第一张走。
+        self._separate_from_previous_table()
         num = self._equation_number_cell_twips(content_width_twips)
         mid = max(1, content_width_twips - 2 * num)
         pstyle = self._paragraph_style_xml()
@@ -1258,7 +1261,9 @@ class _Writer:
             return
         ppr = here._p.get_or_add_pPr()
         if ppr.find(qn("w:keepNext")) is None:
-            ppr.append(parse_xml(f'<w:keepNext {nsdecls("w")}/>'))
+            # pPr 的子元素顺序是 schema 强制的：keepNext 必须紧跟 pStyle，
+            # 追加到末尾 Word 会整项忽略，题注照样能和图分页。
+            ensure_ordered_child(ppr, "keepNext", _PPR_ORDER)
 
     def _figure(self, block: Figure) -> None:
         paragraph = self._new_paragraph("Captioned Figure")
@@ -1837,6 +1842,7 @@ def write_docx(
     )
     os.close(fd)
     tmp = Path(tmp_name)
+    order_header_footer_references(docx.element)
     try:
         docx.save(str(tmp))
         # 时间戳钉死：同一份稿件重复导出要逐字节一致，否则 Git 里每次都是「内容没改却变了」

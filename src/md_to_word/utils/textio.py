@@ -43,8 +43,6 @@ def _detect_legacy_encoding(data: bytes) -> str | None:
         from charset_normalizer import from_bytes
     except ImportError:  # 依赖缺失时保持旧行为，不因检测器不可用而完全读不了 GB 稿
         return "gb18030"
-    best = from_bytes(data).best()
-    encoding = (best.encoding or "").lower().replace("_", "-") if best else ""
     aliases = {
         "big5": "big5",
         "big5-hkscs": "big5",
@@ -55,7 +53,25 @@ def _detect_legacy_encoding(data: bytes) -> str | None:
         "cp932": "cp932",
         "euc-jp": "euc-jp",
     }
-    return aliases.get(encoding)
+    supported = []
+    for match in from_bytes(data):
+        encoding = (match.encoding or "").lower().replace("_", "-")
+        canonical = aliases.get(encoding)
+        if canonical:
+            supported.append((canonical, match))
+    # 短文本里 `best()` 可能选中一个我们不支持的编码（韩文 cp949 等），
+    # 直接丢掉会退到 GB18030，把 Big5 稿解成乱码。中文候选按检测器自己的
+    # 排序取第一个：GB 稿 gb18030 在前，Big5 稿 big5 在前。
+    chinese = [
+        canonical for canonical, match in supported
+        if canonical in ("big5", "gb18030")
+        and (match.language or "").lower() == "chinese"
+    ]
+    if chinese:
+        return chinese[0]
+    if supported:
+        return supported[0][0]
+    return None
 
 
 def _candidate_encodings(data: bytes) -> tuple[str, ...]:

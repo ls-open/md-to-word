@@ -81,6 +81,10 @@ def test_a_long_table_repeats_its_header_and_keeps_every_row(tmp_path: Path) -> 
     header_pages = [i for i, text in enumerate(compact) if HEADER in text]
     assert len(header_pages) >= 2, f"表头只出现在 {header_pages}，跨页后没有重复"
 
+    # 表注必须和最后一行同页：`keepNext` 写在最后一行时顺序错了 Word 会忽略。
+    last_page = next(i for i, text in enumerate(compact) if "第45行" in text)
+    assert "注：长表用于验证跨页表头。" in compact[last_page], compact[last_page]
+
 
 def test_complex_formulas_survive_a_real_word_render(tmp_path: Path) -> None:
     """aligned / cases / matrix 不只要能写成 OMML，还要能被 Word 真排出来。"""

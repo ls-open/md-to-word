@@ -32,10 +32,20 @@ def test_textio_handles_bom_utf16_gb18030_and_crlf() -> None:
 
 def test_textio_detects_big5_instead_of_decoding_it_as_gb18030() -> None:
     """GB18030 几乎能解任意双字节序列；Big5 稿件不能被静默解成乱码。"""
-    text = "# 緒論\n\n這是一段繁體中文，用來測試編碼。\n"
-    decoded, encoding = decode_text(text.encode("big5"), "x")
+    for text in (
+        "# 緒論\n\n這是一段繁體中文，用來測試編碼。\n",
+        "繁體中文測試",  # 短文本：检测器可能先给出不支持的编码，不能因此退回 GB18030
+    ):
+        decoded, encoding = decode_text(text.encode("big5"), "x")
+        assert decoded == text
+        assert encoding == "big5"
+
+
+def test_textio_detects_shift_jis_manuscripts() -> None:
+    text = "これは日本語のテキストです。文字コードの判定をテストします。"
+    decoded, encoding = decode_text(text.encode("cp932"), "x")
     assert decoded == text
-    assert encoding == "big5"
+    assert encoding == "cp932"
 
 
 def test_textio_rejects_binary() -> None:

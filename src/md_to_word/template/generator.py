@@ -31,6 +31,7 @@ from md_to_word.template.core import (
     TemplateError, _SECTPR_ORDER, _props_from_req,
     apply_mirror_margins, apply_proofing_language, apply_punctuation_compression,
     content_width, doc_grid_pitch, ensure_ordered_child, logger, modify_style,
+    order_header_footer_references,
 )
 from md_to_word.template.decor import apply_page_decorations, write_header_styles_meta
 from md_to_word.template.footnotes import apply_footnote_format
@@ -278,6 +279,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
 
     write_header_styles_meta(
         doc, {r['style_name'] for r in reqs if r.get('join_header')}, kind="template")
+    order_header_footer_references(doc.element)
     doc.save(output_path)
 
     # 保存后重新打包：只做一件事——清除 styles.xml 里的全部主题字体/颜色属性。

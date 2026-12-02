@@ -5,8 +5,8 @@ components; their licenses apply to those components, not to the project as a
 whole.
 
 Runtime dependencies installed separately from PyPI (python-docx, lxml, PyYAML,
-latex2mathml, pypdfium2, and the optional `mcp`) are not vendored; each keeps
-its own license.
+latex2mathml, pypdfium2, charset-normalizer, and the optional `mcp`) are not
+vendored; each keeps its own license.
 
 ## citeproc-py 0.12.2
 

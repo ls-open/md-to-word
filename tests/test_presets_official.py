@@ -286,3 +286,19 @@ def test_zh_report_can_generate_a_toc(tmp_path: Path) -> None:
     assert "TOC" in document
     assert "智能体与数字化交付技术白皮书" not in headers
     assert "STYLEREF" in headers or "PAGEREF" in headers
+
+
+def test_built_template_puts_header_refs_before_footer_refs(tmp_path: Path) -> None:
+    """模板生成器也要守住 `CT_SectPr` 顺序：页眉引用在页脚引用之前。"""
+    from lxml import etree
+
+    _, doc_xml, _, _ = _built("zh-report", tmp_path)
+    W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    root = etree.fromstring(doc_xml.encode("utf-8")) if isinstance(doc_xml, str) else doc_xml
+    sect = root.find(".//" + W + "sectPr")
+    assert sect is not None
+    tags = [etree.QName(child).localname for child in sect]
+    headers = [i for i, tag in enumerate(tags) if tag == "headerReference"]
+    footers = [i for i, tag in enumerate(tags) if tag == "footerReference"]
+    assert headers and footers, tags
+    assert max(headers) < min(footers), tags

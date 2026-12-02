@@ -200,29 +200,47 @@ def test_an_over_long_equation_stays_in_the_three_column_table(
     assert "<w:tabs>" not in table, "三栏表不应再依赖制表位"
 
 
-@pytest.mark.parametrize(("name", "latex"), [
-    ("fractions_and_subscripts",
-     r"\hat{\beta}_{OLS} = \frac{\sum_{i=1}^{n} (x_{i,1} - \bar{x}_1)(y_i - \bar{y})}{\sum_{i=1}^{n} (x_{i,1} - \bar{x}_1)^2} + \frac{\sigma_{\varepsilon}^2}{n}"),
-    ("integral_and_exp",
-     r"f(x \mid \mu, \sigma^2) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right) + \int_{0}^{1} g(t)\,dt"),
-    ("aligned_multiline",
-     r"\begin{aligned} Y_{it} &= \alpha_i + \beta_1 X_{1,it} + \beta_2 X_{2,it} + \varepsilon_{it} \\ Z_{it} &= \gamma_0 + \gamma_1 W_{it} + u_{it} \end{aligned}"),
-    ("matrix_equation",
-     r"\mathbf{A} = \begin{pmatrix} a_{11} & a_{12} \\ a_{21} & a_{22} \end{pmatrix}, \quad \det(\mathbf{A}) = a_{11}a_{22} - a_{12}a_{21}"),
-])
 def test_every_numbered_equation_uses_the_three_column_table(
-    name: str, latex: str, template: Path, tmp_path: Path,
+    template: Path, tmp_path: Path,
 ) -> None:
-    model = read_markdown("# 一\n\n$$%s$$ {#eq-t}\n" % latex)
-    out = write_docx(model, template, tmp_path / f"{name}.docx")
+    """四种常见公式放进同一份稿子：都落三栏表，编号在右列，公式按独立公式排。"""
+    cases = [
+        r"\hat{\beta}_{OLS} = \frac{\sum_{i=1}^{n} (x_{i,1} - \bar{x}_1)(y_i - \bar{y})}{\sum_{i=1}^{n} (x_{i,1} - \bar{x}_1)^2} + \frac{\sigma_{\varepsilon}^2}{n}",
+        r"f(x \mid \mu, \sigma^2) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right) + \int_{0}^{1} g(t)\,dt",
+        r"\begin{aligned} Y_{it} &= \alpha_i + \beta_1 X_{1,it} + \beta_2 X_{2,it} + \varepsilon_{it} \\ Z_{it} &= \gamma_0 + \gamma_1 W_{it} + u_{it} \end{aligned}",
+        r"\mathbf{A} = \begin{pmatrix} a_{11} & a_{12} \\ a_{21} & a_{22} \end{pmatrix}, \quad \det(\mathbf{A}) = a_{11}a_{22} - a_{12}a_{21}",
+    ]
+    body = "# 一\n\n" + "\n\n".join(
+        "$$%s$$ {#eq-%d}" % (latex, index)
+        for index, latex in enumerate(cases, 1)
+    )
+    model = read_markdown(body)
+    out = write_docx(model, template, tmp_path / "equations.docx")
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
-    table = _equation_table(xml)
-    cells = re.findall(r"<w:tc>.*?</w:tc>", table, re.S)
-    assert len(cells) == 3
-    assert "<m:oMathPara" in cells[1], "编号公式应按独立公式排，而不是行内 m:oMath"
-    assert "（1）" in cells[2]
-    assert '<w:jc w:val="right"/>' in cells[2]
-    assert "<w:tabs>" not in table
+
+    tables = re.findall(
+        r"<w:tbl>(?:(?!</?w:tbl>).)*md2word-equation.*?</w:tbl>", xml, re.S,
+    )
+    assert len(tables) == len(cases), "不是每条编号公式都落成了三栏表"
+    for index, table in enumerate(tables, 1):
+        cells = re.findall(r"<w:tc>.*?</w:tc>", table, re.S)
+        assert len(cells) == 3
+        assert "<m:oMathPara" in cells[1], "编号公式应按独立公式排，而不是行内 m:oMath"
+        assert f"（{index}）" in cells[2]
+        assert '<w:jc w:val="right"/>' in cells[2]
+        assert "<w:tabs>" not in table
+
+
+def test_adjacent_numbered_equations_do_not_become_one_table(
+    template: Path, tmp_path: Path,
+) -> None:
+    """两个编号公式紧挨着就是两张表；Word 会把相邻的表并成一张，必须垫开。"""
+    model = read_markdown("# 一\n\n$$a=1$$ {#eq-a}\n\n$$b=2$$ {#eq-b}\n")
+    out = write_docx(model, template, tmp_path / "adj.docx")
+    xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
+    assert xml.count("md2word-equation") == 2
+    assert "</w:tbl><w:tbl>" not in xml, "两张公式表直接相邻，Word 会并成一张"
+    assert re.search(r"</w:tbl><w:p>.*?</w:p><w:tbl>", xml, re.S), "中间没有隔开两张表的段落"
 
 
 def test_equation_number_cell_uses_the_body_text_size(tmp_path: Path) -> None:
@@ -623,7 +641,10 @@ def test_table_caption_stays_with_its_table_without_the_declaration(tmp_path: Pa
             and p.find("w:pPr/w:pStyle", ns).get(f"{{{ns['w']}}}val") == "TableCaption")
     ]
     assert caption, "没有找到表题段落"
-    assert caption[0].find("w:pPr/w:keepNext", ns) is not None, "表题段没有 keepNext"
+    keep = caption[0].find("w:pPr/w:keepNext", ns)
+    assert keep is not None, "表题段没有 keepNext"
+    ppr = caption[0].find("w:pPr", ns)
+    assert list(ppr).index(keep) == 1, "keepNext 必须紧跟 pStyle；追加到末尾 Word 会忽略"
 
     style = [s for s in styles.iterfind(".//w:style", ns)
              if s.get(f"{{{ns['w']}}}styleId") == "TableCaption"][0]
