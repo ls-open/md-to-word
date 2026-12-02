@@ -39,6 +39,26 @@ _FUNCTION_NAMES = _UPRIGHT_FUNCTIONS | frozenset({
     "det", "tr", "rank", "diag", "sgn", "erf", "Var", "Cov",
 })
 
+# `&` 对齐后，关系符会成为格子里的第一个字符。OMML 不会在 m:e 的开头补
+# 运算符间距，`y &= ax` 会排成 `y=`；这些符号前要自己补一个细空格。
+_RELATION_OPERATORS = frozenset(
+    "=<>≤≥≠≈≡∼≃≅∈∉∋⊂⊃⊆⊇≪≫≺≻→⇒⇔↔±∓"
+)
+
+
+def _starts_with_relation(cell) -> bool:
+    """格子第一个**有字**的原子是不是关系符。
+
+    `split` 的 `&` 会先落成一个空的 `<mi/>` 占位，不能只看 `cell[0]`。
+    """
+    for atom in cell:
+        if _local(atom) in _TEXT_ATOMS and not (atom.text or "").strip():
+            continue
+        if _local(atom) != "mo":
+            return False
+        return (atom.text or "").strip() in _RELATION_OPERATORS
+    return False
+
 
 class UnsupportedMath(NotImplementedError):
     """MathML 里出现了尚未覆盖的结构。"""
@@ -634,6 +654,12 @@ class _Converter:
             # 整行就成了一个格子，cases 的"条件"和"取值"会挤在一列里。
             for cell in row:
                 cell_el = etree.SubElement(mr, _m("e"))
+                if (cell.get("columnalign") == "left"
+                        and _starts_with_relation(cell)):
+                    # `y &= ax` 的 `=` 是格子首字符；cGp=0 让两列贴紧对齐 `&`，
+                    # 但不补间距会排成 `y=`。补一个细空格（带零宽字符，不参与
+                    # 字符对账），两行等号仍对齐。
+                    cell_el.append(self._function_space_run())
                 for node in self.convert(cell):
                     cell_el.append(node)
         return [matrix]

@@ -115,14 +115,21 @@ def test_alignment_environment_becomes_aligned_matrix(latex: str) -> None:
 
 @pytest.mark.parametrize("latex", [ALIGNED, SPLIT])
 def test_ampersand_splits_row_into_two_aligned_cells(latex: str) -> None:
-    """每一行拆成左右两个 `m:e` 单元格，`=` 落在右列开头。"""
+    """每一行拆成左右两个 `m:e` 单元格，`=` 落在右列开头。
+
+    右列可能先有一个带零宽字符的细空格 run（`y &=` 不能排成 `y=`），
+    跳过它再看第一个有字的 run。
+    """
+    def visible(run) -> str:
+        return (run.findtext(_m("t")) or "").replace("​", "").strip()
+
     rows = latex_to_omml(latex)[0].findall(_m("mr"))
     for row in rows:
         cells = row.findall(_m("e"))
         assert len(cells) == 2
-        first_run = next(cells[1].iter(_m("r")), None)
+        first_run = next((run for run in cells[1].iter(_m("r")) if visible(run)), None)
         assert first_run is not None
-        assert first_run.findtext(_m("t")) == "="
+        assert visible(first_run) == "="
 
 
 # ── 3. 不许留空 run ───────────────────────────────────────────────────

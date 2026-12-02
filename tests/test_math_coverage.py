@@ -129,3 +129,16 @@ def test_multi_column_alignment_does_not_zero_every_gap() -> None:
     jcs = [node.get(M + "val") for node in matrix.iter(M + "mcJc")]
     assert jcs == ["right", "left", "right", "left"], jcs
     assert next(iter(matrix.iter(M + "cGp")), None) is None, "多列对齐不能把所有列距压成 0"
+
+
+def test_aligned_relation_keeps_space_before_it() -> None:
+    """`cGp=0` 对齐 `&` 后，关系符前仍要有间距；否则 Word 排成 `y=`。"""
+    matrix = latex_to_omml(r"\begin{aligned} y &= ax+b \\ z &= c+d \end{aligned}")[0]
+    for mr in matrix.iter(M + "mr"):
+        cells = mr.findall(M + "e")
+        assert len(cells) == 2
+        first = cells[1][0]
+        assert etree.QName(first).localname == "r"
+        prefix = first.find(M + "t").text or ""
+        assert prefix.startswith("​") and " " in prefix, prefix
+        assert (cells[1][1].find(M + "t").text or "") == "="
