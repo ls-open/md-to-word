@@ -33,6 +33,18 @@ class TextDecodeError(ValueError):
         )
 
 
+_JAPANESE_ENCODINGS = frozenset({"cp932", "shift_jis_2004", "euc-jp", "euc_jis_2004"})
+
+
+def _has_fullwidth_kana(text: str) -> bool:
+    """全角假名是「这确实是日文」的强信号。
+
+    被误判成日文的中文双字节序列，通常解成半角片假名或汉字；成段的平假名/全角片假名
+    不会凭空出现。
+    """
+    return any("぀" <= ch <= "ヿ" for ch in text)
+
+
 def _detect_legacy_encoding(data: bytes) -> str | None:
     """非 UTF-8 的中文/日文稿件：用统计检测器在 GB18030 / Big5 / Shift-JIS 之间判。
 
@@ -45,13 +57,18 @@ def _detect_legacy_encoding(data: bytes) -> str | None:
         return "gb18030"
     aliases = {
         "big5": "big5",
-        "big5-hkscs": "big5",
+        # 检测器报的是不带连字符的 big5hkscs；香港字只能用这张码表解。
+        "big5hkscs": "big5hkscs",
+        "big5-hkscs": "big5hkscs",
+        "cp950": "big5",
         "gb18030": "gb18030",
         "gbk": "gb18030",
         "gb2312": "gb18030",
         "shift-jis": "cp932",
         "cp932": "cp932",
+        "shift-jis-2004": "shift_jis_2004",
         "euc-jp": "euc-jp",
+        "euc-jis-2004": "euc_jis_2004",
     }
     supported = []
     for match in from_bytes(data):
@@ -59,19 +76,29 @@ def _detect_legacy_encoding(data: bytes) -> str | None:
         canonical = aliases.get(encoding)
         if canonical:
             supported.append((canonical, match))
+    if not supported:
+        return None
+    # 检测器首选是日文编码、且能解出全角假名时直接采用。短日文「テスト」也能
+    # 按 GB18030 解成汉字；若先按中文候选挑，会静默变成一片乱码。
+    first_encoding = supported[0][0]
+    if first_encoding in _JAPANESE_ENCODINGS:
+        try:
+            first_text = data.decode(first_encoding)
+        except UnicodeDecodeError:
+            first_text = ""
+        if _has_fullwidth_kana(first_text):
+            return first_encoding
     # 短文本里 `best()` 可能选中一个我们不支持的编码（韩文 cp949 等），
     # 直接丢掉会退到 GB18030，把 Big5 稿解成乱码。中文候选按检测器自己的
     # 排序取第一个：GB 稿 gb18030 在前，Big5 稿 big5 在前。
     chinese = [
         canonical for canonical, match in supported
-        if canonical in ("big5", "gb18030")
+        if canonical in ("big5", "big5hkscs", "gb18030")
         and (match.language or "").lower() == "chinese"
     ]
     if chinese:
         return chinese[0]
-    if supported:
-        return supported[0][0]
-    return None
+    return supported[0][0]
 
 
 def _candidate_encodings(data: bytes) -> tuple[str, ...]:

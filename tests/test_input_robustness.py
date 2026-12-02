@@ -48,6 +48,45 @@ def test_textio_detects_shift_jis_manuscripts() -> None:
     assert encoding == "cp932"
 
 
+def test_textio_detects_short_japanese_and_euc_jp() -> None:
+    """短日文与 EUC-JP 也曾被中文候选抢先，静默解成 GB18030 乱码。
+
+    检测器把 cp932 / euc_jis_2004 排在第一时，不能因为后面还有一个中文候选就
+    改选中文：短日文同时能按 GB18030 解成汉字，但那是乱码。
+    """
+    for text, encoding in (
+        ("テスト", "cp932"),
+        ("カタカナ", "cp932"),
+        ("これはテスト用の原稿です。", "euc-jp"),
+    ):
+        decoded, used = decode_text(text.encode(encoding), "x")
+        assert decoded == text, (text, used)
+
+
+def test_textio_detects_big5_hkscs() -> None:
+    """香港字的码表名是不带连字符的 big5hkscs；漏了会退到 GB18030 变乱码。"""
+    text = "呢個係香港嘅測試稿件，用嚟檢查編碼。"
+    decoded, encoding = decode_text(text.encode("big5hkscs"), "x")
+    assert decoded == text
+    assert encoding == "big5hkscs"
+
+
+@pytest.mark.parametrize(("encoding", "text"), [
+    ("gb18030", "测试报告"),
+    ("gb18030", "这是一个用于检查编码判定的中文稿件，内容长度足够触发统计检测。"),
+    ("big5", "測試"),
+    ("big5", "這是一個用於檢查編碼判定的繁體中文稿件，內容長度足夠。"),
+    ("big5hkscs", "香港嘅測試稿件"),
+    ("cp932", "テスト"),
+    ("cp932", "これはテスト用の原稿です。文字コードを確認します。"),
+    ("euc-jp", "これはテスト用の原稿です。"),
+])
+def test_legacy_encoding_matrix(encoding: str, text: str) -> None:
+    """编码 × 长度 × 文种的矩阵：只测上次报过的点，会漏掉相邻格子。"""
+    decoded, used = decode_text(text.encode(encoding), "x")
+    assert decoded == text, (encoding, used)
+
+
 def test_textio_rejects_binary() -> None:
     with pytest.raises(TextDecodeError):
         decode_text(b"\x00\x00\x00\x00", "x")
