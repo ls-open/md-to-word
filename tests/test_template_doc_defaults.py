@@ -183,3 +183,30 @@ def test_table_style_follows_based_on(tmp_path):
     assert "三线表" in joined, (lines, doubt)
     assert "线宽上1.5磅" in joined and "线宽底1.5磅" in joined, joined
     assert not any("边框" in note for note in doubt), doubt
+
+
+def test_header_row_repeat_is_read_from_the_table_row(tmp_path):
+    """「跨页重复」是行属性（`trPr/tblHeader`），样式里没有这一位，必须从文档的表格行上读。"""
+    document = Document()
+    styles = document.styles.element
+    style = styles.makeelement(q("style"), {q("type"): "table", q("styleId"): "Table"})
+    style.append(style.makeelement(q("name"), {q("val"): "Table"}))
+    first_row = style.makeelement(q("tblStylePr"), {q("type"): "firstRow"})
+    rpr = first_row.makeelement(q("rPr"), {})
+    rpr.append(rpr.makeelement(q("b"), {}))
+    first_row.append(rpr)
+    style.append(first_row)
+    styles.append(style)
+
+    table = document.add_table(rows=2, cols=2)
+    tbl_pr = table._tbl.tblPr
+    for old in tbl_pr.findall(q("tblStyle")):
+        tbl_pr.remove(old)
+    tbl_pr.insert(0, tbl_pr.makeelement(q("tblStyle"), {q("val"): "Table"}))
+    tr_pr = table.rows[0]._tr.get_or_add_trPr()
+    tr_pr.append(tr_pr.makeelement(q("tblHeader"), {}))
+    path = tmp_path / "reference.docx"
+    document.save(path)
+
+    lines, doubt = read_table(Ref(path, "zh"))
+    assert "跨页重复" in " ".join(lines), (lines, doubt)

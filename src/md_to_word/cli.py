@@ -336,6 +336,12 @@ def main(args: list[str] | None = None) -> int:
 def _emit_result(result: ExportResult, parsed) -> int:
     """把一次导出/预检的结果交给人和程序：两条出口共用，措辞不会一边多一边少。"""
     if parsed.as_json:
+        if result.returncode == EXIT_USAGE:
+            # `status.py` 把 2 定义为「解析阶段就返回，不产出 JSON」。同一份契约不能
+            # 一半走 JSON、一半走空 stdout；用法错误一律只写 stderr。
+            for err in result.errors:
+                print(f"❌ {err}", file=sys.stderr)
+            return EXIT_USAGE
         # 给程序与 Agent 用：stdout 只有这一行，键名是契约（不随版本改），值原样透传——
         # 消息按稿件语种可能中可能英，解析方读的是键，不是措辞。进度与报错仍走 stderr。
         print(json.dumps({

@@ -45,6 +45,15 @@ W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 
 
 
+EQUATION_TABLE_CAPTION = "md2word-equation"
+
+
+def _is_equation_table(tbl) -> bool:
+    """编排用的三栏公式表不是内容表格，不能按三线表/表头重复去核对。"""
+    cap = tbl.find(f"{W}tblPr/{W}tblCaption")
+    return cap is not None and cap.get(W + "val") == EQUATION_TABLE_CAPTION
+
+
 def _tbl_cond(styles: dict, cond: str):
     """Table 样式里的 w:tblStylePr[type=cond]（表头行条件格式）。"""
     tbl = styles.get('table')
@@ -611,7 +620,12 @@ def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
     # `w:tblHeader` 是**行属性**，要写在正文第一行的 `<w:tr>` 上；写进表样式的
     # tblStylePr 里 Word 不认。从前生成器和对账看的是同一个错位置，等于自己出题自己答。
     if (spec.table_header or {}).get('repeat_header'):
-        first_row = doc.find(f'.//{W}tbl/{W}tr')
+        first_row = None
+        for tbl in doc.findall(f'.//{W}tbl'):
+            if _is_equation_table(tbl):
+                continue
+            first_row = tbl.find(W + 'tr')
+            break
         trpr = first_row.find(W + 'trPr') if first_row is not None else None
         # 没有表格就没什么可重复的，不报
         if first_row is not None and not _element_on(
@@ -636,6 +650,8 @@ def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
         note_id = note.get(W + 'styleId') if note is not None else None
         want_line = str(int(round(float(want_gap) * 20)))
         for tbl in body.findall(W + 'tbl'):
+            if _is_equation_table(tbl):
+                continue
             nxt = tbl.getnext()
             while nxt is not None and nxt.tag == W + 'p' and note_id:
                 ps = nxt.find(f'{W}pPr/{W}pStyle')

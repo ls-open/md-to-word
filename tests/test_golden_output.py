@@ -31,12 +31,20 @@ def _document_xml(docx_path: Path) -> str:
 
 def _facts(xml: str) -> dict:
     runs = [t for t in re.findall(r"<w:t[^>]*>([^<]*)</w:t>", xml) if t.strip()]
+    # 编号公式的三栏表是排版构件，不是内容表格；把它从表格计数里排除，
+    # 否则基线里的「表格数 / 三线表数」会平白多一层，真正的表格回归反而被稀释。
+    body = re.sub(
+        r"<w:tbl>(?:(?!</?w:tbl>).)*</w:tbl>",
+        lambda m: "" if "md2word-equation" in m.group(0) else m.group(0),
+        xml, flags=re.S,
+    )
     return {
         "paragraph_styles": re.findall(r'<w:pStyle w:val="([^"]+)"', xml),
         "text": runs,
-        "equations": xml.count("<m:oMath"),
-        "tables": xml.count("<w:tbl>"),
-        "three_line_borders": xml.count("<w:tblBorders"),
+        # `m:oMathPara` 里包着一条 `m:oMath`；按开始标签数，避免一条公式算两次。
+        "equations": len(re.findall(r"<m:oMath[ >]", xml)),
+        "tables": body.count("<w:tbl>"),
+        "three_line_borders": body.count("<w:tblBorders"),
         "footnote_refs": xml.count('w:type="footnoteReference"') + xml.count("footnoteReference"),
         "superscript_runs": xml.count('w:vertAlign w:val="superscript"'),
     }

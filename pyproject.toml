@@ -40,6 +40,9 @@ dependencies = [
     # 学术稿的图大多默认导出 PDF，这一步不装就有一半稿件导不出去；页面读取也不再有
     # poppler 这个外部依赖。4.30 起 API 与 5.x 一致，老 macOS 也还有轮子
     "pypdfium2>=4.30",
+    # 非 UTF-8 中文/日文稿件的编码判定：GB18030 几乎能解任意双字节序列，
+    # 没有检测器时 Big5 稿会被静默解成能通过门禁的乱码。
+    "charset-normalizer>=3.0",
 ]
 
 [project.urls]

@@ -30,6 +30,14 @@ def test_textio_handles_bom_utf16_gb18030_and_crlf() -> None:
     assert decode_text(b"a\r\nb\rc", "x")[0] == "a\nb\nc"
 
 
+def test_textio_detects_big5_instead_of_decoding_it_as_gb18030() -> None:
+    """GB18030 几乎能解任意双字节序列；Big5 稿件不能被静默解成乱码。"""
+    text = "# 緒論\n\n這是一段繁體中文，用來測試編碼。\n"
+    decoded, encoding = decode_text(text.encode("big5"), "x")
+    assert decoded == text
+    assert encoding == "big5"
+
+
 def test_textio_rejects_binary() -> None:
     with pytest.raises(TextDecodeError):
         decode_text(b"\x00\x00\x00\x00", "x")
@@ -347,3 +355,19 @@ def test_encoding_fallback_message_is_bilingual() -> None:
     en = t("textio.fallback", "en", label="manuscript", encoding="gb18030")
     assert "UTF-8" in zh and "UTF-8" in en
     assert "gb18030" in zh and "gb18030" in en
+
+
+def test_unclosed_display_math_is_blocked_even_without_precheck(tmp_path: Path) -> None:
+    """`--no-check` 只是不跑预检；未闭合的 $$ 不能把后面的正文吞进公式。"""
+    manuscript = _manuscript(tmp_path, "# 一\n\n$$\nx=1\n\n# 二\n\n正文。\n")
+    result = run_export_pipeline(
+        ExportOptions(
+            input_path=manuscript,
+            output_path=tmp_path / "o.docx",
+            preset="zh-academic",
+            check_md=False,
+        )
+    )
+    assert result.returncode == 1
+    assert any("公式" in error and "没有收尾" in error for error in result.errors), result.errors
+    assert not (tmp_path / "o.docx").exists()

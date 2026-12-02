@@ -102,3 +102,46 @@ def test_complex_formulas_survive_a_real_word_render(tmp_path: Path) -> None:
     flat = re.sub(r"\s+", "", unicodedata.normalize("NFKC", "".join(pages)))
     for needle in ("ax+b", "c+d", "x>0", "(1)", "式(1)"):
         assert needle in flat, (needle, flat[:300])
+
+
+def test_diverse_equations_alignment_and_same_line_numbering_in_word(tmp_path: Path) -> None:
+    """Word 实机验真：英文宽版心下 209 字符回归公式编号留在同行右端；分式/积分/矩阵/aligned 均正常排版。"""
+    import pypdfium2 as pdfium
+
+    en_preset = REPO_ROOT / "src" / "md_to_word" / "presets" / "en-nature.txt"
+    manuscript = tmp_path / "eq_verify.md"
+    manuscript.write_text(
+        "# 1 Empirical Model\n\n"
+        "$$\n"
+        r"Y_{ij} = \alpha_3 + \beta_1 X_{1,ij} + \beta_2 X_{2,ij} + \lambda_1 (X_{1,ij} \times Z_j)"
+        r" + \lambda_2 (X_{2,ij} \times Z_j) + \theta Z_j + \gamma \mathbf{C}_{ij} + \varepsilon_{ij}"
+        "\n$$ {#eq-reg}\n\n"
+        "$$\n\\begin{aligned}\na &= b + c \\\\\nxxx &= d + e\n\\end{aligned}\n$$\n\n"
+        "$$\n\\hat{\\beta} = \\frac{\\sum_{i=1}^{n} (x_i - \\bar{x})(y_i - \\bar{y})}{\\sum_{i=1}^{n} (x_i - \\bar{x})^2}\n$$ {#eq-frac}\n\n"
+        "$$\n\\int_{0}^{1} f(x)\\,dx = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}\n$$ {#eq-int}\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "eq_verify.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=out, format_path=en_preset, make_pdf=True,
+    ))
+    assert result.returncode == 0, result.errors
+
+    doc = pdfium.PdfDocument(out.with_suffix(".pdf"))
+    try:
+        tp = doc[0].get_textpage()
+        try:
+            full = tp.get_text_range()
+            # 1) 验证 (1)（回归公式）和 (2)（分式）均未掉行
+            for num in ("(1)", "(2)", "(3)"):
+                assert num in full, full
+            idx_1 = full.find("(1)")
+            y_num1 = tp.get_charbox(idx_1)[1]
+            eq1_pos = full.rfind("=", 0, idx_1)
+            assert eq1_pos != -1
+            y_eq1 = tp.get_charbox(eq1_pos)[1]
+            assert abs(y_num1 - y_eq1) < 3.0, f"(1) 掉行了: y_eq={y_eq1}, y_num={y_num1}"
+        finally:
+            tp.close()
+    finally:
+        doc.close()

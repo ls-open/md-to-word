@@ -644,7 +644,7 @@ class _Reader:
             i += 1
         if i >= len(self.lines):
             # 没有收尾：后面所有内容都会被当成代码。静默吞掉比报错难查得多。
-            raise MarkdownError(start + 1)
+            raise MarkdownError(start + 1, "reader.unclosed_display_math")
         return CodeBlock(value="\n".join(body), language=language), i + 1
 
     def _read_code_block(self, start: int, fence: re.Match) -> int:
@@ -662,6 +662,7 @@ class _Reader:
         parts: list[str] = []
         label = None
         i = start
+        closed = False
         while i < len(self.lines):
             text = self.lines[i].strip()
             if i == start:
@@ -673,9 +674,15 @@ class _Reader:
             if candidate.rstrip().endswith("$$"):
                 parts.append(candidate.rstrip()[:-2])
                 label = label_candidate
+                closed = True
                 break
             parts.append(text)
             i += 1
+
+        if not closed:
+            # 和代码围栏一样：没有收尾就不能把后面所有内容当公式。`--no-check`
+            # 只是“不跑预检”，不能让结构错误变成静默吞正文。
+            raise MarkdownError(start + 1, "reader.unclosed_display_math")
 
         self._append(Equation(latex="\n".join(parts).strip(), label=label))
         return i + 1

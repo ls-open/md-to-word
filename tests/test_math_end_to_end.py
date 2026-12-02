@@ -90,12 +90,11 @@ def exported(tmp_path_factory) -> Path:
 
 def test_structures_survive_the_writer(exported: Path) -> None:
     xml = _document_xml(exported)
-    assert f"{{{M_NS}}}eqArr" in xml or "<m:eqArr" in xml
+    assert f"{{{M_NS}}}mcs" in xml or "<m:mcs" in xml
     assert "<m:d" in xml and "<m:m" in xml
     assert "<m:f" in xml and "<m:nary" in xml
     # aligned 的两行、cases 的两行、矩阵的两行都在；不许退化成一张普通表或一段文字
-    assert xml.count("<m:eqArr") >= 1
-    assert xml.count("<m:mr>") >= 4
+    assert xml.count("<m:mr>") >= 6
 
 
 def test_numbering_and_cross_reference(exported: Path) -> None:

@@ -221,3 +221,41 @@ def test_reader_rejects_parameters_itself(tmp_path: Path) -> None:
         assert exc.code == "gate.section.argument"
     else:  # pragma: no cover
         raise AssertionError("应当拒绝带参数的分节标记")
+
+
+def test_empty_cover_footer_does_not_disable_body_page_start(tmp_path: Path) -> None:
+    """封面页脚是空的，不等于「封面在印页码」：正文仍应从 1 起编。"""
+    fmt = BASE + """
+分节：封面
+封面页脚内容：无
+
+分节：正文
+"""
+    sections = _sections(
+        _docx(
+            tmp_path,
+            "{{< section 封面 >}}\n\n封面\n\n{{< section 正文 >}}\n\n# 一\n\n正文。\n",
+            fmt=fmt,
+        )
+    )
+    assert 'w:start="1"' in sections[-1], "封面不印页码，正文的起始页被误删"
+
+
+def test_first_page_different_survives_section_breaks(tmp_path: Path) -> None:
+    """`titlePg` 是每节的属性：格式声明首页不同后，第一节也要保留。"""
+    fmt = BASE + """
+分节：封面
+封面页脚内容：无
+
+分节：正文
+
+首页页脚内容：无
+"""
+    sections = _sections(
+        _docx(
+            tmp_path,
+            "{{< section 封面 >}}\n\n封面\n\n{{< section 正文 >}}\n\n# 一\n\n正文。\n",
+            fmt=fmt,
+        )
+    )
+    assert all("<w:titlePg" in sect for sect in sections), "分节后第一节的 titlePg 被删了"

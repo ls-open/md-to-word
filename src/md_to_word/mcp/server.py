@@ -225,7 +225,7 @@ def _resolve_markdown_source(markdown: str) -> tuple[Path, bool]:
     """
     cleaned = markdown.strip()
     if "\n" not in cleaned:
-        candidate = Path(cleaned)
+        candidate = Path(cleaned).expanduser()
         if candidate.is_file():
             return candidate.resolve(), False
         if _looks_like_path(cleaned):
@@ -268,7 +268,7 @@ def _resolve_format_source(format: str | None) -> tuple[Path | None, bool]:
         return None, False
     cleaned = format.strip()
     if "\n" not in cleaned:
-        candidate = Path(cleaned)
+        candidate = Path(cleaned).expanduser()
         if candidate.is_file():
             return candidate.resolve(), False
         if _looks_like_path(cleaned):

@@ -28,6 +28,17 @@ _UPRIGHT_FUNCTIONS = frozenset({
     "max", "min", "sup", "inf", "arg", "deg", "dim", "hom", "ker", "gcd", "Pr",
 })
 
+# 这些名字下面的下标是**极限位置**（正下方），不是普通右下标。
+_LIMIT_FUNCTIONS = frozenset({
+    "lim", "limsup", "liminf", "max", "min", "sup", "inf", "argmax", "argmin",
+})
+
+# 函数名后面要留一个细空格：`\sin x` 不能排成 `sinx`。`det` 在 MathML 里是 mo，
+# 不在 _UPRIGHT_FUNCTIONS 里，也一并算进来。
+_FUNCTION_NAMES = _UPRIGHT_FUNCTIONS | frozenset({
+    "det", "tr", "rank", "diag", "sgn", "erf", "Var", "Cov",
+})
+
 
 class UnsupportedMath(NotImplementedError):
     """MathML 里出现了尚未覆盖的结构。"""
@@ -152,17 +163,51 @@ class _Converter:
     def _children(self, element) -> list:
         return self._convert_list(list(element))
 
+    @staticmethod
+    def _function_text(element) -> str | None:
+        r"""这个元素是不是函数名（含带上下标的 `\sin^2` / `\log_2`）。"""
+        name = _local(element)
+        if name in ("mi", "mo"):
+            text = (element.text or "").strip()
+            return text if text in _FUNCTION_NAMES else None
+        if name in ("msup", "msub", "msubsup"):
+            first = list(element)[:1]
+            return _Converter._function_text(first[0]) if first else None
+        return None
+
+    @staticmethod
+    def _needs_function_space(next_kid) -> bool:
+        """函数名后面紧跟普通原子才补细空格；紧跟 `(`、`+`、空格时不补。"""
+        name = _local(next_kid)
+        if name == "mo":
+            return False
+        if name == "mspace":
+            return False
+        return name in {
+            "mi", "mn", "mtext", "mfrac", "msqrt", "mroot", "mfenced",
+            "mtable", "mover", "munder", "munderover",
+        }
+
+    @staticmethod
+    def _function_space_run():
+        # 带一个零宽字符：排版上是细空格，字符对账时不算“凭空多出来的间距”。
+        run = _el("r")
+        t = etree.SubElement(run, _m("t"))
+        t.text = "\u200b\u2009"
+        t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        return run
+
     def _convert_list(self, kids: list) -> list:
-        r"""逐个子元素转换；大型运算符要**吃掉后面一个元素当被运算体**。
+        r"""逐个子元素转换；大型运算符吃掉后面的**整个项**当被运算体。
 
-        OMML 的 `m:nary` 自带 `m:e`（被运算体），而 MathML 里 `\sum_{k} a_k` 是并列的
-        兄弟节点——`msub(∑,k)` 后面跟 `a_k`。不把 `a_k` 放进 `m:e`，Word 会先画一个空的
-        求和号（带占位框），再把 `a_k` 当普通项排在后面，下限 `k` 被挤到下一行去。
-        texmath（TeX → OMML 的常用实现）同样如此：只吃紧邻的一个元素，其余留在 nary 外面。
+        OMML 的 `m:nary` 自带 `m:e`（被运算体）。`\sum_i a_i b_i` 在 TeX 里求和的是
+        `a_i b_i`，不是单独一个 `a_i`；`\int f(x)\,dx` 的被积式也不止 `f`。只吃紧邻
+        一个元素会把 `(x)`、`dx` 留在 nary 外面，Word 于是在 `f` 与 `(` 之间补一段
+        运算符间距，排成 `∫ f (x) dx`，并且双击求和号时只选中一个字符。
 
-        左括号要先配对成定界符再处理 nary：`\left\{ … \right.` 和 `cases` 的左花括号
-        都在这一层，配好之后整段内容进 `m:d` 的 `m:e`，后面单个元素的处理逻辑才不用
-        关心"自己是不是在括号里"。
+        项的边界按 TeX 的 atom 类判：加/减、关系符、逗号、分号处断开；乘号、除号、
+        相邻隐式乘法留在项内。开括号先配对成整组再作为项的一部分，避免 nary 只吃到
+        一个字面 `(`。
         """
         out: list = []
         i = 0
@@ -174,17 +219,107 @@ class _Converter:
                     out.extend(nodes)
                     continue
             nodes = self.convert(kids[i])
+            if (self._function_text(kids[i]) is not None
+                    and i + 1 < len(kids) and self._needs_function_space(kids[i + 1])):
+                nodes = [*nodes, self._function_space_run()]
             nary = nodes[0] if len(nodes) == 1 and _is_nary(nodes[0]) else None
-            if nary is not None and len(nary.find(_m("e"))) == 0 and i + 1 < len(kids):
-                operand = nary.find(_m("e"))
-                for node in self.convert(kids[i + 1]):
-                    operand.append(node)
-                out.extend(nodes)
-                i += 2
-                continue
+            if nary is not None and len(nary.find(_m("e"))) == 0:
+                end = self._term_end(kids, i + 1)
+                if end > i + 1:
+                    operand = nary.find(_m("e"))
+                    for node in self._convert_list(kids[i + 1:end]):
+                        operand.append(node)
+                    out.extend(nodes)
+                    i = end
+                    continue
             out.extend(nodes)
             i += 1
         return out
+
+    @staticmethod
+    def _term_end(kids: list, start: int) -> int:
+        """n-ary 被运算体的结束下标：在加减、关系符、逗号、分号处断开。"""
+        breaks = frozenset("=+−-<>≤≥≠≈≡∈∉⊂⊆∪∩→⇒↔±∓,;:：，；")
+        j = start
+        while j < len(kids):
+            kid = kids[j]
+            name = _local(kid)
+            if name == "mspace":
+                if kid.get("linebreak") is not None:
+                    break
+                j += 1
+                continue
+            if name == "mtext":
+                break
+            if name == "mo":
+                plain = _Converter._plain_group_end(kids, j)
+                if plain is not None:
+                    j = plain
+                    continue
+            if _is_open_fence(kid):
+                paired = _Converter._delimiter_for_scan(kids, j)
+                if paired is not None:
+                    j = paired
+                    continue
+            if _is_close_fence(kid):
+                break
+            if name == "mo":
+                text = (kid.text or "").strip()
+                # 项首的一元正负号属于项；`\sum_i -x_i` 不能把 `-` 留在外面。
+                if text in ("+", "−", "-") and j == start:
+                    j += 1
+                    continue
+                if text in breaks:
+                    break
+            j += 1
+        return j
+
+    @staticmethod
+    def _delimiter_for_scan(kids: list, start: int) -> int | None:
+        """只做配对扫描（不转换），返回开括号组的结束下标；找不到返回 None。"""
+        beg = _fence_char(kids[start])
+        expected_close = OPEN_FENCES.get(beg, beg)
+        depth = 0
+        for j in range(start + 1, len(kids)):
+            kid = kids[j]
+            char = _fence_char(kid)
+            if beg in SYMMETRIC_FENCES and char == beg:
+                if depth == 0:
+                    return j + 1
+                depth -= 1
+            elif _is_open_fence(kid) and char == beg:
+                depth += 1
+            elif _is_close_fence(kid, expected_close):
+                if depth == 0:
+                    return j + 1
+                depth -= 1
+        return None
+
+    @staticmethod
+    def _plain_group_end(kids: list, start: int) -> int | None:
+        r"""普通括号组（`stretchy="false"` 的 `(` `[`）也要整体跳过。
+
+        它们不是可伸缩定界符，不进 `m:d`，但在项边界判断里仍是**一个组**：
+        `\sum_i (x_i-\bar x)(y_i-\bar y)` 不能被组内的减号截断。
+        """
+        if _local(kids[start]) != "mo":
+            return None
+        open_chr = (kids[start].text or "").strip()
+        close_chr = OPEN_FENCES.get(open_chr)
+        if close_chr is None:
+            return None
+        depth = 0
+        for j in range(start, len(kids)):
+            if _local(kids[j]) != "mo":
+                continue
+            text = (kids[j].text or "").strip()
+            if text == open_chr:
+                depth += 1
+            elif text == close_chr:
+                depth -= 1
+                if depth == 0:
+                    return j + 1
+        return None
 
     def _delimiter(self, kids: list, start: int):
         r"""把 `\left…\right`（含 `\middle`）、`cases` 以及矩阵环境（`pmatrix`/`bmatrix` 等）
@@ -302,6 +437,10 @@ class _Converter:
             sup_el.append(child)
         return [node]
 
+    @staticmethod
+    def _is_limit_base(element) -> bool:
+        return _local(element) in ("mi", "mo") and (element.text or "").strip() in _LIMIT_FUNCTIONS
+
     def _on_msub(self, element) -> list:
         base, sub = list(element)[:2]
         base_nodes = self.convert(base)
@@ -310,6 +449,15 @@ class _Converter:
             _fill(nary.find(_m("sub")), self.convert(sub))
             _hide(nary, sub=True)
             return [nary]
+        if self._is_limit_base(base):
+            lim = _el("limLow")
+            e = etree.SubElement(lim, _m("e"))
+            for child in base_nodes:
+                e.append(child)
+            lim_el = etree.SubElement(lim, _m("lim"))
+            for child in self.convert(sub):
+                lim_el.append(child)
+            return [lim]
         node = _el("sSub")
         e = etree.SubElement(node, _m("e"))
         for child in self.convert(base):
@@ -439,12 +587,12 @@ class _Converter:
         return [lim]
 
     def _on_mtable(self, element) -> list:
-        r"""`mtable` → `m:eqArr`（带对齐点）或 `m:m`（真矩阵）。
+        r"""`mtable` → `m:m`，列对齐取自**所有行**的并集，而不是第一行。
 
-        判据是 latex2mathml 留下的痕迹：`aligned`/`split` 把 `&` 左边写成
-        `columnalign="right"`、右边写成 `"left"`，而 `matrix`/`cases` 的格子全是 `"left"`。
-        ECMA-376 里带对齐分组的 mtable 对应 eqArr，真矩阵才对应 `m:m`——按矩阵转，
-        `&` 就只剩一列空格子（对齐靠列宽碰巧凑出来，行间并不真对齐）。
+        `aligned`/`split` 把 `&` 左边写成 `columnalign="right"`、右边写成 `"left"`；
+        `cases`/`array` 的格子也带 `left`，不能因为“没有 right→left 转折”就把显式
+        左对齐丢掉。只有 2 列的 `aligned`/`split` 才把列间距压到 0（`&` 两侧要贴紧）；
+        多列或 array/cases 保留默认列距，否则 `b` 和 `c` 会粘在一起。
         """
         rows = []
         for row in element:
@@ -452,20 +600,34 @@ class _Converter:
                 raise UnsupportedMath(t("mathml.mtable_child", self.lang, name=_local(row)))
             rows.append(row)
 
-        aln_col = _alignment_column(rows)
-        if aln_col is not None:
-            arr = _el("eqArr")
+        cols = max((len(row) for row in rows), default=0)
+        aligns: list[str | None] = []
+        for index in range(cols):
+            value = None
             for row in rows:
-                row_el = etree.SubElement(arr, _m("e"))
-                for index, cell in enumerate(row):
-                    nodes = self.convert(cell)
-                    if index == aln_col:
-                        _mark_alignment(nodes)
-                    for node in nodes:
-                        row_el.append(node)
-            return [arr]
+                cells = list(row)
+                if index < len(cells):
+                    align = cells[index].get("columnalign")
+                    if align in ("left", "right", "center"):
+                        value = align
+                        break
+            aligns.append(value)
 
         matrix = _el("m")
+        if cols and any(align is not None for align in aligns):
+            mpr = etree.SubElement(matrix, _m("mPr"))
+            if (cols == 2 and aligns == ["right", "left"]
+                    and element.get("columnspacing") == "0em"):
+                etree.SubElement(mpr, _m("cGpRule")).set(_m("val"), "3")
+                etree.SubElement(mpr, _m("cGp")).set(_m("val"), "0")
+            mcs = etree.SubElement(mpr, _m("mcs"))
+            for align in aligns:
+                jc = align or "center"
+                mc = etree.SubElement(mcs, _m("mc"))
+                mc_pr = etree.SubElement(mc, _m("mcPr"))
+                etree.SubElement(mc_pr, _m("count")).set(_m("val"), "1")
+                etree.SubElement(mc_pr, _m("mcJc")).set(_m("val"), jc)
+
         for row in rows:
             mr = etree.SubElement(matrix, _m("mr"))
             # 一个格子必须是一个 `m:e`（CT_MR = e+）：直接把这些 run 平铺进 `m:mr`，
@@ -573,40 +735,6 @@ def _delimiter(beg: str, end: str, sections: list, sep: str | None = None):
         for child in section:
             e.append(child)
     return node
-
-
-def _alignment_column(rows: list) -> int | None:
-    """哪一列是 `&` 的右边（对齐点所在列）；没有对齐点的表返回 `None`。
-
-    对齐环境里 `&` 左边列右对齐、右边列左对齐，这个 right→left 的转折就是对齐点。
-    全是左对齐的（`matrix`、`cases`）没有对齐点，那只是分列，不是对齐。
-    """
-    for row in rows:
-        cells = list(row)
-        for index in range(1, len(cells)):
-            if cells[index - 1].get("columnalign") == "right":
-                if cells[index].get("columnalign") == "left":
-                    return index
-    return None
-
-
-def _mark_alignment(nodes: list) -> None:
-    """把这一段的第一条 run 标成对齐点（`m:rPr/m:aln`）。
-
-    OOXML 没有独立的对齐点元素，只有 run 属性里的 `aln`（ECMA-376 的 `CT_RPR`），
-    所以对齐点必须挂在 `&` 右边第一个原子所属的 run 上。第一个原子不是 run（如分式）
-    时往它的子树里找第一条 run——对齐点仍在同一水平位置上。
-    """
-    for node in nodes:
-        run = next(node.iter(_m("r")), None)
-        if run is None:
-            continue
-        pr = run.find(_m("rPr"))
-        if pr is None:
-            pr = etree.Element(_m("rPr"))
-            run.insert(0, pr)
-        etree.SubElement(pr, _m("aln"))
-        return
 
 
 def _fill(slot, nodes) -> None:

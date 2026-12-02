@@ -102,26 +102,27 @@ def test_one_sided_delimiter_keeps_empty_side() -> None:
     assert _delimiter_chars(_delimiter(r"\left| x \right.")) == ("|", "")
 
 
-# ── 2. aligned 的 `&` 是对齐点，不是空 run ─────────────────────────────
+# ── 2. aligned 转成 2 列右/左对齐矩阵（Word 实测可精确对齐 `=`）──────────
 @pytest.mark.parametrize("latex", [ALIGNED, SPLIT])
-def test_alignment_environment_becomes_eq_arr(latex: str) -> None:
+def test_alignment_environment_becomes_aligned_matrix(latex: str) -> None:
     top = latex_to_omml(latex)
     assert len(top) == 1
-    assert etree.QName(top[0]).localname == "eqArr", etree.tostring(top[0], encoding="unicode")[:300]
-    assert len(top[0].findall(_m("e"))) == 2
+    assert etree.QName(top[0]).localname == "m", etree.tostring(top[0], encoding="unicode")[:300]
+    assert len(top[0].findall(_m("mr"))) == 2
+    jcs = [el.get(_m("val")) for el in top[0].findall(f".//{_m('mcJc')}")]
+    assert jcs == ["right", "left"]
 
 
 @pytest.mark.parametrize("latex", [ALIGNED, SPLIT])
-def test_ampersand_becomes_alignment_point(latex: str) -> None:
-    """每一行都要有且只有一个对齐点，且落在 `&` 后面那条 run 上（`=` 开头的 run）。"""
-    rows = latex_to_omml(latex)[0].findall(_m("e"))
+def test_ampersand_splits_row_into_two_aligned_cells(latex: str) -> None:
+    """每一行拆成左右两个 `m:e` 单元格，`=` 落在右列开头。"""
+    rows = latex_to_omml(latex)[0].findall(_m("mr"))
     for row in rows:
-        marks = row.findall(f".//{_m('aln')}")
-        assert len(marks) == 1, etree.tostring(row, encoding="unicode")
-
-        marked = [run for run in row.iter(_m("r")) if run.find(f"{_m('rPr')}/{_m('aln')}") is not None]
-        assert len(marked) == 1
-        assert marked[0].findtext(_m("t")) == "="
+        cells = row.findall(_m("e"))
+        assert len(cells) == 2
+        first_run = next(cells[1].iter(_m("r")), None)
+        assert first_run is not None
+        assert first_run.findtext(_m("t")) == "="
 
 
 # ── 3. 不许留空 run ───────────────────────────────────────────────────

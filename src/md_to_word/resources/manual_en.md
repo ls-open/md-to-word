@@ -823,8 +823,7 @@ covers in Word.
 
 | What you see | Why |
 |:--|:--|
-| Limits above and below the sum/integral sign in a numbered equation sit to the right | Numbered equations are laid out as inline equations; content and symbols are complete, only the layout differs |
-| A formula wider than the text block | Word wraps it at operators and the number may no longer reach the right margin; pre-flight warns. Split it or shorten it |
+| A formula wider than the text block | Word wraps it inside the middle column and the number still sits at the right margin; split the formula if the break is awkward |
 | Inline math containing sums/integrals/roots makes that line taller | Line spacing is a paragraph property; Word will not shrink a single inline formula (often about 1.5×) |
 
 **Design parameters (configurable, not defects)**:

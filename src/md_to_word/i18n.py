@@ -368,6 +368,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "第 {line} 行打开的代码块没有收尾，后面的内容都成了代码",
         "the code block opened on line {line} is never closed, so everything after it becomes code",
     ),
+    "reader.unclosed_display_math": (
+        "第 {line} 行打开的独立公式（$$）没有收尾，后面的内容都成了公式",
+        "the display formula opened on line {line} is never closed, so everything after it becomes math",
+    ),
     "reader.toc_depth": (
         "第 {line} 行：目录只接受数字级数，例如 {{{{< toc 2 >}}}}；无法识别「{arg}」",
         "Line {line}: the table-of-contents marker takes a numeric depth, e.g. {{{{< toc 2 >}}}}; "
@@ -1403,11 +1407,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         '("{snippet}"): write a literal percent as `\\%`',
     ),
     "gate.tag.equation_brace": ("公式括号不配对", "unbalanced equation braces"),
-    "gate.equation.long": (
-        "第 {line} 行的独立公式较长（约 {length} 字符）；超出版心时 Word 会断行，编号可能无法靠右",
-        "The display formula on line {line} is long (~{length} characters); if it exceeds the text "
-        "block Word will wrap it and the number may not reach the right margin",
-    ),
     "gate.equation.brace": (
         "公式里的花括号不配对（「{snippet}」）：转换器不会报错，只会静默丢掉内容"
         "（如 `\\frac{{a}}{{b` 只剩 `ab`）。补上缺失的 `}}` 后重新导出。",

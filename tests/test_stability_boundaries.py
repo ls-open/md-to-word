@@ -412,3 +412,21 @@ def test_init_never_tracebacks_on_an_unwritable_directory(tmp_path: Path, capsys
     captured = capsys.readouterr()
     assert code == 1
     assert "Traceback" not in captured.out + captured.err
+
+
+def test_validate_only_reports_the_same_doc_lang_as_export(tmp_path: Path) -> None:
+    """格式文件的「校对语言」在验证与导出两条路径上必须给出同一个 doc_lang。"""
+    manuscript = tmp_path / "zh.md"
+    manuscript.write_text("# 一 引言\n\n这是中文正文。\n", encoding="utf-8")
+
+    validated = run_validation(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "out.docx",
+        preset="en-nature",
+    ))
+    exported = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "out.docx",
+        preset="en-nature",
+    ))
+    assert validated.doc_lang == exported.doc_lang == "en"

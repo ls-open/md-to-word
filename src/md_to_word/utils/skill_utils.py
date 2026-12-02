@@ -467,39 +467,6 @@ def defined_labels(text: str) -> set:
     return set(_DEFINED_LABEL_RE.findall(text or ''))
 
 
-def long_display_math_issues(
-    text: str, threshold: int = 150, lang: str = "zh"
-) -> list[tuple[int, str]]:
-    """超长独立公式的提醒：Word 会在运算符处断行，编号的右制表位可能失效。"""
-    issues: list[tuple[int, str]] = []
-    start = 0
-    chunks: list[str] = []
-    in_display = False
-    for i, line in enumerate(mask_code_fences(text).split("\n"), 1):
-        stripped = line.strip()
-        if not in_display and stripped.startswith("$$"):
-            start = i
-            chunks = [stripped[2:].removesuffix("$$").strip()]
-            if stripped.count("$$") >= 2:
-                body = " ".join(chunks)
-                if len(body) > threshold:
-                    issues.append((start, t("gate.equation.long", lang, line=start, length=len(body))))
-                in_display = False
-            else:
-                in_display = True
-            continue
-        if in_display:
-            if stripped.endswith("$$"):
-                chunks.append(stripped[:-2].strip())
-                body = " ".join(chunks)
-                if len(body) > threshold:
-                    issues.append((start, t("gate.equation.long", lang, line=start, length=len(body))))
-                in_display = False
-            else:
-                chunks.append(stripped)
-    return issues
-
-
 def unbalanced_math_issues(text: str) -> list[tuple[int, str]]:
     """公式里的花括号不配对 → [(行号, 片段)]。
 

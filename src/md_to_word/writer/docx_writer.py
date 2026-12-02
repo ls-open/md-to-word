@@ -29,7 +29,6 @@ from docx.enum.style import WD_STYLE_TYPE
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.opc.packuri import PackURI
 from docx.opc.part import Part
-from docx.enum.section import WD_HEADER_FOOTER
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls, nsmap, qn
@@ -54,6 +53,7 @@ from md_to_word.spec.constants import BIBLIOGRAPHY_TITLES, TWIPS_PER_CM
 from md_to_word.template.core import (
     _PPR_ORDER,
     _RPR_ORDER,
+    _SECTPR_ORDER,
     _STYLE_ORDER,
     content_width,
     ensure_ordered_child,
@@ -69,9 +69,6 @@ from md_to_word.model.document import (
 
 # 列表缩进（twips，1 英寸 = 1440）：每层左缩进 0.5 英寸，编号悬挂 0.25 英寸。
 # 引用块里的列表整体再右移一个正文缩进，免得和引用正文左对齐、看不出从属关系。
-# 超过这个长度（LaTeX 源字符数）的编号公式，Word 的行内排版 + 右制表位极易在断行后失效；
-# 改为“公式居中、编号另起一行靠右”，宁可不在同一行，也不让编号停在版心中央。
-_LONG_EQUATION_CHARS = 160
 _LIST_STEP_TWIPS = 720
 _LIST_HANGING_TWIPS = 360
 _QUOTE_LEFT_TWIPS = 480
@@ -82,11 +79,6 @@ _ALIGN = {
     "right": WD_ALIGN_PARAGRAPH.RIGHT,
 }
 
-_DECOR_INDEX = {
-    "default": WD_HEADER_FOOTER.PRIMARY,
-    "even": WD_HEADER_FOOTER.EVEN_PAGE,
-    "first": WD_HEADER_FOOTER.FIRST_PAGE,
-}
 _DECOR_CONTAINERS = {
     ("header", "default"): "header",
     ("header", "even"): "even_page_header",
@@ -467,6 +459,19 @@ class _Writer:
             return body[-1]
         return body.find(qn("w:sectPr"))
 
+    def _sect_prints_page_number(self, sect) -> bool:
+        """这一节的页眉/页脚里真的有 PAGE 域吗？空引用不算在印页码。"""
+        for tag in ("headerReference", "footerReference"):
+            for ref in sect.findall(qn(f"w:{tag}")):
+                rid = ref.get(qn("r:id"))
+                part = self.docx.part.related_parts.get(rid) if rid else None
+                if part is None:
+                    continue
+                text = part.blob.decode("utf-8", "ignore")
+                if re.search(r"\bPAGE\b", text):
+                    return True
+        return False
+
     def _trailing_page_number(self) -> None:
         """末节的「起始」留不留：前面那节换了编号体系、或者根本不显示页码，才重新起编。
 
@@ -482,8 +487,10 @@ class _Writer:
         if pg is None or pg.get(qn("w:start")) is None:
             return
         prev_pg = prev.find(qn("w:pgNumType"))
-        prev_fmt = None if prev_pg is None else prev_pg.get(qn("w:fmt"))
-        if prev_fmt == pg.get(qn("w:fmt")) and prev.find(qn("w:footerReference")) is not None:
+        prev_fmt = (None if prev_pg is None else prev_pg.get(qn("w:fmt"))) or "decimal"
+        last_fmt = pg.get(qn("w:fmt")) or "decimal"
+        # 只有前一节真的在印页码、且格式相同，才接着编；空页脚引用不等于在印页码。
+        if prev_fmt == last_fmt and self._sect_prints_page_number(prev):
             del pg.attrib[qn("w:start")]
 
     def _insert_before_sectpr(self, element) -> None:
@@ -614,12 +621,24 @@ class _Writer:
         self._decor_rids[cache_key] = rid
 
     @staticmethod
-    def _attach_decor(sect, kind: str, which: str, rid: str) -> None:
-        index = _DECOR_INDEX[which]
-        if kind == "header":
-            sect.add_headerReference(index, rid)
-        else:
-            sect.add_footerReference(index, rid)
+    def _insert_sect_ref(sect, ref) -> None:
+        """按 CT_SectPr 顺序插入引用：所有 headerReference 在 footerReference 之前。"""
+        tag = ref.tag.rsplit("}", 1)[-1]
+        index = _SECTPR_ORDER.index(tag)
+        for child in sect:
+            name = child.tag.rsplit("}", 1)[-1]
+            if name in _SECTPR_ORDER and _SECTPR_ORDER.index(name) > index:
+                child.addprevious(ref)
+                return
+        sect.append(ref)
+
+    @classmethod
+    def _attach_decor(cls, sect, kind: str, which: str, rid: str) -> None:
+        tag = "headerReference" if kind == "header" else "footerReference"
+        ref = parse_xml(
+            f'<w:{tag} {nsdecls("w", "r")} w:type="{which}" r:id="{rid}"/>'
+        )
+        cls._insert_sect_ref(sect, ref)
 
     @staticmethod
     def _decor_rid(sect, kind: str, which: str) -> str:
@@ -629,12 +648,144 @@ class _Writer:
                 return ref.get(qn("r:id"))
         raise KeyError(f"{kind}/{which} reference missing after creation")
 
-    def _equation(self, block: Equation) -> None:
-        """独立公式：居中，编号靠右。编号用中心制表位 + 右制表位实现，是 Word 里的常规写法。
+    def _body_text_style(self):
+        return self._style_object("Body Text") or self._style_object("Normal")
 
-        没有编号时段落里**只放公式**：Word 按「段落里除公式外还有没有别的东西」决定
-        按显示公式还是行内公式排。带编号的公式与制表位同段，只能按行内排出（分式缩小、
-        求和的上下限挪到右侧）——这是 Word 的规矩，不是这里能绕开的。
+    def _body_text_font_size_pt(self) -> float:
+        """公式段落实际继承的字号：样式链 → docDefaults，而不是反过来。"""
+        style = self._body_text_style()
+        seen: set[int] = set()
+        while style is not None and id(style) not in seen:
+            seen.add(id(style))
+            size = style.font.size
+            if size is not None:
+                return float(size.pt)
+            style = style.base_style
+        sz = self.docx.styles.element.find(f".//{qn('w:docDefaults')}//{qn('w:sz')}")
+        if sz is not None:
+            val = sz.get(qn("w:val"))
+            if val and val.isdigit():
+                return int(val) / 2.0
+        return 11.0
+
+    @staticmethod
+    def _number_width_em(text: str) -> float:
+        """编号文本的近似 advance width（em）。
+
+        编号只有数字、括号和少量 CJK 前缀，逐字符分类比“字符数 × 0.55”可靠：
+        全角括号和中文是 1em，数字/字母约 0.55em，半角标点约 0.35em。
+        """
+        total = 0.0
+        for ch in text:
+            if ch in "  ":
+                total += 0.25
+            elif ord(ch) > 0x2E80:
+                total += 1.0
+            elif ch.isdigit() or ch.isalpha():
+                total += 0.55
+            elif ch in "()[]{}.,:;'-–—":
+                total += 0.35
+            else:
+                total += 0.6
+        return total
+
+    def _equation_number_cell_twips(self, content_width_twips: int) -> int:
+        """右列编号的宽度：取全文最宽编号，再加半字呼吸位。"""
+        font_pt = self._body_text_font_size_pt()
+        widest = max(
+            (self._number_width_em(self._render_eq_number(*parts))
+             for parts in self._eq_numbers.values()),
+            default=1.5,
+        )
+        cell = int(round((widest + 1.0) * font_pt * 20))
+        cell = max(cell, int(round(1.5 * font_pt * 20)))
+        return min(cell, max(1, content_width_twips // 3))
+
+    def _effective_body_spacing(self):
+        """Body Text 实际生效的段距元素：样式链上的第一处 spacing，找不到才看 docDefaults。"""
+        style = self._body_text_style()
+        seen: set[int] = set()
+        while style is not None and id(style) not in seen:
+            seen.add(id(style))
+            ppr = style.element.find(qn("w:pPr"))
+            spacing = ppr.find(qn("w:spacing")) if ppr is not None else None
+            if spacing is not None and spacing.get(qn("w:line")) is not None:
+                return spacing
+            style = style.base_style
+        return self.docx.styles.element.find(
+            f".//{qn('w:docDefaults')}//{qn('w:pPrDefault')}//{qn('w:pPr')}/{qn('w:spacing')}"
+        )
+
+    def _relax_ppr_line_spacing(self, pPr) -> None:
+        source = self._effective_body_spacing()
+        if source is None or source.get(qn("w:lineRule")) != "exact":
+            return
+        spacing = ensure_ordered_child(pPr, "spacing", _PPR_ORDER)
+        spacing.set(qn("w:line"), source.get(qn("w:line")))
+        spacing.set(qn("w:lineRule"), "atLeast")
+
+    def _paragraph_style_xml(self) -> str:
+        style = self._body_text_style()
+        if style is None:
+            return ""
+        return f'<w:pStyle w:val="{_escape(style.style_id)}"/>'
+
+    def _equation_table(self, maths: list, text: str, content_width_twips: int) -> None:
+        """三栏表：左右等宽（右列放编号），中间公式居中。
+
+        Word 的制表位在公式断行后会失效，把编号拉到版心中央；表格没有这个问题：
+        公式在中间列内按 Word 规则换行，编号在右列垂直居中、始终贴版心右缘。
+        左右列等宽，公式仍以页面中线居中。
+        """
+        num = self._equation_number_cell_twips(content_width_twips)
+        mid = max(1, content_width_twips - 2 * num)
+        pstyle = self._paragraph_style_xml()
+        # 表格不会继承正文的「首行缩进 2 字符」吗？会。标题/正文样式里的缩进原样
+        # 带进单元格，编号会被推后两字再折断，所以三格都显式清零。
+        no_indent = ('<w:ind w:left="0" w:right="0" w:firstLine="0" '
+                     'w:firstLineChars="0" w:hanging="0" w:hangingChars="0"/>')
+        tbl = parse_xml(
+            f'<w:tbl {nsdecls("w")}>'
+            f'<w:tblPr><w:tblW w:w="{content_width_twips}" w:type="dxa"/>'
+            f'<w:jc w:val="center"/>'
+            f'<w:tblBorders>'
+            f'<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/>'
+            f'<w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>'
+            f'</w:tblBorders>'
+            f'<w:tblLayout w:type="fixed"/>'
+            f'<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/>'
+            f'<w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>'
+            f'<w:tblLook w:val="0000"/>'
+            f'<w:tblCaption w:val="md2word-equation"/>'
+            f'</w:tblPr>'
+            f'<w:tblGrid><w:gridCol w:w="{num}"/><w:gridCol w:w="{mid}"/>'
+            f'<w:gridCol w:w="{num}"/></w:tblGrid>'
+            f'<w:tr><w:trPr><w:cantSplit/></w:trPr>'
+            f'<w:tc><w:tcPr><w:tcW w:w="{num}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'
+            f'<w:p><w:pPr>{pstyle}{no_indent}</w:pPr></w:p></w:tc>'
+            f'<w:tc><w:tcPr><w:tcW w:w="{mid}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'
+            f'<w:p><w:pPr>{pstyle}{no_indent}<w:jc w:val="center"/></w:pPr></w:p></w:tc>'
+            f'<w:tc><w:tcPr><w:tcW w:w="{num}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'
+            f'<w:p><w:pPr>{pstyle}{no_indent}<w:jc w:val="right"/></w:pPr><w:r><w:t xml:space="preserve"></w:t></w:r></w:p></w:tc>'
+            f'</w:tr></w:tbl>'
+        )
+        cells = tbl.findall(f"{qn('w:tr')}/{qn('w:tc')}")
+        mid_p = cells[1].find(qn("w:p"))
+        # 单元格里用 `m:oMathPara` 而不是 `m:oMath`：Word 会按**独立公式**排
+        # （分式原尺寸、求和/积分的上下限在正上下方），编号仍在右列。
+        mid_p.append(self._omath_para(maths))
+        self._relax_ppr_line_spacing(mid_p.find(qn("w:pPr")))
+        number_t = cells[2].find(f".//{qn('w:t')}")
+        number_t.text = text
+        number_t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        self._insert_before_sectpr(tbl)
+
+    def _equation(self, block: Equation) -> None:
+        """独立公式：无编号时用 display math；有编号时用三栏表保证编号贴右缘。
+
+        中间列用 `m:oMathPara`（独立公式）而不是 `m:oMath`：实测 Word 在表格单元格
+        里同样按独立公式排，分式与原尺寸、上下限在正上下方，编号仍在右列。三栏表
+        解决的是“编号落在版心中央/掉到下一行”，不牺牲公式本身的排法。
         """
         try:
             maths = latex_to_omml(block.latex, self.lang)
@@ -643,44 +794,38 @@ class _Writer:
             raise UnsupportedFeature(t("writer.equation_failed", self.lang,
                                        snippet=snippet, err=exc)) from exc
 
-        paragraph = self._new_paragraph("Body Text")
-        self._relax_fixed_line_spacing(paragraph)
         number = self._eq_numbers.get(block.label or "")
         if number is None:
+            paragraph = self._new_paragraph("Body Text")
+            self._relax_fixed_line_spacing(paragraph)
             paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            paragraph._p.append(self._omath(maths))
+            paragraph._p.append(self._omath_para(maths))
             return
-        if len(block.latex) > _LONG_EQUATION_CHARS:
-            paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            paragraph._p.append(self._omath(maths))
-            number_line = self._new_paragraph("Body Text")
-            number_line.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-            number_line.add_run(self._render_eq_number(*number))
-            return
-
-        width = self._content_width_twips()
-        pPr = paragraph._p.get_or_add_pPr()
-        # 中心制表位永远要有（公式居中）；右制表位只在编号靠右时才需要
-        right_tab = (
-            "" if self.equation_number_placement == "inline"
-            else f'<w:tab w:val="right" w:pos="{width}"/>'
-        )
-        pPr.append(
-            parse_xml(
-                f'<w:tabs {nsdecls("w")}><w:tab w:val="center" w:pos="{width // 2}"/>'
-                f"{right_tab}</w:tabs>"
-            )
-        )
-        paragraph.add_run().add_tab()
-        math_el = self._omath(maths)
-        paragraph._p.append(math_el)
 
         text = self._render_eq_number(*number)
-        if self.equation_number_placement == "inline":
-            paragraph.add_run(text)
-        else:
-            paragraph.add_run().add_tab()
-            paragraph.add_run(text)
+        width = self._content_width_twips()
+        if self.equation_number_placement != "inline":
+            self._equation_table(maths, text, width)
+            return
+
+        paragraph = self._new_paragraph("Body Text")
+        self._relax_fixed_line_spacing(paragraph)
+        pPr = paragraph._p.get_or_add_pPr()
+        tabs = ensure_ordered_child(pPr, "tabs", _PPR_ORDER)
+        tabs.append(parse_xml(
+            f'<w:tab {nsdecls("w")} w:val="center" w:pos="{width // 2}"/>'
+        ))
+        paragraph.add_run().add_tab()
+        paragraph._p.append(self._omath(maths))
+        paragraph.add_run(text)
+
+    @staticmethod
+    def _omath_para(nodes):
+        para = parse_xml(
+            f'<m:oMathPara {nsdecls("m")} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'
+        )
+        para.append(_Writer._omath(nodes))
+        return para
 
     @staticmethod
     def _omath(nodes):
@@ -778,16 +923,7 @@ class _Writer:
         只改行距规则，不补段后：段前段后跟正文样式走。固定行距下 Word 的行盒偏上，
         公式下方会略紧；那是 Word 的行为，不再补固定磅数。
         """
-        style = self._style_object("Body Text")
-        if style is None:
-            return
-        source_ppr = style.element.find(qn("w:pPr"))
-        source = source_ppr.find(qn("w:spacing")) if source_ppr is not None else None
-        if source is None or source.get(qn("w:lineRule")) != "exact":
-            return
-        spacing = ensure_ordered_child(paragraph._p.get_or_add_pPr(), "spacing", _PPR_ORDER)
-        spacing.set(qn("w:line"), source.get(qn("w:line")))
-        spacing.set(qn("w:lineRule"), "atLeast")
+        self._relax_ppr_line_spacing(paragraph._p.get_or_add_pPr())
 
     def _adopt_style(self, paragraph, style_name: str) -> None:
         """把某个样式的段落/字符属性抄成这一段的直接格式。

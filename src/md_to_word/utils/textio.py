@@ -33,14 +33,42 @@ class TextDecodeError(ValueError):
         )
 
 
+def _detect_legacy_encoding(data: bytes) -> str | None:
+    """非 UTF-8 的中文/日文稿件：用统计检测器在 GB18030 / Big5 / Shift-JIS 之间判。
+
+    以前无脑退 GB18030。GB18030 几乎能解任意双字节序列，Big5 稿件会被解成一片
+    能通过所有门禁的乱码；这正是“退出码 0、产物全错”的来源。
+    """
+    try:
+        from charset_normalizer import from_bytes
+    except ImportError:  # 依赖缺失时保持旧行为，不因检测器不可用而完全读不了 GB 稿
+        return "gb18030"
+    best = from_bytes(data).best()
+    encoding = (best.encoding or "").lower().replace("_", "-") if best else ""
+    aliases = {
+        "big5": "big5",
+        "big5-hkscs": "big5",
+        "gb18030": "gb18030",
+        "gbk": "gb18030",
+        "gb2312": "gb18030",
+        "shift-jis": "cp932",
+        "cp932": "cp932",
+        "euc-jp": "euc-jp",
+    }
+    return aliases.get(encoding)
+
+
 def _candidate_encodings(data: bytes) -> tuple[str, ...]:
     for bom, encoding in _BOM_ENCODINGS:
         if data.startswith(bom):
             return (encoding,)
-    # 无 BOM 的 UTF-16 会在开头出现 NUL；先试 UTF-16，再退到中文最常见的 GB18030。
+    # 无 BOM 的 UTF-16 会在开头出现 NUL；先试 UTF-16，再按内容判旧编码。
     if b"\x00" in data[:4096]:
         return ("utf-8", "utf-16", "gb18030")
-    return ("utf-8", "gb18030")
+    detected = _detect_legacy_encoding(data)
+    if detected is None:
+        return ("utf-8", "gb18030")
+    return ("utf-8", detected, "gb18030")
 
 
 def _normalize_newlines(text: str) -> str:

@@ -28,10 +28,10 @@ RENDERABLE = [
     ("accent", r"\hat{x} + \vec{v}", "acc"),
     ("matrix", r"\begin{matrix} a & b \\ c & d \end{matrix}", "m"),
     ("cases", r"\begin{cases} 1 & x>0 \\ 0 & x \le 0 \end{cases}", "m"),
-    # 对齐环境落成 eqArr 而非矩阵：ECMA-376 里带对齐分组的 mtable 对应 eqArr（每行一个
-    # m:e、`&` 处是 m:rPr/m:aln 对齐点），`m:m` 只用于真矩阵
-    ("split", r"\begin{split} y &= ax + b \\ z &= c \end{split}", "eqArr"),
-    ("aligned", r"\begin{aligned} y &= ax + b \\ z &= c \end{aligned}", "eqArr"),
+    # 对齐环境落成 2 列右/左对齐矩阵：实测 Word 对 eqArr 里的 m:aln 不做跨行对齐，
+    # 2 列 m:m 配合 m:mcs（right / left）与 m:cGp=0 才能在 Word 里精确对齐 `&`
+    ("split", r"\begin{split} y &= ax + b \\ z &= c \end{split}", "m"),
+    ("aligned", r"\begin{aligned} y &= ax + b \\ z &= c \end{aligned}", "m"),
     ("text", r"\text{其中 } x>0", "t"),
 ]
 
@@ -74,11 +74,58 @@ def test_function_names_are_upright_not_italic() -> None:
         assert marks and all(value == "p" for value in marks), (latex, marks)
 
 
-def test_a_very_long_display_formula_gets_a_warning() -> None:
-    """超长公式不是内容错误，但编号可能落不到右缘；预检要提前说。"""
-    from md_to_word.utils.skill_utils import long_display_math_issues
+M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 
-    body = " + ".join("x_{%d}" % i for i in range(1, 80))
-    text = "# 一\n\n$$\n%s\n$$\n" % body
-    issues = long_display_math_issues(text)
-    assert issues and issues[0][0] == 3
+
+def _first(latex: str, tag: str):
+    return next(iter(latex_to_omml(latex)[0].iter(M + tag)), None)
+
+
+def test_nary_operand_is_the_whole_term_not_one_atom() -> None:
+    r"""`\sum_i a_i b_i` 求和的是乘积；`\int f(x)\,dx` 的被积式也不止 `f`。"""
+    cases = [
+        (r"\int_0^1 f(x)\,dx", ("f(x)", "dx")),
+        (r"\sum_i a_i b_i + c", ("aibi",)),
+        (r"\sum_{i=1}^n (x_i-\bar{x})(y_i-\bar{y})", ("xi", "yi")),
+    ]
+    for latex, needles in cases:
+        nary = _first(latex, "nary")
+        assert nary is not None, latex
+        operand = "".join(nary.find(M + "e").itertext())
+        for needle in needles:
+            assert needle in operand, (latex, operand)
+
+
+def test_nary_stops_at_an_additive_operator() -> None:
+    nary = _first(r"\sum_i a_i + b", "nary")
+    operand = "".join(nary.find(M + "e").itertext())
+    assert operand == "ai", operand
+
+
+def test_limit_functions_put_their_subscript_below() -> None:
+    for latex in (r"\lim_{x\to0} f(x)", r"\max_i x_i", r"\min_{i} x_i"):
+        top = latex_to_omml(latex)[0]
+        assert any(etree.QName(node).localname == "limLow" for node in top.iter()), latex
+        assert not any(etree.QName(node).localname == "sSub" for node in top.iter()), latex
+
+
+def test_function_names_get_a_thin_space_but_calls_do_not() -> None:
+    def texts(latex: str) -> list[str]:
+        return [node.text or "" for top in latex_to_omml(latex) for node in top.iter(M + "t")]
+
+    assert any(" " in text for text in texts(r"\sin x")), texts(r"\sin x")
+    assert any(" " in text for text in texts(r"\sin^2 x")), texts(r"\sin^2 x")
+    assert not any(" " in text for text in texts(r"\sin(x)")), texts(r"\sin(x)")
+
+
+def test_cases_keep_explicit_left_alignment() -> None:
+    matrix = latex_to_omml(r"\begin{cases} 1 & x>0 \\ 10000 & y<0 \end{cases}")[0]
+    jcs = [node.get(M + "val") for node in matrix.iter(M + "mcJc")]
+    assert jcs == ["left", "left"], jcs
+
+
+def test_multi_column_alignment_does_not_zero_every_gap() -> None:
+    matrix = latex_to_omml(r"\begin{aligned} a &= b & c &= d \end{aligned}")[0]
+    jcs = [node.get(M + "val") for node in matrix.iter(M + "mcJc")]
+    assert jcs == ["right", "left", "right", "left"], jcs
+    assert next(iter(matrix.iter(M + "cGp")), None) is None, "多列对齐不能把所有列距压成 0"

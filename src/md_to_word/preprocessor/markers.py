@@ -65,9 +65,10 @@ def new_section_sectpr(template_sect):
         if template_sect is not None
         else etree.Element(_W + "sectPr", nsmap={"w": _NS})
     )
-    for tag in ("titlePg", "type"):
-        for el in sect.findall(_W + tag):
-            sect.remove(el)
+    # titlePg 是**每一节**的「首页不同」，不是最后一节专属。格式声明了首页页眉/页脚，
+    # 每个分节都要保留；删掉它，第一节（通常正是封面）就不会用 first-page 容器。
+    for el in sect.findall(_W + "type"):
+        sect.remove(el)
     return sect
 
 

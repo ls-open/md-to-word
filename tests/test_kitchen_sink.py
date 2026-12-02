@@ -101,7 +101,11 @@ def test_a_manuscript_with_every_structure_exports(
     assert result.returncode == 0, (preset, result.errors)
 
     document = Document(out)
-    assert len(document.tables) == 1
+    content_tables = [
+        table for table in document.tables
+        if "md2word-equation" not in table._tbl.xml
+    ]
+    assert len(content_tables) == 1
     assert len(document.inline_shapes) == 1
     assert any(p.style.name == "Bibliography" for p in document.paragraphs)
 

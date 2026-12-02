@@ -630,15 +630,17 @@ def read_table(ref: Ref) -> tuple:
     # 表头行样式（firstRow 条件格式）
     if first_row and (first_row[0].find(q('rPr')) is not None
                       or first_row[0].find(q('pPr')) is not None):
+        repeats = any(
+            tr.find(f'{q("trPr")}/{q("tblHeader")}') is not None
+            for tbl in ref.document.iter(q('tbl'))
+            for tr in tbl.findall(q('tr'))[:1]
+        )
         ref.by_id['__firstrow__'] = first_row[0]
         try:
             head, hd, _ = clauses_for(ref, '__firstrow__')
         except Exception:
             head, hd = [], [t('extractor.note.header_row_failed', ref.lang)]
-        out.append('表头：' + ' '.join(head) + (' 跨页重复'
-                                                if first_row[0].find(f'{q("rPr")}') is not None
-                                                and first_row[0].find(f'{q("trPr")}/{q("tblHeader")}') is not None
-                                                else ''))
+        out.append('表头：' + ' '.join(head) + (' 跨页重复' if repeats else ''))
         doubt += [t('extractor.note.header_row_prefix', ref.lang, note=d) for d in hd]
         ref.by_id.pop('__firstrow__', None)     # 只在真的塞进去过时才清
     return out, doubt

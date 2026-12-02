@@ -174,10 +174,16 @@ def test_footnote_inline_code_uses_one_valid_rpr(template: Path, tmp_path: Path)
     assert "https://example.com" not in footnotes  # 链接地址进关系，不进正文
 
 
-def test_an_over_long_equation_puts_its_number_on_a_right_aligned_line(
+def _equation_table(xml: str) -> str:
+    match = re.search(r"<w:tbl>.*?md2word-equation.*?</w:tbl>", xml, re.S)
+    assert match is not None, "编号公式没有落成三栏表"
+    return match.group(0)
+
+
+def test_an_over_long_equation_stays_in_the_three_column_table(
     template: Path, tmp_path: Path,
 ) -> None:
-    """超长公式在 Word 里会断行，右制表位失效；编号退到下一行右侧，仍要看得见且靠右。"""
+    """超长公式在中间列内换行，编号仍在右列贴右缘；不再另起一段。"""
     latex = " + ".join("x_{%d}" % i for i in range(1, 80))
     model = read_markdown("# 一\n\n$$%s$$ {#eq-long}\n" % latex)
     out = write_docx(
@@ -185,9 +191,54 @@ def test_an_over_long_equation_puts_its_number_on_a_right_aligned_line(
         equation_number_format="（{n}）",
     )
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
-    assert "（1）" in xml
-    assert '<w:jc w:val="right"/>' in xml, "长公式的编号没有右对齐"
-    assert "<m:oMath" in xml
+    table = _equation_table(xml)
+    cells = re.findall(r"<w:tc>.*?</w:tc>", table, re.S)
+    assert len(cells) == 3
+    assert "<m:oMathPara" in cells[1], "编号公式没有按独立公式排（单元格里应是 m:oMathPara）"
+    assert "（1）" in cells[2], "编号没有进右列"
+    assert '<w:jc w:val="right"/>' in cells[2], "右列编号没有右对齐"
+    assert "<w:tabs>" not in table, "三栏表不应再依赖制表位"
+
+
+@pytest.mark.parametrize(("name", "latex"), [
+    ("fractions_and_subscripts",
+     r"\hat{\beta}_{OLS} = \frac{\sum_{i=1}^{n} (x_{i,1} - \bar{x}_1)(y_i - \bar{y})}{\sum_{i=1}^{n} (x_{i,1} - \bar{x}_1)^2} + \frac{\sigma_{\varepsilon}^2}{n}"),
+    ("integral_and_exp",
+     r"f(x \mid \mu, \sigma^2) = \frac{1}{\sqrt{2\pi\sigma^2}} \exp\left(-\frac{(x-\mu)^2}{2\sigma^2}\right) + \int_{0}^{1} g(t)\,dt"),
+    ("aligned_multiline",
+     r"\begin{aligned} Y_{it} &= \alpha_i + \beta_1 X_{1,it} + \beta_2 X_{2,it} + \varepsilon_{it} \\ Z_{it} &= \gamma_0 + \gamma_1 W_{it} + u_{it} \end{aligned}"),
+    ("matrix_equation",
+     r"\mathbf{A} = \begin{pmatrix} a_{11} & a_{12} \\ a_{21} & a_{22} \end{pmatrix}, \quad \det(\mathbf{A}) = a_{11}a_{22} - a_{12}a_{21}"),
+])
+def test_every_numbered_equation_uses_the_three_column_table(
+    name: str, latex: str, template: Path, tmp_path: Path,
+) -> None:
+    model = read_markdown("# 一\n\n$$%s$$ {#eq-t}\n" % latex)
+    out = write_docx(model, template, tmp_path / f"{name}.docx")
+    xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
+    table = _equation_table(xml)
+    cells = re.findall(r"<w:tc>.*?</w:tc>", table, re.S)
+    assert len(cells) == 3
+    assert "<m:oMathPara" in cells[1], "编号公式应按独立公式排，而不是行内 m:oMath"
+    assert "（1）" in cells[2]
+    assert '<w:jc w:val="right"/>' in cells[2]
+    assert "<w:tabs>" not in table
+
+
+def test_equation_number_cell_uses_the_body_text_size(tmp_path: Path) -> None:
+    """16pt 正文的公文预设：编号列要按 16pt 留宽，不能按 docDefaults 的 12pt。"""
+    from md_to_word.template.builder import build_template
+
+    preset = REPO_ROOT / "src" / "md_to_word" / "presets" / "zh-gb9704.txt"
+    tpl = tmp_path / "gb.docx"
+    build_template(preset.read_text(encoding="utf-8"), tpl)
+    model = read_markdown("# 一\n\n$$y=x$$ {#eq-gb}\n")
+    out = write_docx(model, tpl, tmp_path / "gb-out.docx")
+    xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
+    table = _equation_table(xml)
+    first_cell = re.search(r"<w:tc>.*?</w:tc>", table, re.S).group(0)
+    width = int(re.search(r'w:tcW w:w="(\d+)"', first_cell).group(1))
+    assert width >= 1000, f"16pt 的编号列只有 {width} twips，会被折断"
 
 
 def test_a_table_note_is_kept_with_the_last_row(template: Path, tmp_path: Path) -> None:
@@ -247,17 +298,15 @@ def test_equations_become_omml_with_numbers(template: Path, tmp_path: Path) -> N
     out = write_docx(model, template, tmp_path / "eq.docx")
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
 
-    assert xml.count("<m:oMath") == 2, "行内一条 + 显示一条"
+    # `m:oMathPara` 里包着一条 `m:oMath`；按 `<m:oMath>` / `<m:oMath ...>` 数，别把
+    # 容器开始标签也算进去。
+    assert len(re.findall(r"<m:oMath[ >]", xml)) == 2, "行内一条 + 显示一条"
     assert "（1）" in xml, "中文稿默认全角括号"
     assert "式（1）" in xml, "交叉引用与公式旁的编号用同一份格式"
 
 
 def test_unnumbered_equation_stands_alone_in_its_paragraph(template: Path, tmp_path: Path) -> None:
-    """没有编号时段落里只放公式。
-
-    Word 靠「段落里除公式外还有没有东西」决定按显示公式还是行内公式排：夹了制表位，
-    求和上限会挪到右边、分式缩成小号——这是实测出来的分界，不是排版偏好。
-    """
+    """没有编号时段落里只放公式，并显式写成 `m:oMathPara`（独立公式）。"""
     model = read_markdown("$$E = mc^2$$\n")
     out = write_docx(model, template, tmp_path / "eq.docx")
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")

@@ -57,7 +57,6 @@ from md_to_word.utils.skill_utils import (
     heading_issues,
     image_width_issues,
     image_width_syntax_issues,
-    long_display_math_issues,
     table_column_width_issues,
     malformed_table_issues,
     resolve_manuscript_path,
@@ -1033,10 +1032,6 @@ def validate_manuscript(
     _group_warn(report, "gate.emphasis.literal_asterisk", t("gate.tag.literal_asterisk", lang),
                 [(line_no, t("gate.literal_asterisk", lang, snippet=snippet))
                  for line_no, snippet in literal_asterisk_issues(md_text)], lang)
-
-    # 11e. 超长公式只提醒：内容没丢，但编号可能落不到右缘
-    for line_no, why in long_display_math_issues(md_text, lang=lang):
-        report.warning("gate.equation.long", why, line=line_no)
 
     # 12. `\tag{}` 公式编号（不认这个写法，整条公式退化成字面文本）
     for line_no, snippet in latex_tag_issues(md_text):

@@ -188,7 +188,7 @@ def prepare_manuscript(options: ExportOptions) -> PreparedManuscript:
     """
     res = ExportResult(returncode=0)
     res.lang = resolve_lang("", options.lang)
-    in_p = Path(options.input_path).resolve()
+    in_p = Path(options.input_path).expanduser().resolve()
     if not in_p.is_file():
         # 目录确实存在、只是不是稿件：说「不存在」会让人对着一个看得见的文件夹发懵。
         key = "pipeline.input_not_file" if in_p.exists() else "pipeline.input_missing"
@@ -289,7 +289,7 @@ def resolve_format(
         return None, None
 
     if format_path:
-        p_fmt = Path(format_path).resolve()
+        p_fmt = Path(format_path).expanduser().resolve()
         if not p_fmt.is_file():
             _fail(res, "pipeline.format_missing",
                   t("pipeline.format_missing", res.lang, path=p_fmt), file=p_fmt)
@@ -394,7 +394,7 @@ def _prepare_base_plan(
         paragraph_cut_section,
     )
 
-    base_p = Path(options.base_template).resolve()
+    base_p = Path(options.base_template).expanduser().resolve()
     if not base_p.is_file():
         _fail(res, "pipeline.base_missing",
               t("pipeline.base_missing", res.lang, path=base_p), file=base_p)
@@ -535,6 +535,21 @@ def run_validation(options: ExportOptions) -> ExportResult:
     if fmt_content is None:
         return res
 
+    # 格式文件的「校对语言」与导出路径同权：预检报告里的 doc_lang 必须就是正式导出
+    # 会采用的那个值，否则 Agent 会拿它去选 CSL / 交叉引用前缀 / 公式编号外观。
+    try:
+        spec = parse_format(fmt_content, lang=res.lang)
+    except ValueError:
+        spec = None
+    fmt_lang = lang_from_proofing(spec.proofing_lang) if spec else None
+    if fmt_lang:
+        if fmt_lang != doc_lang:
+            _warn(res, "pipeline.doc_lang_format", t(
+                "pipeline.doc_lang_format", res.lang,
+                fmt=fmt_lang, detected=doc_lang,
+            ), file=fmt_file)
+        res.doc_lang = fmt_lang
+
     # 底模这条路不排版也能验的项：文件能不能读、切点是否唯一、节数够不够。
     # 与导出共用 `_prepare_base_plan`：两边各写一套，`--validate-only` 迟早会说
     # 「没问题」而真正导出立刻失败——对论文工作流是错误的安全信号。
@@ -624,8 +639,8 @@ def _postflight_failure(
 def _resolved_output(options: ExportOptions) -> Path:
     """这次真正会写的 docx 路径（与流水线里的规则同一处）。"""
     if options.output_path:
-        return Path(options.output_path).resolve()
-    return Path(options.input_path).resolve().with_suffix(".docx")
+        return Path(options.output_path).expanduser().resolve()
+    return Path(options.input_path).expanduser().resolve().with_suffix(".docx")
 
 
 def _file_snapshot(path: Optional[Path]) -> Optional[tuple[int, int, float]]:
@@ -663,7 +678,7 @@ def run_export_pipeline(options: ExportOptions) -> ExportResult:
         return res
     try:
         # 输出就是稿件本身时，流水线已经按「会覆盖原稿」拦下了；这里不用再补一句旧产物
-        same_as_input = os.path.samefile(Path(options.input_path), out_p)
+        same_as_input = os.path.samefile(Path(options.input_path).expanduser(), out_p)
     except OSError:
         same_as_input = False
     if same_as_input:
@@ -689,7 +704,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
 
     # 1. 确定最终输出路径
     if options.output_path:
-        out_p = Path(options.output_path).resolve()
+        out_p = Path(options.output_path).expanduser().resolve()
     else:
         out_p = in_p.with_suffix(".docx").resolve()
     # 目录不存在时当场说清楚：否则要等整条流水线跑完、写文件那一刻才抛 FileNotFoundError，

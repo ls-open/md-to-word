@@ -22,7 +22,7 @@ from pathlib import Path
 from lxml import etree
 
 from md_to_word.i18n import t
-from md_to_word.template.core import join_reasons as _join
+from md_to_word.template.core import _SECTPR_ORDER, join_reasons as _join
 from md_to_word.visual_qa import word_pdf
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -508,6 +508,15 @@ def inject_into_base(
     num_map = _copy_numbering(ours, school, qn, set_part_xml)
     note_map = _copy_notes(ours, school, "footnotes.xml", "w:footnote", qn, set_part_xml)
     note_map |= _copy_notes(ours, school, "endnotes.xml", "w:endnote", qn, set_part_xml)
+    # 脚注/尾注里也引用了样式。样式冲突被改名成 mdw-* 后，这里不跟着改，
+    # Word 会退回普通段落：声明的脚注字体字号静默丢失。
+    for member in ("footnotes.xml", "endnotes.xml"):
+        part = _part(school, member)
+        if part is None:
+            continue
+        root = etree.fromstring(part.blob)
+        _remap_refs(root, style_ids, {}, {}, qn)
+        set_part_xml(part, root)
 
     def copy_hf(sect) -> None:
         """页眉页脚部件按关系重挂；部件里的 pStyle 与 STYLEREF 也要跟着改名。"""
@@ -542,6 +551,17 @@ def inject_into_base(
                     clone.set(qn("r:id"), new_rid)
                     ref.addnext(clone)
 
+    def _insert_ref(sect, ref) -> None:
+        """按 CT_SectPr 顺序插入：headerReference 全部在 footerReference 之前。"""
+        name = ref.tag.rsplit("}", 1)[-1]
+        index = _SECTPR_ORDER.index(name)
+        for child in sect:
+            child_name = child.tag.rsplit("}", 1)[-1]
+            if child_name in _SECTPR_ORDER and _SECTPR_ORDER.index(child_name) > index:
+                child.addprevious(ref)
+                return
+        sect.append(ref)
+
     def ensure_hf(sect) -> None:
         """「不要页眉」不能靠不写引用——不写等于沿用上一节，接在别人模板后面就会继承别人的页眉。
 
@@ -566,7 +586,7 @@ def inject_into_base(
                 ref = OxmlElement(tag)
                 ref.set(qn("w:type"), w_type)
                 ref.set(qn("r:id"), empty_refs[kind])
-                sect.insert(0, ref)
+                _insert_ref(sect, ref)
 
     sbody, obody = school.element.body, ours.element.body
     final = sbody.find(qn("w:sectPr"))
@@ -1267,7 +1287,7 @@ def _check_style_refs_resolvable(result: Path, lang: str = "zh") -> tuple[bool, 
         styles = etree.fromstring(z.read("word/styles.xml"))
         have = {s.get(W + "styleId") for s in styles.findall(W + "style")}
         for member in z.namelist():
-            if not re.match(r"word/(document|header[^/]*|footer[^/]*)\.xml$", member):
+            if not re.match(r"word/(document|header[^/]*|footer[^/]*|footnotes|endnotes)\.xml$", member):
                 continue
             root = etree.fromstring(z.read(member))
             for tag in ("pStyle", "rStyle", "tblStyle"):
