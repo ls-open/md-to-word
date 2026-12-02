@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # release.sh — 一次发版的机械动作：升版本号 → 重出七份样例 → 重建样张页 → 跑门禁 → 提交并打 tag。
 #
-# 只做仓库内的事。推远端要 `--push`，传 PyPI 要 `--publish`；两个都不带时，跑完就先停在那儿，
-# 你可以先看 diff 再决定。
+# 默认只做仓库内的事。推远端要 `--push`，传 PyPI 要 `--publish`，建 GitHub Release 要
+# `--release`；都不带时，跑完就先停在那儿，你可以先看 diff 再决定。
 #
 # 用法:
 #   bash scripts/release.sh 3.6.1 --dry-run          # 只报告将做什么，不落任何改动
 #   bash scripts/release.sh 3.6.1                    # 改造 + 提交 + 打 tag（不推、不发）
 #   bash scripts/release.sh 3.6.1 --push --publish   # 再加推送与上传
+#   bash scripts/release.sh 3.6.1 --push --publish --release
 #   bash scripts/release.sh 3.6.1 --full             # 提交前额外跑 acceptance.sh（建 wheel、干净 venv 装一遍）
+#
+# GitHub Release：`--release` 在推送后用 gh 创建（tag 必须已在远端，所以默认要求同时加 `--push`）。
+# 发布说明优先用 `--notes-file <文件>`；没给就按上一个 tag 到本版的提交标题生成一份草稿。
+# 标题可用 `--title <文字>` 覆盖，默认是 `v<版本号>`。--release 需要本机 gh 已登录。
 #
 # Python 默认用仓库 `.venv/bin/python`（存在时），否则用 `python3`；要换解释器就
 #   PYTHON=/path/to/python bash scripts/release.sh 3.6.1
@@ -33,18 +38,28 @@ PYTHON="${PYTHON:-python3}"
 export PYTHON
 
 VERSION="${1:-}"
-[ -n "$VERSION" ] || { echo "用法: bash scripts/release.sh <x.y.z> [--dry-run] [--push] [--publish] [--full]" >&2; exit 2; }
+[ -n "$VERSION" ] || { echo "用法: bash scripts/release.sh <x.y.z> [--dry-run] [--push] [--publish] [--release] [--notes-file 文件] [--title 标题] [--full]" >&2; exit 2; }
 shift
 
-DRY_RUN=0 PUSH=0 PUBLISH=0 FULL=0
-for arg in "$@"; do
-    case "$arg" in
+DRY_RUN=0 PUSH=0 PUBLISH=0 FULL=0 RELEASE=0 NOTES_FILE="" RELEASE_TITLE=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
         --dry-run) DRY_RUN=1 ;;
         --push)    PUSH=1 ;;
         --publish) PUBLISH=1 ;;
+        --release) RELEASE=1 ;;
         --full)    FULL=1 ;;
-        *) echo "未知参数: $arg" >&2; exit 2 ;;
+        --notes-file)
+            [ "$#" -ge 2 ] || { echo "--notes-file 需要一个路径" >&2; exit 2; }
+            NOTES_FILE="$2"; shift ;;
+        --notes-file=*) NOTES_FILE="${1#--notes-file=}" ;;
+        --title)
+            [ "$#" -ge 2 ] || { echo "--title 需要一段文字" >&2; exit 2; }
+            RELEASE_TITLE="$2"; shift ;;
+        --title=*) RELEASE_TITLE="${1#--title=}" ;;
+        *) echo "未知参数: $1" >&2; exit 2 ;;
     esac
+    shift
 done
 
 # 七份样例：目录 | 产物名 | 稿件 | 来源
@@ -102,6 +117,14 @@ if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
     die "tag v$VERSION 已存在"
 fi
 
+if [ "$RELEASE" = 1 ]; then
+    [ "$PUSH" = 1 ] || die "创建 GitHub Release 需要 tag 已在远端：请同时加 --push"
+    command -v gh >/dev/null 2>&1 || die "创建 GitHub Release 需要 gh CLI"
+    gh auth status >/dev/null 2>&1 || die "gh 未登录：先 gh auth login"
+    [ -z "$NOTES_FILE" ] || [ -f "$NOTES_FILE" ] || die "--notes-file 指向的文件不存在：$NOTES_FILE"
+    [ -n "$RELEASE_TITLE" ] || RELEASE_TITLE="v$VERSION"
+fi
+
 if [ "$DRY_RUN" = 1 ]; then
     step "dry-run：将要做的事"
     echo "  1. 改 src/md_to_word/__init__.py 与 .codebuddy-plugin/plugin.json 的版本号"
@@ -115,6 +138,14 @@ if [ "$DRY_RUN" = 1 ]; then
     echo "  5. git commit「release: ${VERSION}」并打 tag v${VERSION}"
     if [ "$PUSH" = 1 ]; then echo "  6. git push origin main --tags"; fi
     if [ "$PUBLISH" = 1 ]; then echo "  7. 构建产物并用 ${PUBLISHER} 上传 PyPI"; fi
+    if [ "$RELEASE" = 1 ]; then
+        echo "  8. gh release create v${VERSION} --title「${RELEASE_TITLE}」"
+        if [ -n "$NOTES_FILE" ]; then
+            echo "     发布说明：$NOTES_FILE"
+        else
+            echo "     发布说明：按上一个 tag 到本版的提交标题自动生成"
+        fi
+    fi
     echo
     echo "   没有落任何改动。"
     exit 0
@@ -211,7 +242,54 @@ if [ "$PUBLISH" = 1 ]; then
     esac
 fi
 
+if [ "$RELEASE" = 1 ]; then
+    step "创建 GitHub Release"
+    # gh --verify-tag 会核对远端 tag；本地 tag 推不上去时，这一步不能凭空造一个 release。
+    git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1 \
+        || die "远端还没有 v$VERSION tag；先 git push origin main --tags"
+
+    REMOVE_NOTES=0
+    if [ -n "$NOTES_FILE" ]; then
+        NOTES_PATH="$NOTES_FILE"
+    else
+        # 没给说明就按提交标题生成草稿：至少保证 release 页面不是空的。
+        # 需要正式措辞时用 --notes-file 传入手写稿。
+        NOTES_PATH="$(mktemp "${TMPDIR:-/tmp}/md2word-release-notes.XXXXXX")"
+        REMOVE_NOTES=1
+        PREV_TAG="$(git describe --tags --abbrev=0 "v${VERSION}^" 2>/dev/null || true)"
+        REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || echo ls-open/md-to-word)"
+        {
+            if [ -n "$PREV_TAG" ]; then
+                echo "从 ${PREV_TAG#v} 到 ${VERSION}。"
+                echo
+                git log --format='- %s' "${PREV_TAG}..v${VERSION}" | grep -v '^- release:' || true
+                echo
+                echo "**完整变更**：https://github.com/${REPO}/compare/${PREV_TAG}...v${VERSION}"
+            else
+                echo "v${VERSION}"
+            fi
+        } > "$NOTES_PATH"
+        echo "   自动生成发布说明：$NOTES_PATH（要手写就加 --notes-file <文件>）"
+    fi
+
+    # 有构建产物就一起挂上；没有就建纯说明页，不因缺 wheel 失败。
+    assets=()
+    for f in "dist/md_to_word_docx-${VERSION}-"*.whl "dist/md_to_word_docx-${VERSION}.tar.gz"; do
+        if [ -f "$f" ]; then assets+=("$f"); fi
+    done
+    if [ "${#assets[@]}" -gt 0 ]; then
+        gh release create "v$VERSION" --verify-tag \
+            --title "$RELEASE_TITLE" --notes-file "$NOTES_PATH" "${assets[@]}"
+    else
+        gh release create "v$VERSION" --verify-tag \
+            --title "$RELEASE_TITLE" --notes-file "$NOTES_PATH"
+    fi
+    echo "   $(gh release view "v$VERSION" --json url --jq .url)"
+    [ "$REMOVE_NOTES" = 0 ] || rm -f "$NOTES_PATH"
+fi
+
 step "完成"
 echo "   v$VERSION 已在本地提交并打 tag。"
 [ "$PUSH" = 1 ] || echo "   还没推远端：git push origin main --tags"
 [ "$PUBLISH" = 1 ] || echo "   还没发 PyPI：构建后用 twine 或 uv 上传（下次发版可加 --publish）"
+[ "$RELEASE" = 1 ] || echo "   还没建 GitHub Release：加 --release（或到网页补）"
