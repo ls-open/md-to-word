@@ -60,7 +60,7 @@ md-to-word hello.md -o hello.docx
   **看得见但不合规**的（多一页、题注离得远）给提醒，不拦导出。
 - `md-to-word 稿件.md --json` 给机器读：`diagnostics` 里每条都带 `code`、`file`、`line`，按 `code` 分支，
   不要去解析句子。完整契约（样式名、预设路径与 sha256、退出码）用 `md-to-word --contract --json`。
-- `--pdf` 只在 macOS 且本机装了 Microsoft Word 时可用；其它平台渲染请自己用 Word 打开。
+- `--pdf` 在 Word 渲染器可用时优先用它（分页与交付对象一致），否则用 LibreOffice（域会展开，分页为近似值）；都没有时跳过，`.docx` 正常生成。
 - **字体与软件**：`.docx` 只记录字体名、不嵌字体，打开机器缺字体会被 Word 替换，分页可能变。
   公文的「方正小标宋简体」不是系统自带字体，需另行安装；缺字体时导出会提醒。
   WPS 能打开，但目录域不会自动展开，`STYLEREF` 章名页眉可能显示 `Error! The style is not specified.`；

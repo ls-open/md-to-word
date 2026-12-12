@@ -11,7 +11,7 @@ its default citation style, and `csl:` in the YAML switches it (for example `nat
 md-to-word paper.md -o paper.docx                      # an English manuscript selects en-nature by itself
 md-to-word paper.md -o paper.docx --preset en-nature   # the same thing, spelled out
 # or, from the repository root:
-bash scripts/export.sh paper.md -o paper.docx
+bash scripts/export.sh demo/03_english_paper/paper.md -o demo/03_english_paper/paper.docx
 ```
 
 `page-*.png` are rendered from `paper.pdf`, the Word proof; both are committed with the

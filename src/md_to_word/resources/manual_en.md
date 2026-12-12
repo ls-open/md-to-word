@@ -78,7 +78,7 @@ md-to-word manuscript.md -o out.docx --verbose                # per-style log, f
 md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx   # see §9.3
 ```
 
-- **Format source, in order**: `-f` > `format.txt` beside the manuscript > built-in preset (Chinese: `zh-academic`; other languages: `en-nature`). Other `.txt` files are not picked up; `--json`'s `format_source` records which one was used (`file:` / `preset:`).
+- **Format source, in order**: explicit `-f` > explicit `--preset` > `format.txt` beside the manuscript > built-in preset (Chinese: `zh-academic`; other languages: `en-nature`). Passing `-f` and `--preset` together is a usage error (exit `2`) instead of a guess; other `.txt` files are not picked up. `--json`'s `format_source` records which one was used (`file:` / `preset:`).
 - **Three language settings are separate**: `--lang` is the message language only; the default preset follows the manuscript's language; the default CSL, cross-reference prefixes and equation-number appearance follow `doc_lang` (format `Proofing language:` first, otherwise the prose).
 - **Encoding**: manuscripts, format files and `.bib` files may be UTF-8 (with or without BOM), UTF-16, GB18030 or a common legacy Chinese/Japanese encoding; a non-UTF-8 file is read with a reminder to save it as UTF-8. A very short legacy-encoded file (a few characters) can be ambiguous; save it as UTF-8 instead.
 
@@ -265,9 +265,10 @@ needed; the manuscript only says which section starts where. The `zh-academic` a
 `zh-tw-academic` presets declare 封面 / 前置 / 正文 / 附录 out of the box. A name that was never
 declared stops the export and lists the declared ones.
 
-- **It names the section below it**: to close the front matter, write `{{< section body >}}` after
-  the contents and before chapter one; write `{{< section front >}}` after the cover and the front
-  matter follows the front-matter header, footer and page numbering.
+- **It names the section below it**: to close the front matter, write `{{< section 正文 >}}` after
+  the contents and before chapter one; write `{{< section 前置 >}}` after the cover and the front
+  matter follows the front-matter header, footer and page numbering. With your own format file,
+  use the names you declared there.
 - **At the very start of the manuscript**, it names the first section directly and does not add a
   blank page.
 - **Do not put a `{{< pagebreak >}}` after it**: the section break already starts a new page, and
@@ -454,6 +455,7 @@ is reported: it is neither silently dropped nor misread by another rule.
 | Page number format | `Page Number: <decimal\|roman\|lowerRoman\|lowerLetter\|upperLetter> [start <N>]` | `Page Number: decimal start 1` | `Page Number: 1,2,3`; declaring it without `{page}` (the number appears only through header/footer content) |
 | Equation number position | `Equation Number: <right\|inline>` | `Equation Number: inline` | without it the default is `right` (the number sits at the right edge of the text block) |
 | Equation number format | `Equation Number Format: <template>`, `{n}` = ordinal (required), `{c}` = chapter (optional) | `Equation Number Format: ({c}.{n})` | writing `{c}` while the manuscript does not enable `crossref.chapters` (the pre-flight check stops it) |
+| Appendix equation number format | `Appendix Equation Number Format: <template>`; falls back to `Equation Number Format` when omitted | `Appendix Equation Number Format: (App {c}.{n})` | only meaningful when the manuscript has an appendix; `{c}` takes the appendix heading's identifier |
 | Footnote (optional) | `Footnote: <paragraph properties>` | `Footnote: Times New Roman 9pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0` | writing half of it (`Footnote: Times New Roman 9pt`) — once declared, every field must be present |
 
 Chinese spellings parse as well and may be mixed into the same line: `加粗` / `不加粗`, `倾斜` /
@@ -670,7 +672,7 @@ md-to-word manuscript.md -o out.docx --pdf
 
 Check four places: first page / widest table page / equation-heavy page / references page.
 
-The renderer defaults to `--renderer auto`: local Word first, then LibreOffice; force one with
+The renderer defaults to `--renderer auto`: a supported Word renderer first, then LibreOffice; force one with
 `--renderer word|libreoffice|none`. When neither is available, rendering is skipped and the
 `.docx` is still written (exit code `3`). See §6 for the pagination caveat.
 
@@ -691,7 +693,9 @@ for GB/T 9704 titles). When a font is missing, Word substitutes it and paginatio
 declaration inside the file does not change. Check the delivered file on the target machine or with
 `--pdf` before formal delivery. **Microsoft Word is the acceptance target**: WPS opens the `.docx`,
 but does not expand the table of contents and may show `Error! The style is not specified.` in a
-chapter header; if the recipient uses WPS, check the file there too.
+chapter header; if the recipient uses WPS, check the file there too. A `--pdf` rendered by
+LibreOffice is for checking layout (line breaks, table pagination, equation height); pagination
+still defers to Word.
 
 **Supported**: every paragraph property a style line can declare (font, size, bold and italic,
 style-level colour, alignment, indentation, line spacing, paragraph spacing, borders and table rule
@@ -769,17 +773,6 @@ bibliography. The language comes from the entry's `language` / `langid` field (C
 Chinese, kana Japanese, Cyrillic Russian, Latin is treated as English. Chinese journals often give
 an English title — add `language = {chinese}` to those entries or they will be treated as Western.
 
-**Not possible**: a fenced code block directly after a list item's text. List items carry
-paragraphs only; the block would be written as a top-level paragraph and lose its place in the
-list, so the export stops with a message instead of moving it silently. With a blank line before
-the indented fence, the block is written as a standalone paragraph after the list — visible and in
-order, but not part of the item.
-
-**Silent clamping**: an image wider than the text block is clamped to the text-block width (15.92
-cm on A4 with 2.54 cm margins, less any gutter). The pre-flight check computes the real text block
-from the format file and reports an over-wide width or a percentage above 100% as a reminder
-(it does not stop the export).
-
 **What "byte-identical" means**: on the same platform, re-exporting the same source gives the same
 bytes — timestamps, permissions, entry order and the zip platform identifier are all pinned. Across
 platforms it does not hold: the deflate stream depends on the zlib implementation and version, so
@@ -842,7 +835,7 @@ examples. The tag is a stable category identifier; the text after it says which 
 
 Covers, originality statements and the English cover: §9.2–§9.3. Roman front-matter numbers and a
 body starting at 1: §9.4 (syntax in §2.5). TOC and double-ruled chapter headers: §2.5; what enters
-the TOC: §9.7. Equations numbered by chapter and appendices: §2.3 and §9.5. GB/T 7714: §4.
+the TOC: §2.5 and §3.4. Equations numbered by chapter and appendices: §2.3 and §9.5. GB/T 7714: §4.
 Three-line tables and repeating header rows: §2.4 and §3.1.
 
 ### 9.2 Cover and front matter
@@ -850,7 +843,7 @@ Three-line tables and repeating header rows: §2.4 and §3.1.
 A cover is usually a set (Chinese/English cover, originality statement, authorisation), and `format.txt` cannot express absolute positioning, text boxes or exact alignment in a fixed line grid. Three routes:
 
 1. `--base-template` (recommended): keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
-2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}`; confirm first that this is allowed.
+2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}` (or the name your format file declares); confirm first that this is allowed.
 3. Merge the cover in Word after export. Never paste an existing cover into the output: same-named styles are redefined and the body follows.
 
 ### 9.3 Pour the body into an existing cover template (`--base-template`)
@@ -908,7 +901,7 @@ None of the situations below raises an error; they only make the output wrong:
 
 | Symptom | Cause |
 |:--|:--|
-| A table is set to centred but stays left | Only a separator row with colons makes per-column statements; the whole table follows the `Compact:` row's alignment |
+| A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
 | Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
 | Declared "22 lines per page" but nothing changed | There is a ceiling: body-height ÷ line-height. Declarations beyond it do not take effect, and the pre-check says so |
 | References missing from the table of contents | `References Title` omitted `join-toc` (or the heading carries `{.unlisted}` / `{不入目录}`) |
