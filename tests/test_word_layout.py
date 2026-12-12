@@ -207,7 +207,11 @@ def test_diverse_equations_alignment_and_same_line_numbering_in_word(tmp_path: P
 
             # aligned：两行等号横坐标一致，且等号前有间距。
             # `cGp=0` 会排成 `y=`；只看 OMML 结构（等号是第一个 run）看不见。
-            equals = [(l, b, r, t) for ch, l, b, r, t in boxes if ch == "="]
+            equals = [
+                (left, bottom, right, top)
+                for ch, left, bottom, right, top in boxes
+                if ch == "="
+            ]
             pairs = [
                 (first, second)
                 for i, first in enumerate(equals)
