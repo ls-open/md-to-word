@@ -16,6 +16,7 @@ from md_to_word.spec.parser import parse_format
 from md_to_word.template.checks import _check_required_fields
 from md_to_word.transform.citations import CitationEngine
 from md_to_word.csl.model import _ThreadLocalList
+from md_to_word.visual_qa.renderers import RenderReport
 
 BIB = r"""
 @article{a,
@@ -159,12 +160,12 @@ def test_pdf_staging_file_lives_next_to_the_output(tmp_path: Path, monkeypatch) 
     manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
     seen: dict[str, Path] = {}
 
-    def fake_render(_src, dst):
+    def fake_render(_src, dst, renderer="auto"):
         seen["parent"] = Path(dst).parent
         Path(dst).write_bytes(b"%PDF-1.4\n")
-        return True, None
+        return RenderReport(renderer="word", pdf_path=Path(dst), pagination="word")
 
-    monkeypatch.setattr(pipeline, "render_pdf_via_word", fake_render)
+    monkeypatch.setattr(pipeline, "render_pdf", fake_render)
     result = run_export_pipeline(ExportOptions(
         input_path=manuscript,
         output_path=tmp_path / "paper.docx",
@@ -183,7 +184,7 @@ def test_pdf_render_failure_leaves_no_hidden_temp_file(tmp_path: Path, monkeypat
 
     manuscript = tmp_path / "paper.md"
     manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
-    monkeypatch.setattr(pipeline, "render_pdf_via_word", lambda *_a, **_k: (False, "no-word"))
+    monkeypatch.setattr(pipeline, "render_pdf", lambda *_a, **_k: RenderReport(reason="no-word"))
 
     result = run_export_pipeline(ExportOptions(
         input_path=manuscript,

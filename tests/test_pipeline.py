@@ -524,10 +524,12 @@ def test_a_skipped_pdf_says_why_and_what_to_do(tmp_path: Path, capsys, monkeypat
     以及屏幕上要说清"为什么非 Word 不可"——LibreOffice 之类不展开域，目录会空着。
     """
     from md_to_word.cli import main as cli_main
-    from md_to_word.visual_qa import word_pdf
+    import md_to_word.pipeline as pipeline_mod
+    from md_to_word.visual_qa.renderers import RenderReport
 
-    monkeypatch.setattr(word_pdf, "can_render_word_pdf", lambda: (False, "not-darwin"))
-    monkeypatch.setattr(word_pdf, "render_pdf_via_word", lambda *a, **k: (False, "not-darwin"))
+    monkeypatch.setattr(
+        pipeline_mod, "render_pdf", lambda *a, **k: RenderReport(reason="not-darwin")
+    )
 
     md = tmp_path / "m.md"
     md.write_text("# 一\n\n正文。\n", encoding="utf-8")

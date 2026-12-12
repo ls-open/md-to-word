@@ -68,7 +68,14 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "cli.no_check": ("跳过导前语法与排版契约预检（不推荐）", "Skip the pre-flight check (not recommended)"),
     "cli.no_postflight": ("跳过产物防丢内容检查（不推荐）", "Skip the content-integrity check (not recommended)"),
     "cli.no_audit": ("跳过产物与格式要求逐条对账抽查", "Skip the post-export audit against the format file"),
-    "cli.pdf": ("导出后再渲染一份 PDF 供核对（macOS + 本机 Word）", "Also render a PDF for review (macOS + local Word)"),
+    "cli.pdf": (
+        "导出后再渲染一份 PDF 供核对（本机 Word 或 LibreOffice）",
+        "Also render a PDF for review (local Word or LibreOffice)",
+    ),
+    "cli.renderer": (
+        "PDF 渲染器：auto=按可用性选择，word=仅 Word，libreoffice=仅 LibreOffice，none=跳过",
+        "PDF renderer: auto=first available, word=Word only, libreoffice=LibreOffice only, none=skip",
+    ),
     "cli.brief": (
         "md-to-word {version} — 把 Markdown 编译成符合声明格式的 Word（.docx）\n\n"
         "  md-to-word init                            生成一份格式声明与可直接导出的样例稿件\n"
@@ -491,6 +498,41 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "pipeline.pdf_skipped": (
         "docx 已生成；PDF 核对版未做——{hint}",
         "docx written; no review PDF — {hint}",
+    ),
+    "pipeline.pdf_libreoffice": (
+        "PDF 由 LibreOffice 渲染：目录与页码已展开，分页为近似值，交付前请用 Word 核对。",
+        "Review PDF rendered by LibreOffice: TOC and page fields are expanded, but pagination "
+        "is approximate. Check with Word before delivery.",
+    ),
+    "renderer.disabled": (
+        "已按要求跳过 PDF 渲染（--renderer none）。",
+        "PDF rendering skipped as requested (--renderer none).",
+    ),
+    "renderer.libreoffice.no_soffice": (
+        "本机没有找到 LibreOffice（需要 soffice 命令）。docx 没问题；装好后会自动启用 PDF 核对。",
+        "LibreOffice was not found (the soffice command is required). The docx is fine; "
+        "install it to enable review PDFs.",
+    ),
+    "renderer.libreoffice.no_uno": (
+        "LibreOffice 的 Python UNO 绑定不可用（需要 python3-uno）。docx 没问题；"
+        "装好后会自动启用 PDF 核对。",
+        "LibreOffice's Python UNO bindings are unavailable (python3-uno is required). "
+        "The docx is fine; install them to enable review PDFs.",
+    ),
+    "renderer.libreoffice.no_script": (
+        "包里缺 LibreOffice 渲染脚本（安装不完整），重装一次 md-to-word。",
+        "The LibreOffice render script is missing from the package (incomplete install); "
+        "reinstall md-to-word.",
+    ),
+    "renderer.libreoffice.timeout": (
+        "LibreOffice 超过 5 分钟没有响应。docx 没问题；可手动转 PDF 核对。",
+        "LibreOffice did not respond within five minutes. The docx is fine; "
+        "render the PDF manually if needed.",
+    ),
+    "renderer.libreoffice.error": (
+        "LibreOffice 渲染 PDF 失败；docx 本身没问题。详细原因见 stderr 日志",
+        "LibreOffice failed to render the PDF; the docx itself is fine. "
+        "See the stderr log for details",
     ),
     "word_pdf.not_darwin": (
         "需要 macOS 上的 Microsoft Word。docx 没问题：用 Word 打开另存 PDF 即可。",

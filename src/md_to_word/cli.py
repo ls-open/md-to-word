@@ -21,6 +21,7 @@ from md_to_word.pipeline import (
 from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
 from md_to_word.utils.skill_utils import configure_logging
 from md_to_word.utils.textio import TextDecodeError, read_text_file
+from md_to_word.visual_qa.renderers import RENDERER_CHOICES
 
 
 def _message_lang(argv: list[str]) -> str:
@@ -214,6 +215,12 @@ def build_parser(lang: str = "zh") -> argparse.ArgumentParser:
     parser.add_argument("--no-postflight", action="store_true", help=t("cli.no_postflight", lang))
     parser.add_argument("--no-audit", action="store_true", help=t("cli.no_audit", lang))
     parser.add_argument("--pdf", action="store_true", help=t("cli.pdf", lang))
+    parser.add_argument(
+        "--renderer",
+        choices=list(RENDERER_CHOICES),
+        default="auto",
+        help=t("cli.renderer", lang),
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help=t("cli.verbose", lang))
     parser.add_argument("--contract", action="store_true", help=t("cli.contract", lang))
     parser.add_argument("--json", dest="as_json", action="store_true", help=t("cli.json", lang))
@@ -307,6 +314,7 @@ def main(args: list[str] | None = None) -> int:
         postflight=not parsed.no_postflight,
         audit=not parsed.no_audit,
         make_pdf=parsed.pdf,
+        renderer=parsed.renderer,
         # `_message_lang` 已经按稿件判好（读不到稿件时兜底中文）。把它传下去，
         # 「文件不存在 / 无法解码」这类**读稿前**的错误才不会在中文终端里说英文。
         lang=parsed.lang if parsed.lang != "auto" else lang,
@@ -373,7 +381,7 @@ def _emit_result(result: ExportResult, parsed) -> int:
         return result.returncode
 
     if result.returncode == EXIT_PDF_SKIPPED:
-        from md_to_word.visual_qa.word_pdf import explain_unavailable
+        from md_to_word.visual_qa.renderers import explain_unavailable
 
         hint = explain_unavailable(result.pdf_skip_reason, result.lang)
         print(f"⚠️ {t('pipeline.pdf_skipped', result.lang, hint=hint)}", file=sys.stderr)

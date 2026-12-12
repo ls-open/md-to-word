@@ -35,7 +35,7 @@ from md_to_word.template.builder import build_template
 from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
 from md_to_word.template.core import TemplateError, join_reasons as _join
 from md_to_word.validator.check import validate_manuscript
-from md_to_word.visual_qa.word_pdf import render_pdf_via_word
+from md_to_word.visual_qa.renderers import RenderReport, render_pdf
 from md_to_word.utils.metadata import identifying_metadata, scrub_metadata
 from md_to_word.utils.skill_utils import split_frontmatter, resolve_manuscript_path
 from md_to_word.utils.textio import TextDecodeError, UTF8_ENCODINGS, read_text_file
@@ -55,6 +55,7 @@ class ExportOptions:
     postflight: bool = True
     audit: bool = True
     make_pdf: bool = False
+    renderer: str = "auto"  # PDF 渲染器：auto | word | libreoffice | none
     lang: Optional[str] = None  # 消息语言：None=按稿件语种 | "zh" | "en"
     base_template: Optional[Path | str] = None  # 学校模板：把正文灌进它，保留它自己的封面版式
     cover_sections: int = 0  # 底模的前几节是前置件（封面、声明等），原样保留
@@ -75,7 +76,7 @@ class ExportResult:
     lang: str = "zh"  # 消息语言
     doc_lang: str = ""  # 稿件语言：决定默认预设与默认 CSL，和消息语言分开
     format_source: str = ""  # file:/abs/path 或 preset:zh-academic
-    pdf_skip_reason: str = ""  # `--pdf` 没做成的原因码，见 word_pdf.explain_unavailable
+    pdf_skip_reason: str = ""  # `--pdf` 没做成的原因码，见 renderers.explain_unavailable
     diagnostics: list[Diagnostic] = field(default_factory=list)  # 与 errors/warnings 同源的机器视图
 
     @property
@@ -1106,34 +1107,39 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         # 12. 可选 PDF 渲染 (Visual QA)
         if options.make_pdf:
             pdf_path = out_p.with_suffix(".pdf")
-            # 先渲染到临时文件、成功后再替换：Word/AppleScript 中途失败时，不能把
-            # 一半的 PDF 留在最终路径上，也不能让上一次的旧 PDF 混进来。
+            # 先渲染到临时文件、成功后再替换：渲染器中途失败时，不能把一半的 PDF
+            # 留在最终路径上，也不能让上一次的旧 PDF 混进来。
             # 临时文件必须和成品同盘（`out_p.parent`），不能放系统临时目录：
             # 输出到外接盘/独立挂载卷时，`os.replace` 会因 EXDEV 失败，渲染成功却报跳过。
             staged_pdf: Path | None = None
+            report = RenderReport()
             try:
                 fd, staged_name = tempfile.mkstemp(
                     dir=out_p.parent, prefix=".md-to-word-pdf-", suffix=".pdf")
                 os.close(fd)
                 staged_pdf = Path(staged_name)
-                staged_pdf.unlink()  # 交给 Word 新建；空文件可能被 AppleScript 拒绝
-                success, reason = render_pdf_via_word(out_p, staged_pdf)
-                if success:
+                # 空文件可能被 Word/AppleScript 拒绝；让渲染器自己新建。
+                staged_pdf.unlink()
+                report = render_pdf(out_p, staged_pdf, renderer=options.renderer)
+                if report.ok:
                     os.replace(staged_pdf, pdf_path)
                     staged_pdf = None
             except OSError as exc:
-                # 输出目录不可写、Word 正在占用目标文件……都只是「PDF 没做成」，
+                # 输出目录不可写、目标文件被占用……都只是「PDF 没做成」，
                 # 不能连已经写好的 .docx 一起判失败，更不能留下隐藏临时文件。
-                success, reason = False, str(exc)
+                report = RenderReport(reason=str(exc))
             finally:
                 if staged_pdf is not None:
                     staged_pdf.unlink(missing_ok=True)
-            if success:
+            if report.ok:
                 res.output_pdf = pdf_path
                 logger.info("🖨️ " + t("pipeline.pdf_ok", res.lang, path=pdf_path))
+                # Word 是验收对象，不用多说；LibreOffice 的分页是近似值，必须说。
+                if report.renderer == "libreoffice":
+                    res.messages.append(t("pipeline.pdf_libreoffice", res.lang))
             else:
-                res.messages.append(f"MD2WORD_SKIP kind=pdf-render reason={reason}")
-                res.pdf_skip_reason = str(reason or "")
+                res.messages.append(f"MD2WORD_SKIP kind=pdf-render reason={report.reason}")
+                res.pdf_skip_reason = str(report.reason or "")
                 res.returncode = EXIT_PDF_SKIPPED
 
         logger.info("✅ " + t("pipeline.success", res.lang, path=out_p))

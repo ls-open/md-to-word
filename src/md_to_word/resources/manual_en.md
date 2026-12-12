@@ -668,7 +668,11 @@ With dynamic fields (TOC, `{style-title}` headers, cross-section page numbers) o
 md-to-word manuscript.md -o out.docx --pdf
 ```
 
-Check four places: first page / widest table page / equation-heavy page / references page. On Windows, or when Word is missing or fails to start, PDF rendering is skipped and the `.docx` is still written (exit code `3`).
+Check four places: first page / widest table page / equation-heavy page / references page.
+
+The renderer defaults to `--renderer auto`: local Word first, then LibreOffice; force one with
+`--renderer word|libreoffice|none`. When neither is available, rendering is skipped and the
+`.docx` is still written (exit code `3`). See §6 for the pagination caveat.
 
 ### 5.4 Theses
 

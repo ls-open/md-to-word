@@ -537,7 +537,9 @@ md-to-word 论文.md -f format.txt -o 论文.docx
 md-to-word 稿件.md -o 输出.docx --pdf
 ```
 
-拿到 PDF 后查四处：首页 / 最宽表格页 / 公式密集页 / 参考文献页。Windows、未装 Word 或 Word 启动失败时自动跳过，`.docx` 照常产出（退出码 `3`）。
+拿到 PDF 后查四处：首页 / 最宽表格页 / 公式密集页 / 参考文献页。
+
+渲染器默认 `--renderer auto`：本机 Word 优先，没有则用 LibreOffice；也可用 `--renderer word|libreoffice|none` 强制。都没有时跳过，`.docx` 照常产出（退出码 `3`）。分页口径见 §6。
 
 ### 5.4 学位论文
 
