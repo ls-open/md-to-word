@@ -157,7 +157,7 @@ md-to-word thesis.md --base-template base.docx --keep-until "Author signature" -
 ```
 
 Run every command from the manuscript's directory: relative image and `.bib` paths resolve against
-it. Add `--pdf` (macOS with Word) to expand fields and spot-check the result.
+it. Add `--pdf` (local Word, or LibreOffice on Linux) to expand fields and spot-check the result.
 
 Add `--json` whenever the result must be read back programmatically: stdout carries one JSON object
 (`ok`, `returncode`, `input`, `output`, `pdf`, `pdf_skip_reason`, `lang`, `doc_lang`, `format_source`, `messages`,
