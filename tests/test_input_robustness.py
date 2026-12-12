@@ -420,3 +420,32 @@ def test_unclosed_display_math_is_blocked_even_without_precheck(tmp_path: Path) 
     assert result.returncode == 1
     assert any("公式" in error and "没有收尾" in error for error in result.errors), result.errors
     assert not (tmp_path / "o.docx").exists()
+
+
+def test_html_comments_do_not_shift_line_numbers(tmp_path: Path) -> None:
+    """注释块占几行就空几行：清理后的行号必须与稿件一致。
+
+    预检读原文、读取器读清理后的文本。两边基准不同时，同一个错误会报出两个行号，
+    而用户只能按其中一个去改稿。
+    """
+    from md_to_word.preprocessor.cleaner import strip_html_comments
+
+    text = "第1行\n<!-- 甲\n乙\n丙\n-->\n第6行\n"
+    assert strip_html_comments(text).count("\n") == text.count("\n")
+
+    manuscript = _manuscript(
+        tmp_path, "# 标题\n\n<!-- 甲\n乙\n丙\n-->\n\n```python\nprint(1)\n"
+    )
+    result = run_export_pipeline(
+        ExportOptions(
+            input_path=manuscript,
+            output_path=tmp_path / "o.docx",
+            preset="zh-academic",
+            check_md=False,
+        )
+    )
+    assert result.returncode == 1
+    # 围栏在第 8 行；错误必须指向它，而且说的是代码块，不是公式
+    assert any("第 8 行" in e and "代码块" in e for e in result.errors), result.errors
+    assert not any("公式" in e for e in result.errors), result.errors
+    assert not (tmp_path / "o.docx").exists()
