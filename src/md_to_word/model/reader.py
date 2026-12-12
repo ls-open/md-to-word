@@ -644,7 +644,9 @@ class _Reader:
             i += 1
         if i >= len(self.lines):
             # 没有收尾：后面所有内容都会被当成代码。静默吞掉比报错难查得多。
-            raise MarkdownError(start + 1, "reader.unclosed_display_math")
+            # 文案必须是「代码块」：跟 `_read_equation` 共用一句话会让用户去改一个
+            # 根本不存在、也没有打开过的 `$$`。
+            raise MarkdownError(start + 1, "reader.unclosed_code_fence")
         return CodeBlock(value="\n".join(body), language=language), i + 1
 
     def _read_code_block(self, start: int, fence: re.Match) -> int:
