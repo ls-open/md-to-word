@@ -1,10 +1,10 @@
 # 设计原理
 
-**适用范围**：本技能的**内部机制面**——底模机制、主题净化、公式引擎、缩进单位换算、reference-doc 携带机制、故障排查原理。
+**适用范围**：本技能的**内部机制面**——底模机制、主题净化、公式引擎、缩进单位换算、底模灌入机制（`--base-template`）、故障排查原理。
 
-> **本文所有「实测」都是 macOS 上测的**：渲染要过本机 Microsoft Word，而 `--pdf` 这条通道
-> 本身也只支持 macOS。Windows 版 Word 尚未试过——凡涉及 Word 排版行为的结论，跨平台时
-> 请当成「待验证」，不要当成「已确定」。
+> **本文的「实测」以 macOS 的 Microsoft Word 为基准**；Linux 侧可用 LibreOffice 做版面核对
+> （§2.25），分页是它自己排的近似值，不能当成 Word 的等价物。Windows 版 Word 尚未试过——
+> 凡涉及 Word 排版行为的结论，跨平台时请当成「待验证」，不要当成「已确定」。
 
 ---
 
@@ -48,22 +48,14 @@
 
 ### 1.3 学术公式居中与编号靠右对齐
 
-**靠右没有任何原生路径**：OMML 里的公式对象没有"对齐到右边"这个概念，编号如果塞在
-公式对象内部，就只能跟着公式走。本技能的写法是**段落级的三段制表位**——左制表位靠版心
-左边、中心制表位在版心中线、右制表位在版心右边，公式落在中间那段，编号落在右边那段：
+**靠右没有原生路径**：OMML 里的公式对象没有"对齐到右边"这个概念，编号如果塞在公式对象内部，
+就只能跟着公式走。默认的 `公式编号：右` 用**三栏表**（`docx_writer._equation_table`）：左右两列
+等宽放编号，中间列放 `m:oMathPara` 独立公式；表格无边框、固定布局、`cantSplit`，编号在右列
+垂直居中、始终贴版心右缘。
 
-```xml
-<w:tabs><w:tab w:val="center" w:pos="4150"/><w:tab w:val="right" w:pos="8300"/></w:tabs>
-<w:r><w:tab/></w:r><m:oMath>…</m:oMath><w:r><w:tab/></w:r><w:r>(1)</w:r>
-```
-
-比"用无边框表格摆三列"简单得多：没有列宽要算、没有 `tblLayout` 要钉，也不会因为
-列宽随编号长度变化而折行。
-
-代价是 Word 按**行内公式**排它：段落里除了公式还有别的东西（制表位、编号都算），Word
-就缩小编排——分式变小、求和的上下限挪到右侧。要拿到显示样式，只能让段落里只剩公式，
-而那样编号就没法停在同一行。本工具选的是 Word 的常规做法。**没有编号**的独立公式则
-段落里只放公式（居中），因此按显示样式排。
+以前用段落级三段制表位；Word 在公式断行后会把编号拉到版心中央，表格没有这个问题。`公式编号：紧跟`
+（`inline`）仍走制表位：中心制表位放在版心中线，公式落在中线，编号紧跟其后。**没有编号**的独立
+公式段落里只放公式（居中），按独立公式排。
 
 **固定行距下的行高**：正文声明固定行距（如 `行距20磅`）时，公式比这一行高，
 多出来的部分会压到上下两段正文上（#8 的实测）。写出器只对公式段落把 `w:lineRule`
@@ -301,11 +293,14 @@ Word 的「文档网格」除了每页行数，还能指定每行字数，落点
 - **表格内外无特殊要求**：将 `Compact` 设为与 `Body Text`、`First Paragraph`、`Normal` 相同的字体、字号、行距，效果统一
 - **表格内有特殊要求**（如表格内 10pt、表格外 12pt）：直接在 `format.txt` 中按表格内标准设 `Compact`，表格内文字自动跟着变
 
-### 2.4 GB/T 7714 引用显示中文"等"而非英文"et al."
+### 2.4 GB/T 7714 中英文混排的「等」与「et al.」
 
-症状：使用 GB/T 7714 CSL 时，纯英文文献库的条目显示"等"而非"et al."。
-原因：citeproc-py **不支持 CSL-M 多语种 layout**。GB/T 7714 CSL 中的多语种 layout 块已被注释掉（取消注释会导致 `CiteprocParseError: Multiple layout elements present in bibliography`）。`.bib` 条目中的 `language={en}` 字段**不会**触发自动切换。
-解决：纯英文文献库 → 将 CSL 文件中的 `default-locale="zh-CN"` 改为 `default-locale="en-US"`，所有条目渲染"et al."。纯中文文献库 → 保持 `zh-CN`。中英文混排 → 不支持，需用户根据主体语言选一种 locale，或在 Word 中手动替换。
+症状：同一份文献表里，中文条目该印「等」、西文条目该印「et al.」，或反过来全是「等」。
+
+现行为：本引擎按条目语言选择 layout（`csl/model.py::layout_for`）。语言先取条目的
+`language` / `langid`（CSL-JSON 的 `language`）；没写时按题名判断（汉字中文、假名日文、
+西里尔俄文、拉丁英文）。中文期刊常给英文题名，这类条目要显式写 `language = {chinese}`，
+否则会被当成西文条目。
 
 ### 2.5 报「正文 w:sectPr 缺少纸张或页边距」
 
@@ -313,11 +308,12 @@ Word 的「文档网格」除了每页行数，还能指定每行字数，落点
 原因与解决见 §1.5——模板的 `sectPr` 不完整时不再猜兜底值，避免按错误版心排版；
 用 `src/md_to_word/template/core.py` 重新生成模板即可（它按格式文件的 `纸张：` 行写入 `pgSz`/`pgMar`）。
 
-### 2.6 图片因文件名空格无法加载
+### 2.6 图片路径含空格
 
 症状：`![图 1](file name.png)` 导出后图片缺失，或报路径不存在。
-原因：图片行的路径不允许空白，引擎按字面取路径；预检会在导出前拦下。
-解决：将文件名中的空格替换为**下划线或连字符**（如 `file_name.png`）。
+
+现行为：路径支持空格——CommonMark 的尖括号 `<file name.png>` 与成对圆括号都可以，普通空格
+也不会在第一个空格处截断。真正会失败的是路径写错或文件不存在，预检会在导出前拦下。
 
 ### 2.7 文档/论文主标题误用 `#` 导致标题层级整体错位
 
@@ -329,13 +325,19 @@ Word 的「文档网格」除了每页行数，还能指定每行字数，落点
 ### 2.8 CSL direct formatting 属性覆盖模板样式
 
 症状：同一个 format.txt 在不同 CSL 下，参考文献的悬挂缩进、行距、段间距行为不一致。
-原因：CSL 有两种悬挂缩进机制——`hanging-indent="true"` 与 `second-field-align="flush"`，都会写成段落级 direct formatting，绕过模板，覆盖 Bibliography 样式的设置。
-解决：内置 CSL 都已用 `scripts/normalize_csl.py` 去掉 `<bibliography>` 上的 `hanging-indent`、`second-field-align`、`line-spacing` 等 direct formatting 属性，悬挂缩进改由 format.txt 的 Bibliography 样式（`悬挂缩进0.5英寸`）统一控制。**新增 CSL 必须跑一次**：`python3 scripts/normalize_csl.py src/md_to_word/resources/csl/新期刊.csl`。
+原因：CSL 的 `hanging-indent` 与 `line-spacing` 是段落级 direct formatting，绕过模板，覆盖
+Bibliography 样式的设置。
+解决：内置 CSL 都已用 `scripts/normalize_csl.py` 去掉 `<bibliography>` 上的 `hanging-indent`
+与 `line-spacing`，悬挂缩进改由 format.txt 的 Bibliography 样式（`悬挂缩进0.5英寸`）统一控制。
+`second-field-align` **保留**：它声明的是结构（首个字段自成一栏），不是格式。**新增 CSL 必须跑一次**：
+`python3 scripts/normalize_csl.py src/md_to_word/resources/csl/新期刊.csl`。
 
 ### 2.9 参考文献 Tab 残留导致悬挂失效
 
 症状：每行内容都停在 `left_indent` 处，看起来像没有悬挂，实际连首行也缩进了。
-原因与解决同 §2.8：CSL 里残留 `second-field-align="flush"`，编号后的 Tab 跳到了 `left_indent`。
+原因与解决：CSL 的 `second-field-align` 被剥掉后，序号与条目正文之间没有制表符，首行也顶到
+悬挂缩进处。现在 `csl_clean` 保留该属性，`transform/citations.py` 按字段分片补一个制表符，
+写出器把它落成 `<w:tab/>`；Bibliography 的悬挂缩进让制表位正好落在缩进处。
 
 ### 2.10 静默失败防护（字号无单位、行距变体）
 
@@ -393,7 +395,7 @@ Word 的「文档网格」除了每页行数，还能指定每行字数，落点
 原因：`![](path)` 中的路径不对，文件找不到。
 解决：
 1. 路径**相对稿件所在目录**解析（绝对路径也支持）。稿子放在哪里，图片就相对哪里写，与从哪个目录调用命令无关；
-2. 图片文件不存在、路径含未转义空格时，预检会在导出前拦下，不会静默丢图。
+2. 图片文件不存在时，预检会在导出前拦下，不会静默丢图；路径含空格可以写，必要时用尖括号包起（`![](<file name.png>)`）。
 
 ### 2.19 代码块内 `:::` 包裹误检测
 

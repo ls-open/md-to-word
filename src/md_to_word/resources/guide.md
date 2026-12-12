@@ -78,8 +78,8 @@ and prints the exact line to write instead.
 (`link-citations: false` drops the in-text hyperlink).
 
 **Equations** — `$$...$$ {#eq-name}` on its own line, referenced as `@eq-name` (no brackets: `[@eq-name]` is citation syntax and pre-flight rejects it). The document language (`doc_lang`;
-the format's `Proofing language:` wins over the prose) selects 「式/图/表」+（1） or
-Equation/Figure/Table+(1);
+the format's `Proofing language:` wins over the prose) selects 「式」+（1） or `Equation`+(1)
+for equation cross-references;
 `chapters: true` under `crossref:` switches to per-chapter numbering (indented on its own line —
 `crossref: chapters: true` on one line is not valid YAML). `\tag{}` is blocked.
 
@@ -157,7 +157,8 @@ md-to-word thesis.md --base-template base.docx --keep-until "Author signature" -
 ```
 
 Run every command from the manuscript's directory: relative image and `.bib` paths resolve against
-it. Add `--pdf` (local Word, or LibreOffice on Linux) to expand fields and spot-check the result.
+it. Add `--pdf` (when a Word renderer or LibreOffice is available) to expand fields and
+spot-check the result.
 
 Add `--json` whenever the result must be read back programmatically: stdout carries one JSON object
 (`ok`, `returncode`, `input`, `output`, `pdf`, `pdf_skip_reason`, `lang`, `doc_lang`, `format_source`, `messages`,
