@@ -33,9 +33,9 @@ Before editing files, understand how **three inputs combine** to produce the fin
 
 Workflow:
 
-1. **Confirm requirements & decide format** (§3): choose a built-in preset (`zh-academic` / `zh-tw-academic` / `zh-report` / `zh-gb9704` / `en-nature` / `en-apa-student`), edit a copy of one, use the user's `format.txt`, or extract one from a reference `.docx`.
+1. **Confirm requirements & decide format** (§3): choose a built-in preset (`zh-academic` / `zh-tw-academic` / `zh-report` / `zh-gb9704` / `en-nature` / `en-apa-student`), edit a copy of one, or use the user's `format.txt`.
 2. **Normalize the manuscript**: map structures beyond standard Markdown (title/abstract lines, captions, TOC, page breaks, section breaks, numbered equations) using the contract in §2, and keep inline emphasis/super/sub/code/links directly in Markdown. Write a new file; never overwrite the user's source if adapting one.
-3. **Export** (§4), adding `--base-template` only when an existing `.docx` cover/front-matter template must be preserved untouched.
+3. **Export** (§4), adding `--base-template` when an existing `.docx` cover/front-matter template must be preserved untouched (kept as-is, see manual §6).
 4. **Read the gates** (§4), fix reported line numbers, and re-run until exit code is `0`.
 5. **Report** (§5): state the format/preset/CSL used, relay any warnings, and note that visual layout still needs a check in Word.
 
@@ -114,10 +114,10 @@ start names the first section without adding a blank page; never add a page brea
 | **pour into it** (灌入) | `--base-template x.docx --keep-until …` | its front matter, kept byte for byte; the body is replaced by ours | cut point must stop before its contents page; document-wide layout settings must match the format |
 
 Reading it gives a reusable format file; pouring into it keeps an existing template's cover and front
-matter verbatim. Neither replaces the other, and a document with an official cover usually wants both.
+matter verbatim. Neither replaces the other; both stay as they are (manual §6) and are not extended further.
 
 **Check for an existing format file before writing one** — the user may already have one beside the
-manuscript, or a target `.docx` worth reverse-engineering.
+manuscript. (A target `.docx` is archive material only; see manual §6.)
 
 0. **Starting from nothing** — `md-to-word init` writes a complete preset copy plus a one-page
    manuscript that exports as-is. Useful when the user has no format file and no template.
@@ -128,9 +128,10 @@ manuscript, or a target `.docx` worth reverse-engineering.
 2. **Copy and edit a preset** — change only the lines the user mentioned. Field order is fixed: font,
    size, bold, italic, alignment, line spacing, space before, space after, indent. Every style line
    must be complete; missing fields are errors.
-3. **Reverse-engineer a target `.docx`** — `md-to-word-template target.docx -o format.txt`, then
-   compare the draft against the original: it reads the styles part only, so hand-tuned direct
-   formatting is neither read nor listed. Products exported by this tool are refused.
+3. **Existing `.docx` (kept as-is, manual §6)** — when the user supplies a target `.docx`, you may
+reverse-engineer a draft with `md-to-word-template target.docx -o format.txt`, then compare it
+against the original: it reads the styles part only, so hand-tuned direct formatting is neither
+read nor listed. Products exported by this tool are refused.
 
 Each property has exactly one accepted spelling (Simplified Chinese or English — Traditional Chinese
 key names are not accepted in `format.txt`, even for `zh-TW` manuscripts); anything else is a hard
@@ -158,7 +159,7 @@ md-to-word --guide --lang en                                   # this agent guid
 md-to-word manuscript.md --contract                            # contract + guide, manual and preset paths
 md-to-word --contract --json                                   # the same facts, machine-readable
 md-to-word thesis.md --base-template base.docx --keep-until "Author signature" --blind-review
-                                                               # keep the cover, strip identifying metadata
+                                                               # keep the cover (manual §6/§9.3), strip identifying metadata
 ```
 
 Run every command from the manuscript's directory: relative image and `.bib` paths resolve against
@@ -212,8 +213,8 @@ skipped. Messages follow the manuscript's language.
 ## 6. Boundaries
 
 - **Covers & front matter**: custom graphical covers/declarations cannot be authored in `format.txt`
-  alone — pass `--base-template cover.docx --keep-until …` (§3, manual §9.3) to preserve an existing
-  `.docx` cover untouched, or merge the cover in Word afterwards.
+  alone — for an existing cover follow manual §9.3 (see §6); new covers are merged in
+  Word afterwards.
 - **Tables & layout**: merged cells, diagonal headers, cell shading, multi-column layouts, and
   text-wrapped floating figures are not supported in Markdown; complete those in Word after export.
   (Double-sided `Mirror Margins` and `Gutter` *are* supported in `format.txt`.)

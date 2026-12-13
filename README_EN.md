@@ -96,17 +96,9 @@ Add to your `mcpServers` configuration (`uvx` runs in an isolated virtual enviro
 
 ---
 
-### Working with Existing Word Templates
+### Existing Word Templates
 
-- **Reverse-engineer format declarations**: Extract a starting `format.txt` from a reference `.docx`:
-  ```bash
-  md-to-word-template template.docx -o format.txt
-  ```
-- **Inject manuscript into existing template**: Keep institutional covers and front matter untouched:
-  ```bash
-  md-to-word paper.md -f format.txt --base-template template.docx --keep-until "Author signature" -o paper.docx
-  ```
-  `--keep-until` names the **last line you want kept** (inclusive); single- and multi-section bases are both cut after that paragraph. To keep a whole page name that page's last line; to keep whole sections use `--cover-sections N`. Compatibility mode, mirror margins, punctuation compression and odd/even headers must match the format, or the export is refused.
+When you already hold a school or institutional `.docx` template, you can keep its cover (body injected into the base) or reverse-engineer a format draft from it; both routes stay as they are and will not be extended — see manual §6 and §9.3.
 
 ---
 

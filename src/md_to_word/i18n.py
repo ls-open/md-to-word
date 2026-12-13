@@ -421,6 +421,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "writer.inline_node": ("未支持的行内节点：{type}", "unsupported inline node: {type}"),
     "writer.toc_failed": ("目录域生成失败：{err}", "the table of contents could not be generated: {err}"),
+    "writer.style_missing": (
+        "模板里没有样式「{style}」，无法按格式文件写出该段落；请检查格式文件是否声明了该样式，或模板是否生成完整",
+        "the template has no style {style}; the paragraph cannot be written as declared — "
+        "check that the format file declares it and the template was built completely",
+    ),
+    "writer.empty_table": (
+        "表格为空（没有行或列），无法写出；请检查稿件中的表格行",
+        "the table is empty (no rows or columns) and cannot be written; check the table rows in the manuscript",
+    ),
     "markers.toc_depth": (
         "目录收录级数要在 1–{max} 之间，收到 {depth}",
         "the TOC depth must be between 1 and {max}; got {depth}",

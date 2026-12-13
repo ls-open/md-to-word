@@ -85,11 +85,11 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
     },
     "zh-report": {
         "id": "zh-report",
-        "name": "现代技术白皮书 / 机构分析报告",
+        "name": "现代技术白皮书 / 机构分析报告（演示版式）",
         "name_en": "Modern technical whitepaper / institutional report",
         "target": "企业技术白皮书、行业研究报告、工程技术规范、解决方案",
         "target_en": "Corporate whitepapers, industry research, engineering specifications, proposals",
-        "description": "Modern technical whitepaper layout with SimSun/SimHei/KaiTi + Times New Roman, a colored level-1 heading, single-line header, full-grid tables, and block paragraphs (0 indent, 6pt after).",
+        "description": "Demonstration layout (not the default delivery preset): modern technical whitepaper styling with a brand-coloured level-1 heading, single-line header, full-grid tables, and block paragraphs (0 indent, 6pt after). For formal reports use a neutral preset or drop the colour line.",
         "typography": {
             "fonts": "宋体 (SimSun) / 黑体 (SimHei) / 楷体 (KaiTi) / Times New Roman",
             "header": "现代单线页眉",
@@ -157,7 +157,7 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "name_en": "International English journal (generic)",
         "target": "通用英文期刊与预印本投稿（按目标期刊调整数值）",
         "target_en": "General English journals and preprints (tune the values per venue)",
-        "description": "Generic single-column journal layout with Times New Roman / Consolas, block paragraph spacing (0 indent, 6pt after) and 1.5x line spacing. The preset does not reproduce any publisher's template; citation style is chosen with csl: (APA by default, nature.csl / ieee.csl for numbered styles).",
+        "description": "Generic single-column journal layout (id is a historical name, not the Nature publisher template) with Times New Roman / Consolas, block paragraph spacing (0 indent, 6pt after) and 1.5x line spacing. The preset does not reproduce any publisher's template; citation style is chosen with csl: (APA by default, nature.csl / ieee.csl for numbered styles).",
         "typography": {
             "fonts": "Times New Roman / Consolas（代码）",
             "header": "默认无页眉；页脚居中阿拉伯数字页码",

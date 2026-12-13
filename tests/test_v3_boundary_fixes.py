@@ -187,7 +187,12 @@ def test_styled_chinese_citation_gap_trimmed(tmp_path: Path) -> None:
     md_text = "**重要结论** [@test2024]。\n\n%% 参考文献标题 参考文献\n"
     doc = read_markdown(md_text, citation_keys={"test2024"})
     out_docx = tmp_path / "gap.docx"
-    write_docx(doc, TPL_BASE, out_docx, citations=engine)
+    # pure_modern_base 未声明 References Title 样式：改用正式模板生成路径
+    # （build_template），而不是靠写出器退回 Normal 兜底——缺样式现抛错（见 docx_writer 文件头）。
+    from md_to_word.template.builder import build_template as _bt
+    _tpl = tmp_path / "tpl.docx"
+    _bt((REPO_ROOT / "src/md_to_word/presets/zh-academic.txt").read_text(encoding="utf-8"), _tpl)
+    write_docx(doc, _tpl, out_docx, citations=engine)
 
     res_doc = open_docx(out_docx)
     p0 = res_doc.paragraphs[0].text
