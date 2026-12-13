@@ -51,7 +51,6 @@ from md_to_word.template.tables import (
 from md_to_word.template.checks import (
     REQUIRED_STYLES,
     TOC_ALL_STYLES,
-    TOC_STYLE_GROUP,
     _LINKED_SECTION_TITLES,
 )
 from md_to_word.template.core import content_width, doc_grid_lines_from_pitch
