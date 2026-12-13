@@ -1486,7 +1486,17 @@ class _Writer:
         )
         for index, url in enumerate(self._footnote_links):
             rid = part.relate_to(url, RT.HYPERLINK, is_external=True)
-            xml = xml.replace(f"{{{{L{index}}}}}", rid)
+            token = f"{{{{L{index}}}}}"
+            # 正文里写了字面 {{L0}} 而脚注同处有真链接时，全文 replace 会把
+            # 字面一并换成 rId（实测识出 "rId1" 印进正文）。占位符与字面
+            # 在同一串里无法区分，故把链接占位的生成挪到本函数、按出现
+            # 顺序计数并在回填前校验字面残留：发现残留即硬失败而非错印。
+            if xml.count(token) != 1:
+                raise UnsupportedFeature(t(
+                    "writer.footnote_placeholder_collision", self.lang,
+                    token=token,
+                ))
+            xml = xml.replace(token, rid)
         part._blob = xml.encode("utf-8")
         self.docx.part.relate_to(part, RT.FOOTNOTES)
 

@@ -472,3 +472,13 @@ def test_quote_tilde_fence_is_not_a_style_line() -> None:
 
     doc = read_markdown("> ~~~\n> %% 摘要 正文内容\n> ~~~\n")
     assert len(doc.blocks) == 1
+
+
+def test_cleaner_placeholder_never_collides_with_literal_text() -> None:
+    """正文含占位符字面时，代码块还原不能把字面覆写成代码内容（串字）。"""
+    from md_to_word.preprocessor.cleaner import strip_html_comments
+
+    text = "前文 __MD2WORD_CODE_BLOCK_0__ 后文\n\n```py\ncode0\n```\n"
+    out = strip_html_comments(text)
+    assert "前文 __MD2WORD_CODE_BLOCK_0__ 后文" in out, out
+    assert "code0" in out

@@ -44,10 +44,16 @@ class _JoinBlock(str):
 def strip_html_comments(text: str) -> str:
     """剔除稿件正文中的 HTML 注释 <!-- ... -->，严格保留代码块内部的注释。"""
     code_blocks: list[str] = []
+    # 占位符前缀必须在原文里不存在：正文若恰含 __MD2WORD_CODE_BLOCK_0__
+    # 字面，还原时会被真代码块覆写（串字）。选前缀因此看原文，找不到就
+    # 在前缀后加下划线续试——原文有限，必然能找到不存在的前缀。
+    prefix = "__MD2WORD_CODE_BLOCK_"
+    while prefix in text:
+        prefix += "_"
 
     def save_block(m: re.Match) -> str:
         code_blocks.append(m.group(0))
-        return f"__MD2WORD_CODE_BLOCK_{len(code_blocks)-1}__"
+        return f"{prefix}{len(code_blocks)-1}__"
 
     # 保护围栏代码块：与 reader/masking 同一份判据——行 strip 后以 ``` 或 ~~~
     # 起头才进保护、同标记才退出；行中出现的三反引号不是围栏（以前无锚正则
@@ -59,5 +65,5 @@ def strip_html_comments(text: str) -> str:
     cleaned = _RE_HTML_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), masked)
     # 还原代码块
     for i, block in enumerate(code_blocks):
-        cleaned = cleaned.replace(f"__MD2WORD_CODE_BLOCK_{i}__", block)
+        cleaned = cleaned.replace(f"{prefix}{i}__", block)
     return cleaned

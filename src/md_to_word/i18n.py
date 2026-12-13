@@ -393,6 +393,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "脚注内容目前只支持段落",
         "footnote content currently supports only paragraphs",
     ),
+    "writer.footnote_placeholder_collision": (
+        "脚注正文里出现了与链接占位符同形的字面「{token}」，无法区分真链接与这段文字；"
+        "请改写这几个字符（加空格或换写法）后重新导出",
+        "the footnote text contains the literal {token}, indistinguishable from a link "
+        "placeholder; rewrite those characters and export again",
+    ),
     "writer.footnote_node": ("脚注里的 {type} 尚未支持", "{type} inside a footnote is not supported yet"),
     # 这条不带占位符，`{c}` 是公式编号格式里的语法字面量
     "writer.equation_before_first_heading": (
