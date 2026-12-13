@@ -14,10 +14,11 @@ from collections import Counter
 from pathlib import Path
 from md_to_word.preprocessor.cleaner import strip_html_comments
 from md_to_word.utils.skill_utils import split_frontmatter
+from md_to_word.utils.text_syntax import CJK_RE
 from md_to_word.utils.textio import read_text_file
 
 _RE_OPENXML_FENCE = re.compile(
-    r"^(?:```|~~~)\{=openxml\}.*?^(?:```|~~~)\s*$", re.DOTALL | re.MULTILINE
+    r"^(`{3}|~{3})\{=openxml\}.*?^\1\s*$", re.DOTALL | re.MULTILINE
 )
 
 
@@ -40,7 +41,6 @@ def load_source_text(md_path: Path | str) -> str:
     return strip_html_comments(text)
 
 
-_RE_CJK = re.compile(r"[㐀-䶿一-鿿]")
 # 下面几条都在**去掉对文字的硬性要求**，方向只会让检查更松，不会误报
 _RE_SHORTCODE = re.compile(r"\{\{<.*?>\}\}", re.DOTALL)   # 短码参数是指令，不落成文字
 _RE_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")           # 替代文字进 descr、路径进关系，都不在正文
@@ -60,22 +60,27 @@ def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tupl
     只比汉字：字母数字在公式、文献库、URL 里本来就该变形，比不出结论；汉字是纯内容。
     也是只查"少"不查"多"——目录、图题、编号都是引擎加上去的。
     """
-    wanted = Counter(_RE_CJK.findall(_source_for_chinese(md_path)))
+    wanted = Counter(CJK_RE.findall(_source_content_text(md_path)))
     if not wanted:
         return True, []
-    rendered = Counter(_RE_CJK.findall(docx_text(docx_path)))
+    rendered = Counter(CJK_RE.findall(docx_text(docx_path)))
     missing = wanted - rendered
     return not missing, sorted(missing.elements())
 
 
 def _source_for_chinese(md_path: Path | str) -> str:
-    text = load_source_text(md_path)
-    for pattern, repl in ((_RE_SHORTCODE, " "), (_RE_LINK, r"\1"),
-                          (_RE_LABEL, " "), (_RE_CITE, " "),
-                          (_RE_STYLE_LINE, r"\1"), (_RE_UNLISTED_ATTR, r"\1"),
-                          (_RE_FENCE_INFO, "")):
-        text = pattern.sub(repl, text)
-    return text
+    # 保留此名供外部按名导入者用；口径已统一到 _source_content_text（模型路），
+    # 不再走正则剥离——两套源账是同一事实的两个真相源，迟早对不上。
+    return _source_content_text(md_path)
+
+
+class DocxPartDecodeError(ValueError):
+    """产物的某个 XML part 不是合法 UTF-8：读不出，不等于内容丢了。"""
+
+    def __init__(self, part: str, err: Exception):
+        super().__init__(f"docx part {part} is not valid UTF-8: {err}")
+        self.part = part
+        self.err = err
 
 
 def docx_text(docx_path: Path | str) -> str:
@@ -94,8 +99,11 @@ def docx_text(docx_path: Path | str) -> str:
             if name == "word/document.xml" or name.startswith(("word/footnotes", "word/endnotes")):
                 try:
                     xml = z.read(name).decode("utf-8")
-                except Exception:
-                    continue
+                except Exception as exc:
+                    # 解码失败不再跳过整 part：跳过会让 rendered 变空、missing
+                    # 全量，看着是「全丢了」实则只是读不进来——抛硬错误由
+                    # 调用方给出结构化失败，不许把读不出误报成丢字。
+                    raise DocxPartDecodeError(name, exc) from exc
                 for para in re.findall(r"<w:p[ >].*?</w:p>", xml, re.DOTALL):
                     # 换行/制表符要变成一个**能被下面的 w:t 提取看到**的空格；
                     # 只替换成裸空格会被丢掉，相邻两行就粘成一个词（`--no-audithttps`）。
@@ -163,37 +171,20 @@ def _source_content_text(
     text = _RE_OPENXML_FENCE.sub(" ", text)
 
     from md_to_word.model.document import (
-        Code, CodeBlock, Emphasis, FootnoteRef, Heading, LineBreak, Link, ListBlock,
-        Paragraph, Quote, Strikethrough, Strong, Subscript, Superscript, Table, Text,
-        Underline,
+        CodeBlock, Heading, ListBlock, Paragraph, Quote, Table, inline_plain_text,
     )
     from md_to_word.model.reader import read_markdown
 
     referenced: set[str] = set()
 
     def inline_text(inlines) -> str:
-        parts: list[str] = []
-
-        def walk(node) -> None:
-            if isinstance(node, Text):
-                parts.append(node.value)
-            elif isinstance(node, Code):
-                parts.append(node.value)
-            elif isinstance(node, LineBreak):
-                parts.append("\n")
-            elif isinstance(node, FootnoteRef):
-                referenced.add(node.label)
-            elif isinstance(node, (
-                Strong, Emphasis, Strikethrough, Underline, Superscript, Subscript, Link,
-            )):
-                for child in node.children:
-                    walk(child)
-            # Math / Citation / CrossRef：渲染成公式、编号或文献表，
-            # 原文里的 LaTeX、key 本来就不该逐字落到正文。
-
-        for node in inlines:
-            walk(node)
-        return "".join(parts)
+        # 实现收敛到 model.document.inline_plain_text：
+        # Code 计入核对、换行作分隔、脚注引用收集到 referenced。
+        # Math / Citation / CrossRef 无正文文字，恒不取（同旧口径）。
+        return inline_plain_text(
+            inlines, include_code=True, line_break="\n",
+            on_footnote_ref=referenced.add,
+        )
 
     def blocks_text(blocks) -> list[str]:
         out: list[str] = []

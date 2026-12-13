@@ -1,11 +1,33 @@
 """md_to_word.writer.docx_writer — 文档模型 → .docx。
 
-这是自研写出器：只做机械映射，不做任何判断——样式名、段落顺序、表格线宽
+这是自研写出器：主体是机械映射——样式名、段落顺序、表格线宽
 这些决定在读取阶段和格式契约里已经定完。写出一层如果再"猜"，就等于把判据藏到了渲染里。
+
+但有几类判断在写出时才算得出来（模板样式链、最终 sectPr、全文编号预扫），
+它们是**明列的例外**，不在此假装不存在：
+
+- 语种与编号默认：`doc_lang` 未传时看正文启发式（`_Writer.__init__`）、
+  公式编号默认外观 `_default_eq_format`、交叉引用前缀；
+- 预计算计数：附录识别与公式编号预扫 `_collect_equation_numbers`、
+  参考文献标题识别（`clean_title` 去序号后命中文献标题集）；
+- 块序分流：标题后首段用 First Paragraph（`_paragraph` 的 `_after_heading` 状态机）；
+- 布局决策：题注 keepNext 补写、表注垫片与相邻表分隔、固定行距放松、
+  末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片钳制）；
+- 结构合成：建未收录标题样式、建列表编号定义、`_adopt_style` 直接格式叠加；
+- 测量回退：`_body_text_style` 的 Body Text→Normal、`_list` 的 Body Text→Compact
+  （量的是模板链，找不到才回退，`_body_text_font_size_pt` 已有 11pt 兜底）；
+  `_new_paragraph` 的名单参数本身不回退——名单即契约。
 
 能力边界由 `block()` / `inline()` 的 `isinstance` 分派表达：遇到没实现的结构抛
 `UnsupportedFeature` 并说清楚缺什么，**不做静默降级**——悄悄写成一个普通段落，比直接
-失败更难查。
+失败更难查。例外清单之外的缺失（模板缺样式、空表）同样抛 `UnsupportedFeature`，
+不退 Normal。引用块默认 `Block Text`、脚注默认 `Footnote Text` 是「未指定
+样式」的契约默认，不是回退。
+
+遗留债务（不在此处偷偷做，见 design.md §2.35）：
+语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）；
+引文空格裁剪上移 reader 并合并两套实现、补脚注路径；
+附录编号预计算入模型；参考文献触发改 reader 打标。
 """
 
 from __future__ import annotations
@@ -63,7 +85,7 @@ from md_to_word.template.decor import read_header_styles_meta, write_header_styl
 from md_to_word.transform.mathml2omml import UnsupportedMath, latex_to_omml
 from md_to_word.model.document import (
     Block, Code, CodeBlock, Document, Emphasis, Equation, Figure, FootnoteRef, Heading,
-    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote,
+    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote, inline_plain_text,
     SectionBreak, Strikethrough,
     Strong, Subscript, Superscript, Table, Text, Toc, Underline, Citation, CrossRef,
 )
@@ -104,16 +126,12 @@ def _notes_nsdecls() -> str:
 
 
 def _plain_text(nodes: Iterable[Inline]) -> str:
-    """行内节点里真正的文字（引用、交叉引用这类不是正文，判语种时不看它们）。"""
-    out: list[str] = []
-    for node in nodes:
-        if isinstance(node, Text):
-            out.append(node.value)
-        else:
-            children = getattr(node, "children", None)
-            if children:
-                out.append(_plain_text(children))
-    return "".join(out)
+    """行内节点里真正的文字（引用、交叉引用这类不是正文，判语种时不看它们）。
+
+    实现收敛到 `model.document.inline_plain_text`（默认丢 Code，与
+    `config.looks_chinese`「代码不算正文」同口径）；改这里等于改语种兜底。
+    """
+    return inline_plain_text(nodes)
 
 
 def _snippet(latex: str, limit: int) -> str:
@@ -197,14 +215,19 @@ def _is_table_note(block: Block) -> bool:
 
 
 def _trim_citation_gap(nodes: Iterable[Inline]) -> list:
-    """中文正文与数字制引文之间的那个空格不该印出来：`认知负荷 [9]` → `认知负荷[9]`。
+    """中文正文与数字制引用之间的那个空格不该印出来：`认知负荷 [9]` → `认知负荷[9]`。
 
     稿子里的空格是 Markdown 语法要求（`@key` 前必须断开），不是作者想印的，因此不印。
     西文行文（`as shown in [9]`）照留——那里空格是本意。
+
+    正文（主路径另有 `_trim_cjk_gap` 直接改已落位的 run）与脚注区（手工拼
+    XML、没有 run 对象可回改）共用这条节点层规则，保证两处行为一致。
+    西文叙述式「Smith @key 认为」里前段以拉丁字母结尾，不合 CJK 条件，
+    天然不修剪；中文行文一律按上规则处理（与正文既有测试一致）。
     """
     out: list = []
     for node in nodes:
-        if isinstance(node, Citation) and out and isinstance(out[-1], Text):
+        if isinstance(node, (Citation, CrossRef)) and out and isinstance(out[-1], Text):
             prev = out[-1]
             if prev.value.endswith((" ", "\u00a0")):
                 if not prev.value.strip() and len(out) >= 2:
@@ -267,6 +290,12 @@ class _Writer:
         self._compact_style = self._style_name("Compact")
         self._footnote_ids: dict[str, int] = {}
         self._eq_numbers: dict[str, tuple[str, int, bool]] = {}  # 标签 → (章号/附录标识, 序号, 是否附录)
+        # 测宽类缓存：样式表在写出期间不变、编号预扫（_collect_equation_numbers）后不变；
+        # 每式重测最宽编号曾是 O(n²)（47c4fc6 引入），现只算一次。None 表示未算。
+        self._widest_eq_em: float | None = None
+        self._body_font_pt_cache: float | None = None
+        self._body_spacing_cache = None
+        self._body_spacing_cached = False
         self._last_paragraph = None  # 最近写入的段落，keepNext 要往上补
         self._bibliography_written = False  # 文献表只在「参考文献标题」后写一次
         self.no_row_split = no_row_split  # 表格行是否禁止跨页断开（要求文件写「行不跨页」）
@@ -286,8 +315,8 @@ class _Writer:
         self._override_seq = 99  # 有序列表的 lvlOverride numId，从 100 起
         # 文档语言决定交叉引用前缀与公式编号外观。流水线按**整篇稿件**判好传进来；
         # 直接调库没传时，才退回「看前 800 字」的启发式。
-        if doc_lang in ("zh", "en"):
-            chinese = doc_lang == "zh"
+        if doc_lang in ("zh", "zh-tw", "en"):
+            chinese = doc_lang != "en"
         else:
             chinese = looks_chinese(self._prose_text())
         # 报错语言：流水线按 `--lang`/稿件语种传进来；直接调库时按正文自己判
@@ -414,6 +443,9 @@ class _Writer:
         """
         by_chapter = "{c}" in self.eq_number_format
         appendix_by_chapter = "{c}" in self.appendix_eq_number_format
+        # 首个一级标题之前的按章公式会与第一章首条公式同号（prefix 初始 "1"）：
+        # 预检已按 error 拦截；这里是关预检（--no-check）时的同一道门，不许静默重号。
+        _seen_h1 = False
         chapter = 0  # 正文章号：只数正文章，附录不占号
         appendix_serial = 0  # 附录序号：标题没写标识时按它给 A、B、C…
         prefix = "1"  # 当前公式的前缀：正文章号或附录标识
@@ -421,6 +453,7 @@ class _Writer:
         in_appendix = False
         for block in self.model.blocks:
             if isinstance(block, Heading) and block.level == 1:
+                _seen_h1 = True
                 label = _appendix_label(_plain_text(block.inlines))
                 if label is None:
                     chapter += 1
@@ -433,6 +466,11 @@ class _Writer:
                     if appendix_by_chapter:
                         prefix, index = label or _serial_label(appendix_serial), 0
             elif isinstance(block, Equation) and block.label:
+                if by_chapter and not _seen_h1 and not in_appendix:
+                    raise UnsupportedFeature(t(
+                        "writer.equation_before_first_heading", self.lang,
+                        label=block.label,
+                    ))
                 index += 1
                 self._eq_numbers[block.label] = (prefix, index, in_appendix)
 
@@ -653,7 +691,14 @@ class _Writer:
         return self._style_object("Body Text") or self._style_object("Normal")
 
     def _body_text_font_size_pt(self) -> float:
-        """公式段落实际继承的字号：样式链 → docDefaults，而不是反过来。"""
+        """公式段落实际继承的字号：样式链 → docDefaults，而不是反过来（结果缓存）。"""
+        if self._body_font_pt_cache is not None:
+            return self._body_font_pt_cache
+        pt = self._measure_body_text_font_size_pt()
+        self._body_font_pt_cache = pt
+        return pt
+
+    def _measure_body_text_font_size_pt(self) -> float:
         style = self._body_text_style()
         seen: set[int] = set()
         while style is not None and id(style) not in seen:
@@ -690,20 +735,34 @@ class _Writer:
                 total += 0.6
         return total
 
+    def _widest_number_em(self) -> float:
+        """全文最宽编号（em）：编号预扫后不变，算一次缓存（曾 O(n²)）。"""
+        if self._widest_eq_em is None:
+            self._widest_eq_em = max(
+                (self._number_width_em(self._render_eq_number(*parts))
+                 for parts in self._eq_numbers.values()),
+                default=1.5,
+            )
+        return self._widest_eq_em
+
     def _equation_number_cell_twips(self, content_width_twips: int) -> int:
         """右列编号的宽度：取全文最宽编号，再加半字呼吸位。"""
         font_pt = self._body_text_font_size_pt()
-        widest = max(
-            (self._number_width_em(self._render_eq_number(*parts))
-             for parts in self._eq_numbers.values()),
-            default=1.5,
-        )
+        widest = self._widest_number_em()
         cell = int(round((widest + 1.0) * font_pt * 20))
         cell = max(cell, int(round(1.5 * font_pt * 20)))
         return min(cell, max(1, content_width_twips // 3))
 
     def _effective_body_spacing(self):
-        """Body Text 实际生效的段距元素：样式链上的第一处 spacing，找不到才看 docDefaults。"""
+        """Body Text 实际生效的段距元素（结果缓存；元素对象只读不写，共享安全）。"""
+        if self._body_spacing_cached:
+            return self._body_spacing_cache
+        self._body_spacing_cache = self._measure_body_spacing()
+        self._body_spacing_cached = True
+        return self._body_spacing_cache
+
+    def _measure_body_spacing(self):
+        """样式链上的第一处 spacing，找不到才看 docDefaults。"""
         style = self._body_text_style()
         seen: set[int] = set()
         while style is not None and id(style) not in seen:
@@ -904,11 +963,17 @@ class _Writer:
             style = "First Paragraph" if self._after_heading else "Body Text"
         self._after_heading = False
         chapter_level = style in self.header_styles
-        # 样式在模板里不存在时退回 Normal：预检本该拦住，走到这里说明门禁被关掉了，
-        # 此时宁可降级排版，也不要 KeyError 中断整份稿件的导出。
-        paragraph = self._new_paragraph(
-            "Heading 1" if chapter_level else (self._style_name(style) or "Normal")
-        )
+        # 样式在模板里不存在时抛错，不退 Normal：预检本该拦住（validator
+        # required_style_issues），走到这里说明门禁被关掉或模板漏配——
+        # 静默退回普通段落会让产物看起来正常、格式却没映射上（见文件头例外清单）。
+        if chapter_level:
+            paragraph = self._new_paragraph("Heading 1")
+        elif self._style_name(style) is None:
+            raise UnsupportedFeature(
+                t("writer.style_missing", self.lang, style=style)
+            )
+        else:
+            paragraph = self._new_paragraph(style)
         self._last_paragraph = paragraph
         self.inlines(paragraph, block.inlines)
         if chapter_level:
@@ -1114,10 +1179,18 @@ class _Writer:
         rows = len(block.rows) + (1 if block.header else 0)
         cols = len(block.header) if block.header else (len(block.rows[0]) if block.rows else 0)
         if not rows or not cols:
-            return
+            # 读取器正常不会产空表；静默跳过等于丢内容，必须抛错（见文件头）。
+            raise UnsupportedFeature(
+                t("writer.empty_table", self.lang)
+            )
         self._separate_from_previous_table()
         table = self.docx.add_table(rows=rows, cols=cols)
-        table.style = self._style_object("Table")
+        table_obj = self._style_object("Table")
+        if table_obj is None:
+            raise UnsupportedFeature(
+                t("writer.style_missing", self.lang, style="Table")
+            )
+        table.style = table_obj
         table.autofit = block.widths is None
 
         cell_style = self._style_name("Compact")
@@ -1413,7 +1486,17 @@ class _Writer:
         )
         for index, url in enumerate(self._footnote_links):
             rid = part.relate_to(url, RT.HYPERLINK, is_external=True)
-            xml = xml.replace(f"{{{{L{index}}}}}", rid)
+            token = f"{{{{L{index}}}}}"
+            # 正文里写了字面 {{L0}} 而脚注同处有真链接时，全文 replace 会把
+            # 字面一并换成 rId（实测识出 "rId1" 印进正文）。占位符与字面
+            # 在同一串里无法区分，故把链接占位的生成挪到本函数、按出现
+            # 顺序计数并在回填前校验字面残留：发现残留即硬失败而非错印。
+            if xml.count(token) != 1:
+                raise UnsupportedFeature(t(
+                    "writer.footnote_placeholder_collision", self.lang,
+                    token=token,
+                ))
+            xml = xml.replace(token, rid)
         part._blob = xml.encode("utf-8")
         self.docx.part.relate_to(part, RT.FOOTNOTES)
 
@@ -1421,7 +1504,10 @@ class _Writer:
         if not isinstance(block, Paragraph):
             raise UnsupportedFeature(t("writer.footnote_paragraph_only", self.lang))
         style = (block.style or "Footnote Text").replace(" ", "")
-        runs = "".join(self._run_xml(node) for node in block.inlines)
+        # 脚注区与正文用同一条间隙规则：_run_xml 是手工拼的 XML，没有
+        # _trim_cjk_gap 操作的 run 对象，所以在节点层用 _trim_citation_gap
+        # 修（Citation 与 CrossRef 同走这一条）。
+        runs = "".join(self._run_xml(node) for node in _trim_citation_gap(block.inlines))
         # 脚注区每条前面的编号由 `w:footnoteRef` 域生成，缺了它正文有号、注文无号
         number = (
             '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
@@ -1546,12 +1632,19 @@ class _Writer:
         return f"{prefix}{self._render_eq_number(*parts)}"
 
     def _new_paragraph(self, style: str | None = None):
-        """按样式名新建段落；赋样式对象可省去 python-docx 的按名查表。"""
+        """按样式名新建段落；赋样式对象可省去 python-docx 的按名查表。
+
+        名单写错是契约错误：抛 `UnsupportedFeature`，不退 Normal（见文件头）。
+        None 表示不赋样式（调用方已决定用默认段落），不属回退。
+        """
         paragraph = self.docx.add_paragraph()
         if style:
-            obj = self._style_object(style) or self._style_object("Normal")
-            if obj is not None:
-                paragraph.style = obj
+            obj = self._style_object(style)
+            if obj is None:
+                raise UnsupportedFeature(
+                    t("writer.style_missing", self.lang, style=style)
+                )
+            paragraph.style = obj
         return paragraph
 
     def _style_object(self, name: str):

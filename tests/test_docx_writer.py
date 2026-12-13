@@ -673,3 +673,98 @@ def test_english_toc_placeholder_has_no_chinese(tmp_path: Path) -> None:
     )
     zh_xml = zipfile.ZipFile(zh_out).read("word/document.xml").decode("utf-8")
     assert "打开文档后目录会自动生成" in zh_xml
+
+
+def test_footnote_cjk_citation_and_crossref_gaps_are_trimmed(template: Path, tmp_path: Path) -> None:
+    """脚注区与正文共用同一条中文间隙规则。
+
+    脚注区是手工拼的 XML（``_run_xml``），此前没有节点层修剪，
+    「认知负荷 [1]」里的空格会原样印出。西文行文的空格是本意，不得误伤。
+    """
+    import zipfile
+
+    from lxml import etree
+
+    from md_to_word.config import get_csl_dir
+    from md_to_word.transform.citations import CitationEngine
+
+    def footnote_text(md: str) -> str:
+        engine = CitationEngine(
+            "@article{smith2024,\n  author={Smith, J.},\n  title={T},\n  year={2024},\n  journal={J}\n}\n",
+            get_csl_dir() / "chinese-gb7714-2015-numeric.csl",
+            "zh", citation_lang="zh",
+        )
+        model = read_markdown(md, citation_keys={"smith2024"})
+        out = write_docx(model, template, tmp_path / "fn.docx", citations=engine)
+        root = etree.fromstring(zipfile.ZipFile(out).read("word/footnotes.xml"))
+        return "".join(t.text or "" for t in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"))
+
+    zh_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: 认知负荷 @smith2024 增加。\n")
+    assert "认知负荷[1]" in zh_cite, zh_cite
+
+    zh_ref = footnote_text(
+        "# 一\n\n$$E = mc^2$$ {#eq-a}\n\n正文。[^1]\n\n[^1]: 公式见 @eq-a 处。\n"
+    )
+    assert "见式（1）" in zh_ref, zh_ref
+
+    en_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: as shown in @smith2024 here.\n")
+    assert "in [1]" in en_cite, en_cite
+
+
+def test_equation_before_first_heading_fails_loudly(template: Path, tmp_path: Path) -> None:
+    """首个一级标题前的公式会与第一章首公式同号——写出器层硬失败。
+
+    预检已按 error 拦截；这里锁的是直接调 write_docx（关预检）的同一条路，
+    不许静默印出两个（1-1）。"""
+    from md_to_word.writer.docx_writer import UnsupportedFeature
+
+    model = read_markdown(
+        '---\ncrossref:\n  chapters: true\n---\n\n$$a$$ {#eq-pre}\n\n# 一\n\n$$b$$ {#eq-a}\n'
+    )
+    with pytest.raises(UnsupportedFeature):
+        write_docx(model, template, tmp_path / "pre.docx")
+
+
+def test_yaml_bool_string_is_read_at_face_value(template: Path, tmp_path: Path) -> None:
+    """`chapters: "false"`（字符串）按字面 False 理解，不误开按章编号。
+
+    真布尔 True 仍按章编号；字符串形态在预检层是硬错误（见预检测试），
+    这里锁的是 reader/writer 层不被引号改语义。"""
+    model = read_markdown('---\ncrossref:\n  chapters: "false"\n---\n\n# 一\n\n$$a$$ {#eq-a}\n')
+    assert model.meta.chapters is False
+    out = write_docx(model, template, tmp_path / "s.docx")
+    xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
+    assert "（1）" in xml and "（1-1）" not in xml
+
+
+def test_footnote_literal_placeholder_collision_fails_loudly(template: Path, tmp_path: Path) -> None:
+    """脚注正文的字面 {{L0}} 与真链接占位同形时硬失败，不许把字面换成 rId 印出。"""
+    from md_to_word.writer.docx_writer import UnsupportedFeature
+
+    model = read_markdown(
+        "# 一\n\n正文。[^1]\n\n[^1]: 备注字面 {{L0}} 与 [链接](https://example.com) 并存。\n"
+    )
+    with pytest.raises(UnsupportedFeature):
+        write_docx(model, template, tmp_path / "fn.docx")
+
+
+def test_pua_escape_placeholders_avoid_all_reserved_codepoints() -> None:
+    """占位符要避开原文与已用的 PUA 码位，不能只避开起始那一个。"""
+    from md_to_word.model.reader import _protect_escapes, _restore
+
+    text = "甲\\*乙\\*丙\ue000丁\ue002戊"
+    guarded, hold = _protect_escapes(text)
+    assert _restore(guarded, hold) == "甲*乙*丙丁戊"
+
+    first, hold = _protect_escapes("\ue000\\*甲")
+    second, fresh = _protect_escapes("乙\\*丙", taken=len(hold), reserved=hold)
+    assert not (set(fresh) & set(hold)), (hold, fresh)
+    assert _restore(first + second, {**hold, **fresh}) == "\ue000*甲乙*丙"
+
+
+def test_pua_escape_placeholder_never_eats_literal_pua(template: Path, tmp_path: Path) -> None:
+    """原文含 U+E000 字面而同段有 \\* 转义时，字面 PUA 字符须原样保留。"""
+    model = read_markdown("甲\\*乙丙丁\n")
+    out = write_docx(model, template, tmp_path / "pua.docx")
+    _, text = _facts(out)
+    assert "甲*乙丙丁" in text, text

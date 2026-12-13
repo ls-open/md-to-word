@@ -20,8 +20,10 @@ from pathlib import Path
 from typing import Optional
 
 from md_to_word.audit.inspector import audit_docx_against_spec
+from md_to_word.model.document import inline_plain_text
 from md_to_word.audit.postflight import (
-    verify_chinese_integrity, verify_latin_integrity, verify_numeric_integrity,
+    DocxPartDecodeError, verify_chinese_integrity, verify_latin_integrity,
+    verify_numeric_integrity,
 )
 from md_to_word.config import (
     default_csl_path_for_lang, default_preset_name, get_csl_dir,
@@ -30,6 +32,7 @@ from md_to_word.config import (
 from md_to_word.diagnostics import Diagnostic
 from md_to_word.i18n import join_terms, resolve_lang, t
 from md_to_word.preprocessor.cleaner import strip_html_comments
+from md_to_word.spec.models import TemplateSpec
 from md_to_word.spec.parser import parse_format
 from md_to_word.template.builder import build_template
 from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
@@ -128,11 +131,27 @@ def _blind_review(res: ExportResult, target: Path, out_p: Path) -> bool:
 
 
 def _inline_text(inline) -> str:
-    """行内节点里真正的字。加粗、斜体是包着一层的容器，只读 `.value` 会漏掉整段加粗的开头。"""
-    text = getattr(inline, "text", "") or getattr(inline, "value", "")
-    if text:
-        return text
-    return "".join(_inline_text(child) for child in getattr(inline, "children", ()) or ())
+    """行内节点里真正的字（含行内代码）。加粗、斜体是包着一层的容器，只读 `.value`
+    会漏掉整段加粗的开头。实现收敛到 `model.document.inline_plain_text`。"""
+    return inline_plain_text([inline], include_code=True)
+
+
+def _apply_format_lang(res, doc_lang: str, spec, fmt_file) -> str:
+    """格式文件的「校对语言」覆盖按正文判的语种（两条路径共用一份逻辑）。
+
+    预检报告里的 doc_lang 必须就是正式导出会采用的那个值，否则 Agent 会拿它
+    去选 CSL / 交叉引用前缀 / 公式编号外观。返回生效的 doc_lang 并回写 `res`。
+    """
+    fmt_lang = lang_from_proofing(spec.proofing_lang) if spec else None
+    if fmt_lang:
+        if fmt_lang != doc_lang:
+            _warn(res, "pipeline.doc_lang_format", t(
+                "pipeline.doc_lang_format", res.lang,
+                fmt=fmt_lang, detected=doc_lang,
+            ), file=fmt_file)
+        doc_lang = fmt_lang
+        res.doc_lang = doc_lang
+    return doc_lang
 
 
 def _first_texts(blocks, limit: int = 5, min_len: int = 4) -> list[str]:
@@ -263,6 +282,19 @@ def _read_user_text(
     if warn_fallback:
         _note_encoding(label_key, encoding, res, file=path)
     return text
+
+
+def _parse_format_spec(fmt_content: str, res: ExportResult) -> Optional[TemplateSpec]:
+    """解析格式文本，供「文档语言」与字体提醒使用；写错时返回 None。
+
+    None 不是回退默认版式：预检会把同一次解析失败报成带行号的诊断，
+    `--no-check` 时模板生成会抛 TemplateError。两条路都硬失败，这里只负责
+    在不重复报错的前提下取到元信息。
+    """
+    try:
+        return parse_format(fmt_content, lang=res.lang)
+    except ValueError:
+        return None
 
 
 def resolve_format(
@@ -538,18 +570,8 @@ def run_validation(options: ExportOptions) -> ExportResult:
 
     # 格式文件的「校对语言」与导出路径同权：预检报告里的 doc_lang 必须就是正式导出
     # 会采用的那个值，否则 Agent 会拿它去选 CSL / 交叉引用前缀 / 公式编号外观。
-    try:
-        spec = parse_format(fmt_content, lang=res.lang)
-    except ValueError:
-        spec = None
-    fmt_lang = lang_from_proofing(spec.proofing_lang) if spec else None
-    if fmt_lang:
-        if fmt_lang != doc_lang:
-            _warn(res, "pipeline.doc_lang_format", t(
-                "pipeline.doc_lang_format", res.lang,
-                fmt=fmt_lang, detected=doc_lang,
-            ), file=fmt_file)
-        res.doc_lang = fmt_lang
+    spec = _parse_format_spec(fmt_content, res)
+    doc_lang = _apply_format_lang(res, doc_lang, spec, fmt_file)
 
     # 底模这条路不排版也能验的项：文件能不能读、切点是否唯一、节数够不够。
     # 与导出共用 `_prepare_base_plan`：两边各写一套，`--validate-only` 迟早会说
@@ -560,11 +582,7 @@ def run_validation(options: ExportOptions) -> ExportResult:
 
     logger.info("🔍 " + t("pipeline.precheck", res.lang))
     report = validate_manuscript(in_p, spec_path=fmt_file, lang=res.lang)
-    res.errors.extend(report.errors)
-    res.diagnostics.extend(report.diagnostics)
-    for warning in report.warnings:
-        res.messages.append(warning)
-        res.warnings.append(warning)
+    _absorb_report(res, report)
     if report.valid:
         # 稿件合规不等于格式能落成模板、更不等于写得出来：直接用正式写出器试跑一遍。
         # 空格式/只有注释的格式也会在这一步被 `build_template` 拦住。
@@ -575,6 +593,19 @@ def run_validation(options: ExportOptions) -> ExportResult:
         res.returncode = EXIT_ERROR
         res.messages.append(t("pipeline.validate_failed", res.lang, count=len(report.errors)))
     return res
+
+
+def _absorb_report(res: ExportResult, report) -> None:
+    """把预检报告并进导出结果：结构化诊断、提醒、错误三份各归其位。
+
+    `--validate-only` 与正式导出共用这一条拼装——两处各写一遍时，
+    提醒可能一个出口有、另一个出口没有（各说各话）。
+    """
+    res.diagnostics.extend(report.diagnostics)
+    for warning in report.warnings:
+        res.messages.append(warning)
+        res.warnings.append(warning)
+    res.errors.extend(report.errors)
 
 
 def _normalized_csl(path: Path, temp_dir: Path, res: ExportResult) -> Path:
@@ -619,21 +650,27 @@ def _postflight_failure(
     （`out_p`）。原来两处各抄一遍，消息键与取样长度都得改两次——一处走样，同一个问题
     就会有两个措辞。
     """
-    all_kept, missing = verify_numeric_integrity(in_p, target, citation_keys)
-    if not all_kept:
-        return "pipeline.numeric_failed", t(
-            "pipeline.numeric_failed", res.lang,
-            count=len(missing), sample=", ".join(missing[:5]))
-    all_kept, missing = verify_chinese_integrity(in_p, target)
-    if not all_kept:
-        return "pipeline.chinese_failed", t(
-            "pipeline.chinese_failed", res.lang,
-            count=len(missing), sample="".join(missing[:12]))
-    all_kept, missing = verify_latin_integrity(in_p, target, citation_keys)
-    if not all_kept:
-        return "pipeline.latin_failed", t(
-            "pipeline.latin_failed", res.lang,
-            count=len(missing), sample=", ".join(missing[:8]))
+    try:
+        all_kept, missing = verify_numeric_integrity(in_p, target, citation_keys)
+        if not all_kept:
+            return "pipeline.numeric_failed", t(
+                "pipeline.numeric_failed", res.lang,
+                count=len(missing), sample=", ".join(missing[:5]))
+        all_kept, missing = verify_chinese_integrity(in_p, target)
+        if not all_kept:
+            return "pipeline.chinese_failed", t(
+                "pipeline.chinese_failed", res.lang,
+                count=len(missing), sample="".join(missing[:12]))
+        all_kept, missing = verify_latin_integrity(in_p, target, citation_keys)
+        if not all_kept:
+            return "pipeline.latin_failed", t(
+                "pipeline.latin_failed", res.lang,
+                count=len(missing), sample=", ".join(missing[:8]))
+    except DocxPartDecodeError as exc:
+        # docx_text 解码失败硬报错在此转结构化失败：读不出产物不等于通过。
+        return "pipeline.postflight_unreadable", t(
+            "pipeline.postflight_unreadable", res.lang,
+            part=exc.part, err=exc.err)
     return None
 
 
@@ -764,14 +801,10 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                   t("pipeline.output_is_dependency", res.lang, path=out_p), file=out_p)
             return res
 
-    # 格式文件写错时预检会给出带行号的原因；这里读不出就用默认。
     # 顺带定下本次的**文档语言**：格式的 `校对语言：` 优先，没有才用正文判定。
     # 否则英文稿里一段长中文引文会把 CSL、交叉引用前缀、公式编号外观一起翻成中文，
     # 而 `--preset en-nature` 只换了版式，正文里却印着「式（1）」和 GB/T 文献表。
-    try:
-        spec = parse_format(fmt_content, lang=res.lang)
-    except ValueError:
-        spec = None
+    spec = _parse_format_spec(fmt_content, res)
     # 个别规范字体（尤其公文的「方正小标宋简体」）不是系统自带。缺字体时 Word 会
     # 静默替换，用户只看「导出成功」发现不了；这里至少提前说一句。
     if spec:
@@ -782,15 +815,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         for font in dict.fromkeys(optional):
             _warn(res, "pipeline.optional_font",
                   t("pipeline.optional_font", res.lang, font=font), file=fmt_file)
-    fmt_lang = lang_from_proofing(spec.proofing_lang) if spec else None
-    if fmt_lang:
-        if fmt_lang != doc_lang:
-            _warn(res, "pipeline.doc_lang_format", t(
-                "pipeline.doc_lang_format", res.lang,
-                fmt=fmt_lang, detected=doc_lang,
-            ), file=fmt_file)
-        doc_lang = fmt_lang
-        res.doc_lang = doc_lang
+    doc_lang = _apply_format_lang(res, doc_lang, spec, fmt_file)
 
     # 4. 导前预检门禁 (Validator)
     if options.check_md:
@@ -802,14 +827,10 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         # 与 `--validate-only` 是同一份，不在这里重新拼。提醒也要同时进
         # `messages/warnings`——否则 diagnostics 里有 warning、人读视图里没有，
         # 两个出口又成了各说各话。失败时同样如此：提醒对修稿仍然有用。
-        res.diagnostics.extend(v_report.diagnostics)
-        for w in v_report.warnings:
-            res.messages.append(w)
-            res.warnings.append(w)
+        _absorb_report(res, v_report)
         if not v_report.valid:
             _fail(res, "pipeline.rejected",
                   t("pipeline.rejected", res.lang, count=len(v_report.errors)))
-            res.errors.extend(v_report.errors)
             return res
 
     # 5. 准备工作环境与 CSL 解析
@@ -905,8 +926,14 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 resolved, how = resolve_manuscript_path(
                     str(fm_data["csl"]), in_p, skill_csl_dir=get_csl_dir()
                 )
-                if how:
-                    csl_path = resolved
+                if not how:
+                    # 写了 csl: 就必须找到。预检关着时（--no-check）在这里兜底报错，
+                    # 不许无声回退默认样式——那会印出错误的引用体例还不留痕。
+                    _fail(res, "gate.csl.missing",
+                          t("gate.csl.missing", res.lang, path=fm_data["csl"]),
+                          file=in_p)
+                    return res
+                csl_path = resolved
             if csl_path is None:
                 csl_path = default_csl_path_for_lang(doc_lang)
             # 用户自带的 CSL：现场剥掉会覆盖模板的 direct formatting（内置样式发布前已规范化）。

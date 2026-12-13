@@ -547,8 +547,10 @@ def test_page_range_minimal_and_minimal_two_digit_boundaries() -> None:
 @article{p1_40, author={A, One}, title={T1}, journal={J}, volume={1}, pages={1--40}, year={2020}}
 @article{p11_112, author={B, Two}, title={T2}, journal={J}, volume={1}, pages={11--112}, year={2021}}
 @article{p101_105, author={C, Three}, title={T3}, journal={J}, volume={1}, pages={101--105}, year={2022}}
+@article{p1_8, author={D, Four}, title={T4}, journal={J}, volume={1}, pages={1--8}, year={2023}}
+@article{p321_8, author={E, Five}, title={T5}, journal={J}, volume={1}, pages={321--8}, year={2024}}
 """
-    keys = ["p1_40", "p11_112", "p101_105"]
+    keys = ["p1_40", "p11_112", "p101_105", "p1_8", "p321_8"]
 
     mla = CitationEngine(bib, CSL_DIR / "modern-language-association.csl", lang="en")
     mla.reserve(keys)
@@ -558,6 +560,8 @@ def test_page_range_minimal_and_minimal_two_digit_boundaries() -> None:
     assert "pp. 1–40" in mbib["p1_40"]
     assert "pp. 11–112" in mbib["p11_112"]
     assert "pp. 101–05" in mbib["p101_105"]
+    assert "pp. 1–8" in mbib["p1_8"]
+    assert "pp. 321–28" in mbib["p321_8"]
 
     lancet = CitationEngine(bib, CSL_DIR / "the-lancet.csl", lang="en")
     lancet.reserve(keys)

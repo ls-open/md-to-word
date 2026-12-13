@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import re
 import string
-from typing import Optional
+from typing import Iterable, Optional
 
 import yaml
 from html import unescape
 
 from md_to_word.utils.image_syntax import IMAGE_LINE_RE, image_target, parse_image_width
+from md_to_word.utils.masking import fence_marker
 from md_to_word.utils.skill_utils import split_frontmatter
 from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
@@ -26,14 +27,14 @@ from md_to_word.model.document import (
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
+from md_to_word.utils.text_syntax import LABEL_CHARS, UNLISTED_ATTR_RE
 from md_to_word.utils.typography import smart_quotes
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-_UNLISTED_ATTR_RE = re.compile(r"\s*\{(?:\.unlisted|不入目录)\}\s*$")
 _FENCE_RE = re.compile(r"^(```|~~~)(.*)$")
 _SHORTCODE_RE = re.compile(r"^\{\{<\s*([a-z]+)(.*?)>\}\}\s*$")
 _IMAGE_ONLY_RE = IMAGE_LINE_RE
-_LABEL_RE = re.compile(r"\{#(?P<label>[\w:.\-]+)\}\s*$")
+_LABEL_RE = re.compile(rf"\{{#(?P<label>{LABEL_CHARS})\}}\s*$")
 _BULLET_RE = re.compile(r"^(?P<indent>\s*)[-*+]\s+(?P<text>.*)$")
 _ORDERED_RE = re.compile(r"^(?P<indent>\s*)(?P<num>\d+)[.)]\s+(?P<text>.*)$")
 _FOOTNOTE_DEF_RE = re.compile(r"^\[\^(?P<label>[^\]]+)\]:\s*(?P<text>.*)$")
@@ -118,15 +119,19 @@ _TEXT_ESCAPES = {
 _ESCAPE_HOLD = ""  # 转义字符的临时占位符，解析完再换回原字符
 
 
-def _protect_escapes(text: str, taken: int = 0) -> tuple[str, dict[str, str]]:
+def _protect_escapes(text: str, taken: int = 0,
+                     reserved: Iterable[str] = ()) -> tuple[str, dict[str, str]]:
     """把 `\\*` 这类转义换成占位符，避免它们参与强调符号配对。
 
     返回 (替换后的文本, 占位符→原字符)。代码段里保持不变：代码是逐字内容，
-    反斜杠在那里没有转义含义。
+    反斜杠在那里没有转义含义。占位符避开原文与 `reserved`（外层已用的占位符）：
+    原文含 U+E000 一类字符、或嵌套调用时，_restore 会把它们误当占位符换掉。
     """
     if "\\" not in text:
         return text, {}
     hold: dict[str, str] = {}
+    used = set(text) | set(reserved)
+    candidate = ord(_ESCAPE_HOLD) + taken
     out: list[str] = []
     i = 0
     while i < len(text):
@@ -150,9 +155,13 @@ def _protect_escapes(text: str, taken: int = 0) -> tuple[str, dict[str, str]]:
         m = _ESCAPE_RE.match(text, i)
         if m:
             literal = _TEXT_ESCAPES[m.group(2)] if m.group(2) else m.group(1)
-            placeholder = chr(ord(_ESCAPE_HOLD) + taken + len(hold))
+            while candidate < 0x110000 and chr(candidate) in used:
+                candidate += 1
+            placeholder = chr(candidate)
+            used.add(placeholder)
             hold[placeholder] = literal
             out.append(placeholder)
+            candidate += 1
             i = m.end()
             continue
         out.append(ch)
@@ -253,7 +262,7 @@ def parse_inlines(
     由调用方稍后归类。密钥要**逐层下传**：`**[@a]**` 里那层同样要能认出引用。
     """
     hold: dict[str, str] = dict(hold or {})
-    guarded, fresh = _protect_escapes(text or "", taken=len(hold))
+    guarded, fresh = _protect_escapes(text or "", taken=len(hold), reserved=hold)
     hold.update(fresh)
 
     def sub(inner: str) -> tuple:
@@ -335,6 +344,19 @@ def _without_title(target: str) -> str:
     return found.group(1) if found else target
 
 
+def _yaml_bool(value) -> bool:
+    """YAML 布尔开关：仅真布尔与 "true"/"false" 字符串按字面取；其余走 bool()。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        low = value.strip().lower()
+        if low == "false":
+            return False
+        if low == "true":
+            return True
+    return bool(value)
+
+
 def _metadata(raw: str) -> Metadata:
     try:
         data = yaml.safe_load(raw) if raw.strip() else {}
@@ -349,8 +371,12 @@ def _metadata(raw: str) -> Metadata:
                       and raw_bib else raw_bib),
         csl=data.get("csl"),
         crossref=crossref,
-        chapters=bool(crossref.get("chapters")),
-        link_citations=data.get("link-citations", True) is not False,
+        # 只认真布尔：chapters: "false"（字符串）在 Python 里是真值，会误开
+        # 按章编号并印出（1-1）——正常写法下不会出现，但出现时必须按字面
+        # 的布尔语义走，不许让引号改变含义。字符串 "false" 一律当 False；
+        # 其余非布尔值（数字等）走 bool() 兼容旧稿。
+        chapters=_yaml_bool(crossref.get("chapters")),
+        link_citations=_yaml_bool(data.get("link-citations", True)),
     )
 
 
@@ -561,7 +587,7 @@ class _Reader:
                 self._flush_pending()
                 raw_title = heading.group(2)
                 listed = True
-                unlisted_m = _UNLISTED_ATTR_RE.search(raw_title)
+                unlisted_m = UNLISTED_ATTR_RE.search(raw_title)
                 if unlisted_m:
                     listed = False
                     raw_title = raw_title[:unlisted_m.start()]
@@ -745,13 +771,19 @@ class _Reader:
         while i < len(self.lines) and self.lines[i].strip().startswith(">"):
             body.append(_QUOTE_LINE_RE.sub("", self.lines[i]))
             i += 1
-        in_fence = False
+        fence: str | None = None
         for offset, raw in enumerate(body):
             stripped = raw.strip()
-            if stripped.startswith("```"):
-                in_fence = not in_fence
+            # 与内层 _Reader 同一份围栏判据：``` 与 ~~~ 都认、同标记才关。
+            # 以前这里只认 ```，引用块里的 ~~~ 代码会被当成样式行误拦。
+            fm = fence_marker(stripped)
+            if fence is None and fm is not None:
+                fence = fm
                 continue
-            if in_fence:
+            if fm is not None and fm == fence:
+                fence = None
+                continue
+            if fence is not None:
                 continue
             if split_style_line(raw) is not None:
                 raise MarkdownError(start + offset + 1, "reader.quote_style_unsupported")

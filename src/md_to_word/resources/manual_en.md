@@ -188,7 +188,8 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - **Numbering by chapter** (a thesis `(2-1)` rather than `(1)`): in YAML, put `chapters: true` on
   an indented line under `crossref:`. **`crossref: chapters: true` on a single line is not valid
   YAML** and fails to parse. The chapter number is the ordinal of the level-1 heading the equation
-  belongs to; a hand-typed number in the heading is not read.
+  belongs to; a hand-typed number in the heading is not read. An equation before the first
+  level-1 heading is rejected by preflight (it would collide with chapter 1's first equation).
 - **Number appearance**: write one line in the format file,
   `Equation Number Format: ({c}.{n})` — `{n}` is the ordinal (required) and `{c}` the chapter
   number (optional). Without it the document-language default applies: `(5.1)` / `(1)` for English,
@@ -406,7 +407,7 @@ Three rules:
 `Body Text: Times New Roman 12pt #bold` the `#bold` is reported as an unknown word (the only
 in-line use of `#` is colour, `color#1F4E79`).
 
-### 3.1 Vocabulary (one spelling per property)
+### 3.1 Vocabulary (one canonical spelling per property per language)
 
 A style line has the form `<style name>: <property 1> <property 2> …` (either `:` or the full-width
 `：` works). **Keywords accept Simplified Chinese and English only — Traditional Chinese key names are
@@ -502,15 +503,17 @@ in print preview.
 | What you have | What to do |
 |:--|:--|
 | An empty directory, and you want to see output first | `md-to-word init` writes a complete preset as `format.txt` plus a `hello.md` that exports as-is; edit from there |
-| A reference `.docx` template | `md-to-word-template reference.docx -o format.txt` reverse-engineers a draft; **items it can read but not express are listed at its end**; hand-applied direct formatting is invisible — compare against the original line by line |
+| A reference `.docx` template  | `md-to-word-template reference.docx -o format.txt` reverse-engineers a draft; **items it can read but not express are listed at its end**; hand-applied direct formatting is invisible — compare against the original line by line |
 | Format instructions in text or given verbally | fill in whatever the user stated explicitly; derive and fill the unmentioned required fields of the same set per §3.5 |
 | Nothing at all | use a built-in preset, export a standard `.docx` first, then adjust from feedback |
 
-Built-in presets: `zh-academic` (Chinese default), `zh-tw-academic` (Traditional Chinese: `PMingLiU`
-body, `Microsoft JhengHei` headings, `zh-TW` proofing, no punctuation compression), `zh-report`,
-`zh-gb9704` (GB/T 9704-2012 official-document body: A4, 16pt 仿宋, 22 lines per page — not the
-red-header letterhead or 版记; keep those with `--base-template`), `en-nature` (default for other
-languages) and `en-apa-student` (APA 7 student paper). Without `--preset`, the default follows the
+Built-in presets: `zh-academic` (Chinese default), `zh-thesis` (generic degree thesis: 22-line grid, double-line chapter header, dot-leader TOC; adjust to the school's rules), `zh-tw-academic` (Traditional Chinese: `PMingLiU`
+body, `Microsoft JhengHei` headings, `zh-TW` proofing, no punctuation compression), `zh-report`
+(modern technical report, demonstration layout: the level-1 heading carries a brand colour —
+drop the colour for formal reports), `zh-gb9704` (GB/T 9704-2012 official-document body: A4,
+16pt 仿宋, 22 lines per page — not the red-header letterhead or 版记; see §6),
+`en-nature` (default for other languages; generic single-column journal layout — the id is a
+historical name, not the Nature publisher template) and `en-apa-student` (APA 7 student paper). Without `--preset`, the default follows the
 manuscript's language only, never `--lang`.
 
 ### 3.4 Style names (closed vocabulary)
@@ -627,7 +630,7 @@ The style template is generated fresh on every export; styles come from the form
 - Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` with line-numbered errors. Add `--json` for CI or agents.
 - A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
 
-A `.docx` supplied by an institution, university or journal goes one of two ways:
+A `.docx` supplied by an institution, university or journal has two ways:
 
 - **Styles only** — read it into a format file and export as usual (below).
 - **Keep its cover too** — use that `.docx` as the base and pour the body in with `--base-template`.
@@ -656,7 +659,7 @@ Extraction limits (listed at the end of the draft):
 | **Blocking** | A silent error you cannot see afterwards | Lost characters (a table row with the wrong column count), degradation to literal text (`\tag{}`, undefined cross-references), formatting that never takes effect (a style name missing from the template, a table style missing from the format file), an abstract or keywords written in YAML, a caption written into the image's square brackets |
 | **Reminder** | Visible, just non-compliant | An over-wide image (it gets clamped), a caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
 
-Reminders do not block export. `--no-check`, `--no-postflight` and `--no-audit` exist only for debugging the tool; do not use them for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`.
+Reminders do not block export. `--no-check` exists only for debugging the tool; do not use it for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`.
 
 The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
 
@@ -833,6 +836,8 @@ examples. The tag is a stable category identifier; the text after it says which 
 
 ### 9.1 What a thesis has that a journal paper does not
 
+Start from the `zh-thesis` preset and adjust it to the school's rules; the rest of this section covers each part.
+
 Covers, originality statements and the English cover: §9.2–§9.3. Roman front-matter numbers and a
 body starting at 1: §9.4 (syntax in §2.5). TOC and double-ruled chapter headers: §2.5; what enters
 the TOC: §2.5 and §3.4. Equations numbered by chapter and appendices: §2.3 and §9.5. GB/T 7714: §4.
@@ -842,7 +847,7 @@ Three-line tables and repeating header rows: §2.4 and §3.1.
 
 A cover is usually a set (Chinese/English cover, originality statement, authorisation), and `format.txt` cannot express absolute positioning, text boxes or exact alignment in a fixed line grid. Three routes:
 
-1. `--base-template` (recommended): keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
+1. `--base-template` : keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
 2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}` (or the name your format file declares); confirm first that this is allowed.
 3. Merge the cover in Word after export. Never paste an existing cover into the output: same-named styles are redefined and the body follows.
 
@@ -875,7 +880,7 @@ start 1` (`front header: none`, `front footer: {page}`), and the manuscript writ
 
 ### 9.5 Numbering equations by chapter and by appendix
 
-- By chapter: `crossref: chapters: true` in the YAML. The chapter number comes from the enclosing
+- By chapter: `crossref: chapters: true` in the YAML; an equation before the first level-1 heading is rejected by preflight. The chapter number comes from the enclosing
   level-1 heading, never from digits typed into the heading.
 - Appendices: a level-1 heading such as `# Appendix A Data` is treated as an appendix chapter; `{c}`
   takes `A`, and numbering restarts at 1 inside it. Headings without an identifier get A, B, C in

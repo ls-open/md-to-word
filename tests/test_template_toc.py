@@ -55,7 +55,7 @@ def test_fourth_level_is_opt_in_and_contiguous(tmp_path: Path) -> None:
     gap = "\n".join(
         line for line in preset.split("\n") if not line.startswith("目录二级：")
     )
-    with pytest.raises(TemplateError):
+    with pytest.raises(TemplateError, match="目录二级"):
         build_template(gap, tmp_path / "gap.docx")
 
 

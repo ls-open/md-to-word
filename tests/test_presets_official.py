@@ -302,3 +302,14 @@ def test_built_template_puts_header_refs_before_footer_refs(tmp_path: Path) -> N
     footers = [i for i, tag in enumerate(tags) if tag == "footerReference"]
     assert headers and footers, tags
     assert max(headers) < min(footers), tags
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in get_presets_dir().glob("*.txt")))
+def test_every_preset_round_trips_through_serializer(name: str) -> None:
+    """parse → serialize → parse 必须得到同一个 spec：序列化不能丢掉或改写字段。"""
+    from md_to_word.spec.serializer import serialize_format
+
+    path = resolve_preset_path(name)
+    assert path is not None, name
+    spec = parse_format(path.read_text(encoding="utf-8"))
+    assert parse_format(serialize_format(spec)) == spec

@@ -34,6 +34,7 @@ from lxml import etree
 
 from md_to_word.i18n import join_terms, t
 from md_to_word.spec.constants import (
+    PAGE_NUMBER_FMT,
     PAGE_SIZES_CM,
     PAGE_SIZE_MAP,
     PUNCT_COMPRESSION_CN,
@@ -49,7 +50,7 @@ from md_to_word.template.tables import (
 )
 from md_to_word.template.checks import (
     REQUIRED_STYLES,
-    TOC_STYLE_GROUP,
+    TOC_ALL_STYLES,
     _LINKED_SECTION_TITLES,
 )
 from md_to_word.template.core import content_width, doc_grid_lines_from_pitch
@@ -58,9 +59,12 @@ from md_to_word.template.decor import read_header_styles_meta, read_meta_kind
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 
-# 页码格式词表：OOXML 值 → 本工具写法（与 spec.constants.PAGE_NUMBER_FMT 反向对应）
-PGNUM_FMT = {'decimal': '阿拉伯', 'upperRoman': '罗马', 'lowerRoman': '小写罗马',
-             'lowerLetter': '字母', 'upperLetter': '大写字母'}
+# 页码格式词表：OOXML 值 → 本工具写法。由正向词表 PAGE_NUMBER_FMT 反转派生（中文键优先），
+# 不再手写第二份——两份表各写一遍必然漂移。
+PGNUM_FMT = {}
+for _cn, _ooxml in PAGE_NUMBER_FMT.items():
+    if not _cn.isascii():
+        PGNUM_FMT[_ooxml] = _cn
 ALIGN = {'both': '两端对齐', 'justify': '两端对齐', 'center': '居中',
          'left': '左对齐', 'right': '右对齐'}
 # 尺寸反查表由 constants.PAGE_SIZES_CM 派生：纸张尺寸只有那一处是真的，
@@ -1015,9 +1019,7 @@ def _build_draft(ref: Ref, lang: str) -> tuple[str, int, int]:
         ref.notes += [f'{cn}{colon}{d}' for d in doubt]
 
     emitted_canonical = {canonical for canonical, _, _, _ in emitted}
-    has_toc = any(s in emitted_canonical for s in TOC_STYLE_GROUP) or any(
-        s in emitted_canonical for s in ('TOC 4', 'TOC 5')
-    )
+    has_toc = any(s in emitted_canonical for s in TOC_ALL_STYLES)
     meta = read_header_styles_meta(ref.parts)
     styled = []
     for canonical, cn, sid_norm, cs in emitted:

@@ -5,7 +5,10 @@
 see `LICENSE`) and is maintained here as first-party code.
 
 We keep it in the source tree instead of installing it as a dependency because
-the engine is modified directly:
+the engine is modified directly. The base is the upstream 0.12.2 tag; two
+independent fixes from 0.13.1 (2026-12-10) were ported — abbreviated page-range
+expansion and CSL-JSON source initialization. Upstream 0.13's disambiguation
+module is not ported: disambiguation here lives in `transform/`.
 
 - `model.py` carries the CSL 1.0 fixes and the project's per-item language,
   script inference and multi-layout support as a single implementation per

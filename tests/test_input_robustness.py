@@ -88,7 +88,7 @@ def test_legacy_encoding_matrix(encoding: str, text: str) -> None:
 
 
 def test_textio_rejects_binary() -> None:
-    with pytest.raises(TextDecodeError):
+    with pytest.raises(TextDecodeError, match="not UTF-8"):
         decode_text(b"\x00\x00\x00\x00", "x")
 
 
@@ -162,8 +162,9 @@ def test_contract_points_chinese_readers_to_the_chinese_guide() -> None:
 
 
 def test_legacy_r_flag_is_gone() -> None:
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         build_parser().parse_args(["m.md", "-r", "format.txt"])
+    assert exc.value.code == 2  # argparse 用法错误（未知参数），不是静默兼容
 
 
 def test_validate_only_writes_no_docx(tmp_path: Path, capsys) -> None:
@@ -363,6 +364,7 @@ def test_no_check_still_reports_a_bad_format_file(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert any("火星词" in error for error in result.errors), result.errors
     assert not any("内部错误" in error for error in result.errors), result.errors
+    assert not (tmp_path / "o.docx").exists()
 
 
 def test_html_comments_are_ignored_by_preflight(tmp_path: Path) -> None:
@@ -449,3 +451,35 @@ def test_html_comments_do_not_shift_line_numbers(tmp_path: Path) -> None:
     assert any("第 8 行" in e and "代码块" in e for e in result.errors), result.errors
     assert not any("公式" in e for e in result.errors), result.errors
     assert not (tmp_path / "o.docx").exists()
+
+
+def test_mixed_fence_markers_do_not_close_early() -> None:
+    """异标记不关围栏：~~~ 开、``` 行是代码内容，三层结论一致（2026 统一判据）。"""
+    from md_to_word.model.reader import read_markdown
+    from md_to_word.preprocessor.blocks import style_line_names
+    from md_to_word.utils.masking import mask_code_fences, unclosed_code_fence_line
+
+    md = "~~~\ncode\n```\n%% 乱写样式 测试\n~~~\n正文。\n"
+    assert unclosed_code_fence_line(md) is None
+    assert "%% 乱写样式" not in mask_code_fences(md)
+    assert style_line_names(md) == []
+    doc = read_markdown(md)
+    assert any(getattr(b, "value", "").find("%% 乱写样式") >= 0 for b in doc.blocks)
+
+
+def test_quote_tilde_fence_is_not_a_style_line() -> None:
+    """引用块内的 ~~~ 围栏与 ``` 同等：围栏内的 %% 行是代码，不拦截。"""
+    from md_to_word.model.reader import read_markdown
+
+    doc = read_markdown("> ~~~\n> %% 摘要 正文内容\n> ~~~\n")
+    assert len(doc.blocks) == 1
+
+
+def test_cleaner_placeholder_never_collides_with_literal_text() -> None:
+    """正文含占位符字面时，代码块还原不能把字面覆写成代码内容（串字）。"""
+    from md_to_word.preprocessor.cleaner import strip_html_comments
+
+    text = "前文 __MD2WORD_CODE_BLOCK_0__ 后文\n\n```py\ncode0\n```\n"
+    out = strip_html_comments(text)
+    assert "前文 __MD2WORD_CODE_BLOCK_0__ 后文" in out, out
+    assert "code0" in out

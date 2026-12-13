@@ -41,93 +41,43 @@ except ImportError:
 PRESET_METADATA: dict[str, dict[str, Any]] = {
     "zh-academic": {
         "id": "zh-academic",
-        "name": "简体中文学术期刊 / 学位论文规范",
+        "name": "简体中文学术期刊 / 学位论文",
         "name_en": "Simplified Chinese academic journal / thesis",
-        "target": "中国知网 (CNKI)、万方、高校硕博学位论文、CSCD/CSSCI 核心期刊",
-        "target_en": "CNKI, Wanfang, university master's and doctoral theses, CSCD/CSSCI journals",
-        "description": "Simplified Chinese academic format (zh-CN) with SimSun/SimHei + Times New Roman, compressed punctuation (compressPunctuation), 2-char indent, 1.5x line spacing, and three-line tables.",
-        "typography": {
-            "fonts": "宋体 (SimSun) / 黑体 (SimHei) / Times New Roman",
-            "header": "无默认页眉（按学术规范留白；页脚居中阿拉伯数字页码）",
-            "body": "小四 (12pt), 首行缩进 2 字符, 1.5 倍行距, 校对语言 zh-CN",
-            "tables": "标准三线表 (Three-line table)",
-            "citations": "GB/T 7714-2015 顺序编码制（中文默认）/ 著者-出版年制",
-        },
-        "typography_en": {
-            "fonts": "SimSun / SimHei / Times New Roman",
-            "header": "No header by default; centered decimal page number in the footer",
-            "body": "12pt, 2-char first-line indent, 1.5 line spacing, proofing zh-CN",
-            "tables": "Three-line table",
-            "citations": "GB/T 7714-2015 numeric (default) / author-date",
-        },
+        "target": "中国知网、万方、高校硕博学位论文、CSCD/CSSCI 核心期刊",
+        "target_en": "CNKI, Wanfang, university theses, CSCD/CSSCI journals",
+        "description": "Default for Simplified Chinese academic manuscripts; GB/T 7714 numeric citations unless csl: overrides.",
+    },
+    "zh-thesis": {
+        "id": "zh-thesis",
+        "name": "中文学位论文通用版式",
+        "name_en": "Chinese degree thesis (generic)",
+        "target": "高校硕博学位论文、毕业设计（按学校要求改）",
+        "target_en": "University master's/doctoral theses and graduation projects (adjust to the school's rules)",
+        "description": "Generic thesis layout: A4, 1cm gutter, 22 lines per page, double-line chapter header, dot-leader TOC and section-based page numbering; copy and adjust to the school's rules.",
     },
     "zh-tw-academic": {
         "id": "zh-tw-academic",
-        "name": "繁體中文學術期刊 / 學位論文規範",
+        "name": "繁體中文學術期刊 / 學位論文",
         "name_en": "Traditional Chinese academic journal / thesis",
         "target": "台灣 / 香港 / 澳門繁體中文碩博士學位論文與學術期刊",
-        "target_en": "Master's and doctoral theses and journals in Taiwan, Hong Kong and Macau",
-        "description": "Traditional Chinese academic format (zh-TW) using PMingLiU/Microsoft JhengHei + Times New Roman, uncompressed full-width punctuation (doNotCompress), 2-char indent, 1.5x spacing, and three-line tables.",
-        "typography": {
-            "fonts": "PMingLiU (新細明體) / Microsoft JhengHei (微軟正黑體) / Times New Roman",
-            "header": "無預設頁眉（頁腳置中阿拉伯數字頁碼）",
-            "body": "小四 (12pt), 首行縮進 2 字符, 1.5 倍行距, 校對語言 zh-TW, 標點不壓縮",
-            "tables": "標準三線表 (Three-line table)",
-            "citations": "APA / IEEE / GB/T 7714-2015（於稿件 YAML 以 csl: 指定）",
-        },
-        "typography_en": {
-            "fonts": "PMingLiU / Microsoft JhengHei / Times New Roman",
-            "header": "No header by default; centered decimal page number in the footer",
-            "body": "12pt, 2-char first-line indent, 1.5 line spacing, proofing zh-TW, punctuation uncompressed",
-            "tables": "Three-line table",
-            "citations": "APA / IEEE / GB/T 7714-2015 (set csl: in the manuscript YAML)",
-        },
+        "target_en": "Theses and journals in Taiwan, Hong Kong and Macau",
+        "description": "Default for Traditional Chinese academic manuscripts; APA citations unless csl: overrides.",
     },
     "zh-report": {
         "id": "zh-report",
-        "name": "现代技术白皮书 / 机构分析报告",
-        "name_en": "Modern technical whitepaper / institutional report",
+        "name": "现代技术白皮书 / 机构分析报告（演示版式）",
+        "name_en": "Modern technical whitepaper / institutional report (demo)",
         "target": "企业技术白皮书、行业研究报告、工程技术规范、解决方案",
         "target_en": "Corporate whitepapers, industry research, engineering specifications, proposals",
-        "description": "Modern technical whitepaper layout with SimSun/SimHei/KaiTi + Times New Roman, a colored level-1 heading, single-line header, full-grid tables, and block paragraphs (0 indent, 6pt after).",
-        "typography": {
-            "fonts": "宋体 (SimSun) / 黑体 (SimHei) / 楷体 (KaiTi) / Times New Roman",
-            "header": "现代单线页眉",
-            "body": "小四 (12pt), 1.5 倍行距, 段后 6pt, 首行缩进 0",
-            "tables": "全网格线表格 (0.75pt 外框 / 0.5pt 内线)",
-            "citations": "GB/T 7714-2015 / APA",
-        },
-        "typography_en": {
-            "fonts": "SimSun / SimHei / KaiTi / Times New Roman",
-            "header": "Modern single-line header",
-            "body": "12pt, 1.5 line spacing, 6pt after, no first-line indent",
-            "tables": "Full-grid table (0.75pt outer / 0.5pt inner)",
-            "citations": "GB/T 7714-2015 / APA",
-        },
+        "description": "Demonstration layout with a brand-coloured level-1 heading; use a neutral preset or drop the colour line for formal reports.",
     },
     "zh-gb9704": {
         "id": "zh-gb9704",
         "name": "党政机关公文正文版式 (GB/T 9704-2012)",
         "name_en": "Chinese official-document body (GB/T 9704-2012)",
-        "target": "党政机关公文、通知、函件（正文版式；红头与版记需 --base-template）",
-        "target_en": "Party and government documents, notices and letters (body layout; the letterhead and document-tail block need --base-template)",
-        "description": "GB/T 9704-2012 body layout: A4, 37/35/28/26mm mirrored margins, 16pt FangSong body, 28.9pt fixed line spacing (22 lines per page), 22pt XiaoBiaoSong title, 14pt SimSun page number. Not the red letterhead, document number or document-tail block.",
-        "typography": {
-            "fonts": "仿宋 / 黑体 / 楷体 / 方正小标宋简体 / 宋体",
-            "header": "无页眉",
-            "body": "三号 (16pt), 首行缩进 2 字符, 固定行距 28.9 磅, 每面 22 行, 校对语言 zh-CN",
-            "tables": "全网格线 (0.5pt)",
-            "citations": "不设参考文献表（公文引用用发文字号）",
-            "known_deviations": "页码数字按西文字体 Times New Roman 渲染；标题的方正小标宋简体需自行安装，缺字体时 Word 会替换；无红头/版记/印章",
-        },
-        "typography_en": {
-            "fonts": "FangSong / SimHei / KaiTi / FangZheng XiaoBiaoSong / SimSun",
-            "header": "No header",
-            "body": "16pt, 2-char first-line indent, fixed 28.9pt line spacing, 22 lines per page, proofing zh-CN",
-            "tables": "Full-grid (0.5pt)",
-            "citations": "No reference list (documents cite by document number)",
-            "known_deviations": "Page-number digits render in Times New Roman; the FangZheng XiaoBiaoSong title font must be installed (Word substitutes it when missing); no red letterhead, document-tail block or seal",
-        },
+        "target": "党政机关公文、通知、函件（正文版式）",
+        "target_en": "Party and government documents, notices and letters (body layout)",
+        "description": "GB/T 9704-2012 body layout; not the red letterhead or document-tail block.",
     },
     "en-apa-student": {
         "id": "en-apa-student",
@@ -135,43 +85,15 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "name_en": "APA 7 (student paper)",
         "target": "美国高校课程论文与学期作业",
         "target_en": "US university coursework and term papers",
-        "description": "APA 7 distinguishes student and professional formats; this preset is the student one (no running head, page number top right). US Letter, 1-inch margins, 12pt Times New Roman, double spacing, 0.5-inch first-line indent, heading levels 1-5 (levels 4 and 5 approximated as indented paragraphs), references on a new page with 0.5-inch hanging indent.",
-        "typography": {
-            "fonts": "Times New Roman / Consolas (code)",
-            "header": "右上角页码（学生论文：无 running head）",
-            "body": "12pt, 双倍行距, 首行缩进 0.5in, en-US",
-            "tables": "三线表（无竖线）",
-            "citations": "APA 7th（默认）",
-        },
-        "typography_en": {
-            "fonts": "Times New Roman / Consolas (code)",
-            "header": "Page number top-right (student paper: no running head)",
-            "body": "12pt, double spacing, 0.5in first-line indent, en-US",
-            "tables": "Three-line table (no vertical rules)",
-            "citations": "APA 7th (default)",
-        },
+        "description": "APA 7 student paper: US Letter, double spacing, no running head.",
     },
     "en-nature": {
         "id": "en-nature",
         "name": "国际英文期刊通用版式",
         "name_en": "International English journal (generic)",
         "target": "通用英文期刊与预印本投稿（按目标期刊调整数值）",
-        "target_en": "General English journals and preprints (tune the values per venue)",
-        "description": "Generic single-column journal layout with Times New Roman / Consolas, block paragraph spacing (0 indent, 6pt after) and 1.5x line spacing. The preset does not reproduce any publisher's template; citation style is chosen with csl: (APA by default, nature.csl / ieee.csl for numbered styles).",
-        "typography": {
-            "fonts": "Times New Roman / Consolas（代码）",
-            "header": "默认无页眉；页脚居中阿拉伯数字页码",
-            "body": "12pt，1.5 倍行距，段后 6pt，首行不缩进，en-US",
-            "tables": "标准三线表",
-            "citations": "默认 APA 著者-出版年；YAML 写 csl: 可改用 Nature / IEEE 顺序编码",
-        },
-        "typography_en": {
-            "fonts": "Times New Roman / Consolas (code)",
-            "header": "No header by default; centered decimal page number in the footer",
-            "body": "12pt, 1.5 line spacing, 6pt after, no first-line indent, en-US",
-            "tables": "Classic three-line table",
-            "citations": "APA author-date default; Nature/IEEE numbered citations via csl: YAML",
-        },
+        "target_en": "General English journals and preprints (tune per venue)",
+        "description": "Generic single-column English journal layout; the id is a historical name, not the Nature publisher template.",
     },
 }
 
@@ -182,7 +104,6 @@ def _preset_view(meta: dict[str, Any], lang: str) -> dict[str, Any]:
         "name": meta.get("name_en") if en else meta.get("name"),
         "target": meta.get("target_en") if en else meta.get("target"),
         "description": meta.get("description"),
-        "typography": meta.get("typography_en") if en else meta.get("typography"),
     }
 
 
@@ -724,7 +645,7 @@ def create_mcp_server() -> Any:
     @server.tool(
         name="list_presets",
         title="List Built-in Style Presets",
-        description="List every preset that exists on disk, with its path, sha256 and typography summary. The preset directory is the only source of the list.",
+        description="List every preset that exists on disk, with its path, sha256 and a one-line note. The preset directory is the only source of the list.",
     )
     def list_presets(lang: str | None = None) -> list[dict[str, Any]]:
         """List the presets that actually exist, with their fingerprints.
@@ -747,8 +668,6 @@ def create_mcp_server() -> Any:
                 "target": "自定义格式文件" if message_lang != "en" else "Custom specification",
                 "target_en": "Custom specification",
                 "description": f"Preset file at {path}",
-                "typography": {},
-                "typography_en": {},
             }
             item = _preset_view(meta, message_lang)
             item["id"] = pid

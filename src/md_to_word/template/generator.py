@@ -124,8 +124,8 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
     cleanup_temp(tmp_path)
 
     proofing = spec.proofing_lang
-    if proofing is None and doc_lang in ("zh", "en"):
-        proofing = "zh-CN" if doc_lang == "zh" else "en-US"
+    if proofing is None and doc_lang in ("zh", "zh-tw", "en"):
+        proofing = "zh-TW" if doc_lang == "zh-tw" else ("zh-CN" if doc_lang == "zh" else "en-US")
     if proofing:
         apply_proofing_language(doc, proofing)
         logger.debug(f' ✓ 校对语言: {proofing}')
@@ -163,7 +163,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
                 clear_color_theme_attrs(color_el)
         logger.debug(' ✓ Hyperlink: 已设为黑色（取消下划线）')
     except KeyError:
-        pass
+        logger.warning('底模缺少 Hyperlink 样式：链接将沿用底模默认外观（黑色无下划线不生效）')
 
     # 清除 Caption 基样式的斜体：底模的 Caption 基样式带 italic，
     # Image Caption 和 Table Caption 继承它，导致 bold+italic 叠加
@@ -172,7 +172,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
         caption_style.font.italic = False
         logger.debug(' ✓ Caption: 已清除斜体（影响 Image Caption / Table Caption）')
     except KeyError:
-        pass
+        logger.warning('底模缺少 Caption 样式：图表题注可能带底模斜体')
 
     # 清除 Abstract 样式的 keepNext/keepLines：
     # 结构化摘要分段后，各段 keepNext 串成"必须同页"的传递链（AbstractTitle → 各段 → Keywords），
@@ -190,7 +190,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
             if removed:
                 logger.debug(f' ✓ Abstract: 已清除 {" / ".join(removed)}（结构化摘要分段不再触发首页分页）')
     except KeyError:
-        pass
+        logger.warning('底模缺少 Abstract 样式：结构化摘要分段可能触发首页分页')
 
     for style_el in doc.styles._element:
         style_id = style_el.get(W('styleId'))
@@ -286,23 +286,14 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
     # settings.xml 不在这里动：compatMode 与 mathPr 由底模写好，再注入一遍就是
     # 同一个事实写两处。
     try:
-        import zipfile
-        with zipfile.ZipFile(output_path, 'r') as zin:
-            styles_xml = zin.read('word/styles.xml')
-            has_styles_with_effects = 'word/stylesWithEffects.xml' in zin.namelist()
-            other_items = {item.filename: zin.read(item.filename) for item in zin.infolist()
-                           if item.filename not in ('word/styles.xml', 'word/stylesWithEffects.xml')}
+        from md_to_word.utils.docx_zip import rewrite_zip_parts
 
-        cleaned_styles_xml = strip_theme_attrs_from_xml(styles_xml)
+        def _strip_themes(name: str, data: bytes) -> bytes:
+            if name in ('word/styles.xml', 'word/stylesWithEffects.xml'):
+                return strip_theme_attrs_from_xml(data)
+            return data
 
-        tmp_out = output_path + ".tmp"
-        with zipfile.ZipFile(tmp_out, 'w', compression=zipfile.ZIP_DEFLATED) as zout:
-            zout.writestr('word/styles.xml', cleaned_styles_xml)
-            if has_styles_with_effects:
-                zout.writestr('word/stylesWithEffects.xml', cleaned_styles_xml)
-            for fname, fcontent in other_items.items():
-                zout.writestr(fname, fcontent)
-        os.replace(tmp_out, output_path)
+        rewrite_zip_parts(output_path, _strip_themes)
     except Exception as e:
         # 不吞：跳过这一步，主题字体/颜色就可能盖掉显式设置，而外表看不出异常。
         # 宁可当场失败，也不要交出一个看着正常的坏模板。
