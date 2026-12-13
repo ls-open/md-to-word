@@ -20,10 +20,9 @@ DEFAULT_PRESET_EN = "en-nature"
 def default_preset_name(lang: str) -> str:
     """按**稿件语言**取默认预设。消息语言（`--lang`）不参与这个判断。
 
-    只在完全没给格式时用：中文两档（zh/zh-tw）都落简体默认？不——
-    繁体稿靠正文启发式本就判不出档（见 `looks_traditional` 的警告），
-    这里 `zh-tw` 同样落中文默认，保持「只认稿件语种、繁体只提醒」不变；
-    显式 `--preset zh-tw-academic` 或格式文件声明 `zh-TW` 才是繁体路径。
+    只在完全没给格式时用。`zh` 与 `zh-tw` 都落简体默认：正文启发式判不出
+    繁简档（见 `looks_traditional` 的提醒）；繁体路径由显式
+    `--preset zh-tw-academic` 或格式文件声明 `zh-TW` 触发。
     """
     return DEFAULT_PRESET_ZH if lang in ("zh", "zh-tw") else DEFAULT_PRESET_EN
 
