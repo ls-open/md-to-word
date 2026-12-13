@@ -907,8 +907,14 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 resolved, how = resolve_manuscript_path(
                     str(fm_data["csl"]), in_p, skill_csl_dir=get_csl_dir()
                 )
-                if how:
-                    csl_path = resolved
+                if not how:
+                    # 写了 csl: 就必须找到。预检关着时（--no-check）在这里兜底报错，
+                    # 不许无声回退默认样式——那会印出错误的引用体例还不留痕。
+                    _fail(res, "gate.csl.missing",
+                          t("gate.csl.missing", res.lang, path=fm_data["csl"]),
+                          file=in_p)
+                    return res
+                csl_path = resolved
             if csl_path is None:
                 csl_path = default_csl_path_for_lang(doc_lang)
             # 用户自带的 CSL：现场剥掉会覆盖模板的 direct formatting（内置样式发布前已规范化）。

@@ -77,15 +77,20 @@ def bibliography_problem(text: str, lang: str = "en") -> Optional[str]:
         # BibTeX 解析器是宽容的：读不动就交给后续的「键不存在」等检查，
         # 不在这里把它误报成格式错误。
         return None
+    # 判重按折叠大小写：底层 CSL 引擎把 id 全转小写存（csl/source/json.py），
+    # 而引擎上层用原样大小写查（transform/citations.py 的 _known/_by_key）。
+    # Alpha 与 alpha 若不判重，会出现「检查放行、摘要里 [@alpha] 却印成后一条」
+    # 的静默错指——两个出口必须按同一套键语义判，所以这里折叠后比、报原样。
     seen: set[str] = set()
     duplicates: list[str] = []
     for entry in entries:
         key = str(entry.get("id") or "")
         if not key:
             continue
-        if key in seen and key not in duplicates:
+        folded = key.casefold()
+        if folded in seen and key not in duplicates:
             duplicates.append(key)
-        seen.add(key)
+        seen.add(folded)
     if duplicates:
         return t("biblio.duplicate_keys", lang, keys=", ".join(duplicates[:5]))
     return None
