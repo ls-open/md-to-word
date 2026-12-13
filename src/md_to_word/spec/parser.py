@@ -24,6 +24,7 @@ from md_to_word.spec.constants import (
     STYLE_EN,
     ROW_NAME_EN,
     CURRENT_SCHEMA,
+    HEADING_STYLES,
     STYLE_MAP,
     TABLE_ALIGN_MAP,
     TABLE_STYLE_MAP,
@@ -468,7 +469,6 @@ _TOC_INELIGIBLE = {
     "Normal": "普通",
     "Compact": "紧凑",
 }
-_HEADING_STYLES = {f"Heading {i}": f"{'一二三四五六'[i - 1]}级标题" for i in range(1, 7)}
 
 
 def _check_clause_preconditions(props: dict, style_name: str, desc: str, lineno: Optional[int]) -> None:
@@ -499,7 +499,7 @@ def _check_clause_preconditions(props: dict, style_name: str, desc: str, lineno:
                 if english
                 else f"{where}{who}: 「加入目录 / 不入目录」不能写在正文类样式上。{tail}"
             )
-        if canonical in _HEADING_STYLES:
+        if canonical in HEADING_STYLES:
             raise ValueError(
                 f"{where}{who}: built-in heading styles already map to the TOC hierarchy and ignore "
                 f"`no-toc` in Word; to exclude a specific heading (e.g. Acknowledgments), append "
@@ -510,7 +510,7 @@ def _check_clause_preconditions(props: dict, style_name: str, desc: str, lineno:
                 f"`# 标题 {{不入目录}}` 或 `# 标题 {{.unlisted}}`。{tail}"
             )
 
-    if "join_header" in props and (canonical in _TOC_INELIGIBLE or canonical in _HEADING_STYLES):
+    if "join_header" in props and (canonical in _TOC_INELIGIBLE or canonical in HEADING_STYLES):
         raise ValueError(
             f"{where}{who}: `join-header` / `no-header` does not apply to body or built-in heading styles.{tail}"
             if english
