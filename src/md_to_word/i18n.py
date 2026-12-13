@@ -395,6 +395,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "writer.footnote_node": ("脚注里的 {type} 尚未支持", "{type} inside a footnote is not supported yet"),
     # 这条不带占位符，`{c}` 是公式编号格式里的语法字面量
+    "writer.equation_before_first_heading": (
+        "公式 {label} 写在第一个一级标题之前，按章编号会让它与第一章首条公式重号；"
+        "请把它移到第一章之后，或关掉 YAML 里的 crossref: chapters",
+        "equation {label} comes before the first level-1 heading; chapter numbering would make "
+        "it collide with the first equation of chapter 1. Move it after the first chapter, or "
+        "drop crossref: chapters",
+    ),
     "writer.equation_chapter_without_yaml": (
         "要求文件的「公式编号格式」用了 {c}（章号），但稿件 YAML 的 crossref 下没有 chapters: true",
         "the equation number format uses {c} (chapter number), but the manuscript YAML has no "
@@ -1491,6 +1498,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "行 {line}: YAML 键 `{key}` 重复（前一次在第 {first} 行）；解析只保留后一条。",
         "Line {line}: YAML key `{key}` is duplicated (first at line {first}); only the last one survives.",
     ),
+    "gate.yaml.bool_string": (
+        "YAML 的 `{key}` 写成了字符串 {value!r} 而不是布尔值；工具按字面「{value}」理解"
+        "（引号不改变含义）。请改写为不带引号的 true/false。",
+        "YAML `{key}` is a string {value!r}, not a boolean; it is read at face value "
+        "({value!r}). Write true/false without quotes.",
+    ),
     "gate.yaml.not_mapping": (
         "YAML frontmatter 必须是一组「键: 值」，现在解析出来的是 {kind}。",
         "The YAML frontmatter must be a mapping of `key: value` pairs; it parsed as {kind}.",
@@ -1993,10 +2006,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "(`[^{label}]: …`); the export would print an empty mark and drop the note",
     ),
     "gate.equation.before_chapter": (
-        "行 {line}: 这条公式写在第一个一级标题之前，按章编号会得到「0-1」。把它移到第一章之后，"
-        "或关掉 YAML 里的 `crossref: chapters`",
-        "Line {line}: this equation comes before the first level-1 heading, so chapter numbering "
-        "makes it 0-1. Move it after the first chapter, or drop `crossref: chapters`",
+        "行 {line}: 这条公式写在第一个一级标题之前，按章编号会让它与第一章首条公式重号"
+        "（都印成同一编号）。把它移到第一章之后，或关掉 YAML 里的 `crossref: chapters`",
+        "Line {line}: this equation comes before the first level-1 heading; chapter numbering "
+        "makes it collide with the first equation of chapter 1 (same number). Move it after "
+        "the first chapter, or drop `crossref: chapters`",
     ),
     "gate.equation.duplicate_label": (
         "公式标签 `{{#{label}}}` 重复：第 {first} 行已有同名标签，两条公式会抢同一个编号，"

@@ -443,6 +443,9 @@ class _Writer:
         """
         by_chapter = "{c}" in self.eq_number_format
         appendix_by_chapter = "{c}" in self.appendix_eq_number_format
+        # 首个一级标题之前的按章公式会与第一章首条公式同号（prefix 初始 "1"）：
+        # 预检已按 error 拦截；这里是关预检（--no-check）时的同一道门，不许静默重号。
+        _seen_h1 = False
         chapter = 0  # 正文章号：只数正文章，附录不占号
         appendix_serial = 0  # 附录序号：标题没写标识时按它给 A、B、C…
         prefix = "1"  # 当前公式的前缀：正文章号或附录标识
@@ -450,6 +453,7 @@ class _Writer:
         in_appendix = False
         for block in self.model.blocks:
             if isinstance(block, Heading) and block.level == 1:
+                _seen_h1 = True
                 label = _appendix_label(_plain_text(block.inlines))
                 if label is None:
                     chapter += 1
@@ -462,6 +466,11 @@ class _Writer:
                     if appendix_by_chapter:
                         prefix, index = label or _serial_label(appendix_serial), 0
             elif isinstance(block, Equation) and block.label:
+                if by_chapter and not _seen_h1 and not in_appendix:
+                    raise UnsupportedFeature(t(
+                        "writer.equation_before_first_heading", self.lang,
+                        label=block.label,
+                    ))
                 index += 1
                 self._eq_numbers[block.label] = (prefix, index, in_appendix)
 
