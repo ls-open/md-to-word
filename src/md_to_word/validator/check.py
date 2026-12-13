@@ -609,6 +609,22 @@ def validate_manuscript(
                 line=None,
             )
 
+        # YAML 布尔开关写成字符串（"false"）时，引号会把它变成真值、误开按章
+        # 编号或链式引用。reader 已按字面理解；这里给带行号的硬错误，让作者
+        # 改成不带引号的 true/false，而不是无声地印出错误开关的产物。
+        _bool_keys = {"link-citations": fm_data.get("link-citations") if isinstance(fm_data, dict) else None}
+        _cr = fm_data.get("crossref") if isinstance(fm_data, dict) else None
+        if isinstance(_cr, dict):
+            _bool_keys["crossref.chapters"] = _cr.get("chapters")
+        for _k, _v in _bool_keys.items():
+            if isinstance(_v, str) and _v.strip().lower() in ("true", "false"):
+                report.valid = False
+                report.error(
+                    "gate.yaml.bool_string",
+                    t("gate.yaml.bool_string", lang, key=_k, value=_v),
+                    line=None,
+                )
+
         # 1d. 正文引用的 key 是否在文献库里
         if fm_data.get("bibliography"):
             bib_path, how = resolve_manuscript_path(str(fm_data["bibliography"]), md_path)
@@ -1004,7 +1020,10 @@ def validate_manuscript(
             if re.match(r"^#\s+", line):
                 seen_heading = True
             elif not seen_heading and re.search(r"\$\$.*\{#(eq-[\w:.\-]+)\}", line):
-                report.warning(
+                # 首标题前的公式与第一章首公式会同号（prefix 初始 "1"），
+                # 是静默错编号，按 error 拦（与 duplicate_label 同级）
+                report.valid = False
+                report.error(
                     "gate.equation.before_chapter",
                     t("gate.equation.before_chapter", lang, line=i),
                     line=i,

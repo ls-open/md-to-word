@@ -709,3 +709,29 @@ def test_footnote_cjk_citation_and_crossref_gaps_are_trimmed(template: Path, tmp
 
     en_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: as shown in @smith2024 here.\n")
     assert "in [1]" in en_cite, en_cite
+
+
+def test_equation_before_first_heading_fails_loudly(template: Path, tmp_path: Path) -> None:
+    """首个一级标题前的公式会与第一章首公式同号——写出器层硬失败。
+
+    预检已按 error 拦截；这里锁的是直接调 write_docx（关预检）的同一条路，
+    不许静默印出两个（1-1）。"""
+    from md_to_word.writer.docx_writer import UnsupportedFeature
+
+    model = read_markdown(
+        '---\ncrossref:\n  chapters: true\n---\n\n$$a$$ {#eq-pre}\n\n# 一\n\n$$b$$ {#eq-a}\n'
+    )
+    with pytest.raises(UnsupportedFeature):
+        write_docx(model, template, tmp_path / "pre.docx")
+
+
+def test_yaml_bool_string_is_read_at_face_value(template: Path, tmp_path: Path) -> None:
+    """`chapters: "false"`（字符串）按字面 False 理解，不误开按章编号。
+
+    真布尔 True 仍按章编号；字符串形态在预检层是硬错误（见预检测试），
+    这里锁的是 reader/writer 层不被引号改语义。"""
+    model = read_markdown('---\ncrossref:\n  chapters: "false"\n---\n\n# 一\n\n$$a$$ {#eq-a}\n')
+    assert model.meta.chapters is False
+    out = write_docx(model, template, tmp_path / "s.docx")
+    xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
+    assert "（1）" in xml and "（1-1）" not in xml
