@@ -1527,8 +1527,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     # ── 文献与交叉引用 ──
     "gate.csl.default": (
-        "未写 csl:，按默认样式排版：{name}（中文稿 GB/T 7714，英文稿 APA）。",
-        "No csl: given; using the default style: {name} (GB/T 7714 for Chinese, APA for English).",
+        "未写 csl:，按默认样式排版：{name}（简体中文稿 GB/T 7714，繁体与英文稿 APA）。",
+        "No csl: given; using the default style: {name} (GB/T 7714 for Simplified Chinese, APA for Traditional Chinese and English).",
     ),
     "gate.bib.empty": (
         "文献库 {name} 里一条条目都没有，但正文有 {count} 处引用",

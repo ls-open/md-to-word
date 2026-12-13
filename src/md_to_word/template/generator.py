@@ -124,8 +124,8 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
     cleanup_temp(tmp_path)
 
     proofing = spec.proofing_lang
-    if proofing is None and doc_lang in ("zh", "en"):
-        proofing = "zh-CN" if doc_lang == "zh" else "en-US"
+    if proofing is None and doc_lang in ("zh", "zh-tw", "en"):
+        proofing = "zh-TW" if doc_lang == "zh-tw" else ("zh-CN" if doc_lang == "zh" else "en-US")
     if proofing:
         apply_proofing_language(doc, proofing)
         logger.debug(f' ✓ 校对语言: {proofing}')
