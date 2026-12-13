@@ -213,6 +213,7 @@ class Heading:
     inlines: list[Inline] = field(default_factory=list)
     listed: bool = True
     bibliography: bool = False  # 标题是文献区标题：写出器在此之后插入文献表
+    appendix_label: Optional[str] = None  # 一级附录标题的标识；None 不是附录，"" 是附录但没写标识
 
 
 @dataclass
