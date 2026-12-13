@@ -19,6 +19,7 @@ _URL_RE = re.compile(r"https?://\S+")
 _MATH_BLOCK_RE = re.compile(r"\$\$.*?\$\$", re.DOTALL)
 _MATH_INLINE_RE = re.compile(r"\$[^$\n]+\$")
 _CITATION_KEY_RE = re.compile(r"@[\w:.\-]+")
+_LABEL_RE = re.compile(r"\{#[^}]*\}")
 _FRONTMATTER_RE = re.compile(
     r"\A---[ \t]*\r?\n.*?^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", re.DOTALL | re.MULTILINE
 )
@@ -108,7 +109,7 @@ def mask_display_math(content: str) -> str:
 
 
 def mask_prose_noise(text: str) -> str:
-    """只留「自然语言正文」：去掉代码、frontmatter、URL、公式、引文键与 HTML 注释。
+    """只留「自然语言正文」：去掉代码、frontmatter、URL、公式、引文键、标签与 HTML 注释。
 
     语言判定用它：中文技术稿里夹着大段英文代码时，代码不该把中文判成英文稿。
     """
@@ -119,4 +120,5 @@ def mask_prose_noise(text: str) -> str:
     text = _MATH_BLOCK_RE.sub(" ", text)
     text = _MATH_INLINE_RE.sub(" ", text)
     text = _CITATION_KEY_RE.sub(" ", text)
+    text = _LABEL_RE.sub(" ", text)
     return text

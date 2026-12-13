@@ -955,7 +955,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 return res
 
         try:
-            model = read_markdown(contract_text, citation_keys=citation_keys)
+            model = read_markdown(
+                contract_text, citation_keys=citation_keys, doc_lang=doc_lang
+            )
             if engine is not None:
                 # 年份后缀要在第一次渲染之前定下来（同作者同年的多条文献编 a/b/c），
                 # 而引擎是在模型读出来之前建的，所以这里把真正引用到的 key 交回去

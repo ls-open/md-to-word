@@ -345,6 +345,7 @@ class Document:
     meta: Metadata = field(default_factory=Metadata)
     blocks: list[Block] = field(default_factory=list)
     footnotes: list[Footnote] = field(default_factory=list)
+    doc_lang: str = ""  # 读取阶段定下：zh / zh-tw / en；写出器不再按正文猜
 
     def headings(self) -> list[Heading]:
         return [b for b in self.blocks if isinstance(b, Heading)]
