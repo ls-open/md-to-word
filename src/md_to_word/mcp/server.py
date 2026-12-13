@@ -47,6 +47,14 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "target_en": "CNKI, Wanfang, university theses, CSCD/CSSCI journals",
         "description": "Default for Simplified Chinese academic manuscripts; GB/T 7714 numeric citations unless csl: overrides.",
     },
+    "zh-thesis": {
+        "id": "zh-thesis",
+        "name": "中文学位论文通用版式",
+        "name_en": "Chinese degree thesis (generic)",
+        "target": "高校硕博学位论文、毕业设计（按学校要求改）",
+        "target_en": "University master's/doctoral theses and graduation projects (adjust to the school's rules)",
+        "description": "Generic thesis layout: A4, 1cm gutter, 22 lines per page, double-line chapter header, dot-leader TOC and section-based page numbering; copy and adjust to the school's rules.",
+    },
     "zh-tw-academic": {
         "id": "zh-tw-academic",
         "name": "繁體中文學術期刊 / 學位論文",

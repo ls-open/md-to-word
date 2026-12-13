@@ -548,3 +548,17 @@ def test_mcp_list_presets_speaks_the_requested_language() -> None:
         assert not re.search(r"[一-鿿]", blob), blob
         assert any(re.search(r"[一-鿿]", p["name"]) for p in zh)
     asyncio.run(_run())
+
+
+def test_builtin_presets_have_one_line_metadata() -> None:
+    """预设元数据只留一行用途；预设目录是名单与内容的来源。"""
+    from md_to_word.mcp.server import PRESET_METADATA
+    from md_to_word.spec.presets import list_available_presets
+
+    for pid in list_available_presets():
+        meta = PRESET_METADATA.get(pid)
+        assert meta is not None, f"预设 {pid} 没有 MCP 元数据"
+        assert meta["id"] == pid
+        for key in ("name", "name_en", "target", "target_en", "description"):
+            assert meta.get(key), f"{pid} 缺 {key}"
+        assert "typography" not in meta, f"{pid} 仍在手写排版摘要（第二真相源）"

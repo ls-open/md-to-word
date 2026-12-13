@@ -183,3 +183,14 @@ def test_every_flag_is_documented_somewhere() -> None:
         if not re.search(re.escape(SHORT_FORM.get(flag, flag)) + r"\b", corpus)
     ]
     assert not missing, f"这些参数没有任何文档提到：{missing}"
+
+
+def test_both_manuals_have_the_same_heading_numbering() -> None:
+    """两份手册的章节编号与层级一一对应：译文本少一节、多一版，结构就对不上。"""
+    def numbering(path: Path) -> list[tuple[str, str]]:
+        return re.findall(r"^(#{2,3})\s+(\d+(?:\.\d+)*)", path.read_text(encoding="utf-8"), re.M)
+
+    zh = numbering(MANUALS["zh"])
+    en = numbering(MANUALS["en"])
+    assert zh, "中文手册没有带编号的章节"
+    assert zh == en, f"两份手册的章节编号不一致：仅中文 {sorted(set(zh) - set(en))}，仅英文 {sorted(set(en) - set(zh))}"
