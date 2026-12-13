@@ -55,7 +55,8 @@ def normalize_zip(path: Path | str) -> None:
 def rewrite_zip_parts(path: Path | str, transform) -> None:
     """就地重写压缩包：transform(filename, bytes) -> bytes | None（None=丢条目）。
 
-    写临时文件、统一 normalize 后原子替换；transform 抛错时原文件不动。
+    写临时文件（条目元数据与 normalize_zip 同一套钉死值）、成功后原子替换；
+    transform 抛错时原文件不动。
     三处旧自写重打（generator 清主题、metadata 盲审 scrub、base_inject 注后
     归一）都走这一条，条目顺序与时间戳只由本模块决定。
     """
