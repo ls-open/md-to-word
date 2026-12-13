@@ -1,0 +1,21 @@
+"""跨模块共享的文字语法片段。
+
+读取器、预检与导出后校验必须认同一套字符：预检放过的写法，读取器不能读成别的；
+读取器认的标签，预检不能当成正文。这里只放确实被多处引用的最小集合。
+"""
+
+from __future__ import annotations
+
+import re
+
+# 汉字范围：CJK 扩展 A + 基本区。缺字校验只比汉字，不比字母数字。
+CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
+
+# 标签字符集：`{#eq-dynamics}`、`{#fig:flow}`。
+LABEL_CHARS = r"[\w:.\-]+"
+
+# 标题行尾的「不入目录」标记。
+UNLISTED_ATTR_RE = re.compile(r"\s*\{(?:\.unlisted|不入目录)\}\s*$")
+
+# 行内代码：整段是字面量，不是正文结构。
+INLINE_CODE_RE = re.compile(r"`[^`]*`")

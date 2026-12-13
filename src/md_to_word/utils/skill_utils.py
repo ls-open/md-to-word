@@ -28,6 +28,9 @@ from md_to_word.utils.masking import (
 from md_to_word.preprocessor.blocks import hard_break
 from md_to_word.utils.citation_syntax import CITE_KEY_RE as _CITE_KEY_RE
 from md_to_word.utils.image_syntax import IMAGE_LINE_RE, IMAGE_WIDTH_HINT_RE, IMAGE_WIDTH_RE
+from md_to_word.utils.text_syntax import (
+    CJK_RE, INLINE_CODE_RE, LABEL_CHARS, UNLISTED_ATTR_RE,
+)
 
 # ══════════════════════════════════════════════════════════════════════
 # 1. 统一日志配置
@@ -165,16 +168,13 @@ def _shortcode_marker(line: str):
     return m.group(1) if m and m.group(1) in _SHORTCODE_MARKERS else None
 
 
-_INLINE_CODE_SPAN = re.compile(r"`[^`]*`")
-
-
 def _strip_inline_code(line: str) -> str:
     """去掉行内代码的内容（保持列宽），用于标记检测。
 
     `` `{{< pagebreak >}}` `` 里那段是**字面量**：文档里引用一句写法，不等于要在
     这里插一个分页符。不剥掉，任何讲解写法的稿件都会被自己的示例拦下。
     """
-    return _INLINE_CODE_SPAN.sub(lambda m: " " * len(m.group(0)), line)
+    return INLINE_CODE_RE.sub(lambda m: " " * len(m.group(0)), line)
 
 
 def unknown_shortcode_issues(text: str) -> list:
@@ -431,11 +431,10 @@ def section_pagebreak_issues(text: str, lang: str = "zh") -> list[tuple[int, str
 _ANGLE_RE = re.compile(r"<[^>\s]*(?:@|://)[^>\s]*>")
 # .bib 条目头：`@article{key,` / `@book{key,`
 # 行内代码 `` `...` `` —— mask_code_fences 只管围栏块，行内代码得在这里单独遮掉
-_INLINE_CODE_RE = re.compile(r'`[^`]*`')
 # 块级公式的围栏：`$$` 单独一行，收尾行可以带标签 `$$ {#eq-a}`
 _DISPLAY_FENCE_RE = re.compile(r"^\$\$(?:\s*\{#[\w:.\-]+\})?$")
 # 稿子里定义过的标签：`{#eq-dynamics}`、`{#tbl-main}`
-_DEFINED_LABEL_RE = re.compile(r'\{#([\w:.\-]+)\}')
+_DEFINED_LABEL_RE = re.compile(rf'\{{#({LABEL_CHARS})\}}')
 # 交叉引用标签前缀——`@eq-x` 这类是**交叉引用**，不是文献 key，
 # 当文献 key 去 .bib 里找必然找不到（demo/01 的 `@eq-dynamics` 即属此类）。
 _CROSSREF_PREFIX_RE = re.compile(r'^(?:eq|fig|tbl|sec|lst)-')
@@ -455,7 +454,7 @@ def cited_keys(text: str, line_offset: int = 0):
     """
     for i, raw in enumerate(mask_code_fences(text or '').split("\n"), 1):
         # `<https://…>` 与 `<foo@bar>` 是自动链接，里面的 `@` 不是引文
-        line = _ANGLE_RE.sub(" ", _INLINE_CODE_RE.sub(" ", raw))
+        line = _ANGLE_RE.sub(" ", INLINE_CODE_RE.sub(" ", raw))
         for m in _CITE_KEY_RE.finditer(line):
             key = m.group(1).rstrip('.:：,，;；')
             if key:
@@ -530,7 +529,7 @@ def bracketed_crossref_issues(text: str, line_offset: int = 0, lang: str = "zh")
     """
     issues: list[tuple[int, str]] = []
     for i, raw in enumerate(mask_code_fences(text or "").split("\n"), 1):
-        line = _ANGLE_RE.sub(" ", _INLINE_CODE_RE.sub(" ", raw))
+        line = _ANGLE_RE.sub(" ", INLINE_CODE_RE.sub(" ", raw))
         for m in _BRACKETED_CITE_RE.finditer(line):
             key = m.group(1).rstrip(".")
             if _CROSSREF_PREFIX_RE.match(key):
@@ -575,7 +574,6 @@ def citation_key_issues(
     return issues
 
 
-_CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
 
 
 def _cjk_key_hint(key: str, lang: str) -> str:
@@ -583,7 +581,7 @@ def _cjk_key_hint(key: str, lang: str) -> str:
 
     汉字也可能是合法 key（`{#eq-甲}`），所以不改解析，只把话说清。
     """
-    return t("gate.key.cjk_swallowed", lang) if _CJK_RE.search(key) else ""
+    return t("gate.key.cjk_swallowed", lang) if CJK_RE.search(key) else ""
 
 
 def undefined_crossref_issues(
@@ -656,7 +654,7 @@ def heading_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
             continue
 
         hashes, raw_title = m_head.group(1), m_head.group(2)
-        title = _UNLISTED_HEADING_ATTR_RE.sub("", raw_title).rstrip().rstrip("#").rstrip()
+        title = UNLISTED_ATTR_RE.sub("", raw_title).rstrip().rstrip("#").rstrip()
         if not title:
             continue
         level = len(hashes)
@@ -785,7 +783,6 @@ _WIDE_STYLE_RE = re.compile(r"^\s*％％")
 _REF_LINK_RE = re.compile(r"\[(?!\^)[^\]]+\]\[[^\]]*\]")
 _REF_LINK_DEF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*\S")
 _EMPTY_HEADING_RE = re.compile(r"^\s*#{1,6}\s*$")
-_UNLISTED_HEADING_ATTR_RE = re.compile(r"\s*\{(?:\.unlisted|不入目录)\}\s*$")
 _HIGHLIGHT_RE = re.compile(r"==[^=\s][^=]*?==")
 _SPAN_ATTR_RE = re.compile(r"\[[^\]]*\]\{\s*(?P<attr>[.#][^}]*)\}")
 _PAREN_MATH_RE = re.compile(r"\\\(.+?\\\)")
@@ -835,7 +832,7 @@ def dialect_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
         code_free = _strip_inline_code(line)
         if re.match(r"^\s*#{1,6}\s+", code_free):
             # 允许在 # 标题行尾写 `{.unlisted}` / `{不入目录}` 标记单个标题不入目录
-            code_free = _UNLISTED_HEADING_ATTR_RE.sub("", code_free)
+            code_free = UNLISTED_ATTR_RE.sub("", code_free)
 
         # `$$` 独占一行是块级公式的围栏，要成对切换；单行的 `$$…$$` 整行都是公式，
         # 既不切换状态、也不需要检查符号配对——两者混为一谈会让后面所有的 `$` 检查失效。

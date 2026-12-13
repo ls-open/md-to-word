@@ -14,6 +14,7 @@ from collections import Counter
 from pathlib import Path
 from md_to_word.preprocessor.cleaner import strip_html_comments
 from md_to_word.utils.skill_utils import split_frontmatter
+from md_to_word.utils.text_syntax import CJK_RE
 from md_to_word.utils.textio import read_text_file
 
 _RE_OPENXML_FENCE = re.compile(
@@ -40,7 +41,6 @@ def load_source_text(md_path: Path | str) -> str:
     return strip_html_comments(text)
 
 
-_RE_CJK = re.compile(r"[㐀-䶿一-鿿]")
 # 下面几条都在**去掉对文字的硬性要求**，方向只会让检查更松，不会误报
 _RE_SHORTCODE = re.compile(r"\{\{<.*?>\}\}", re.DOTALL)   # 短码参数是指令，不落成文字
 _RE_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")           # 替代文字进 descr、路径进关系，都不在正文
@@ -60,10 +60,10 @@ def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tupl
     只比汉字：字母数字在公式、文献库、URL 里本来就该变形，比不出结论；汉字是纯内容。
     也是只查"少"不查"多"——目录、图题、编号都是引擎加上去的。
     """
-    wanted = Counter(_RE_CJK.findall(_source_content_text(md_path)))
+    wanted = Counter(CJK_RE.findall(_source_content_text(md_path)))
     if not wanted:
         return True, []
-    rendered = Counter(_RE_CJK.findall(docx_text(docx_path)))
+    rendered = Counter(CJK_RE.findall(docx_text(docx_path)))
     missing = wanted - rendered
     return not missing, sorted(missing.elements())
 

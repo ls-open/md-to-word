@@ -27,14 +27,14 @@ from md_to_word.model.document import (
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
+from md_to_word.utils.text_syntax import LABEL_CHARS, UNLISTED_ATTR_RE
 from md_to_word.utils.typography import smart_quotes
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
-_UNLISTED_ATTR_RE = re.compile(r"\s*\{(?:\.unlisted|不入目录)\}\s*$")
 _FENCE_RE = re.compile(r"^(```|~~~)(.*)$")
 _SHORTCODE_RE = re.compile(r"^\{\{<\s*([a-z]+)(.*?)>\}\}\s*$")
 _IMAGE_ONLY_RE = IMAGE_LINE_RE
-_LABEL_RE = re.compile(r"\{#(?P<label>[\w:.\-]+)\}\s*$")
+_LABEL_RE = re.compile(rf"\{{#(?P<label>{LABEL_CHARS})\}}\s*$")
 _BULLET_RE = re.compile(r"^(?P<indent>\s*)[-*+]\s+(?P<text>.*)$")
 _ORDERED_RE = re.compile(r"^(?P<indent>\s*)(?P<num>\d+)[.)]\s+(?P<text>.*)$")
 _FOOTNOTE_DEF_RE = re.compile(r"^\[\^(?P<label>[^\]]+)\]:\s*(?P<text>.*)$")
@@ -587,7 +587,7 @@ class _Reader:
                 self._flush_pending()
                 raw_title = heading.group(2)
                 listed = True
-                unlisted_m = _UNLISTED_ATTR_RE.search(raw_title)
+                unlisted_m = UNLISTED_ATTR_RE.search(raw_title)
                 if unlisted_m:
                     listed = False
                     raw_title = raw_title[:unlisted_m.start()]
