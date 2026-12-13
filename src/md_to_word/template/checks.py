@@ -144,7 +144,7 @@ REQUIRED_FIELDS_BY_STYLE = {
         'Bibliography': _PARA,
         'Block Text': _PARA,
         'Footnote Text': _PARA,
-        'SourceCode': _PARA,  # 代码样式：与预设「代码：」行同字段集（字体/字号/对齐/行距/段距/缩进）
+        'SourceCode': _PARA,  # 代码样式必填字段集（字体/字号/对齐/行距/段距；缩进预设另有声明，不属必填）
         'Author': _PARA,
         'Date': _PARA,
         'Header': _PARA,

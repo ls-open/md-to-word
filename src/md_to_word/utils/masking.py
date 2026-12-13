@@ -30,20 +30,23 @@ def mask_html_comments(text: str) -> str:
 
 
 def unclosed_code_fence_line(content: str) -> int | None:
-    """未闭合围栏的起始行号（从 1 起）；全部闭合返回 None。"""
+    """未闭合围栏的起始行号（从 1 起）；全部闭合返回 None。
+
+    围栏判定与其它各处共用 `fence_marker`（同标记关闭规则只写一处）。
+    """
     in_fence = False
     opened_at = 0
     marker = ""
     for i, line in enumerate((content or "").split("\n"), 1):
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            fence = stripped[:3]
-            if not in_fence:
-                in_fence = True
-                opened_at = i
-                marker = fence
-            elif fence == marker:
-                in_fence = False
+        fence = fence_marker(line.strip())
+        if fence is None:
+            continue
+        if not in_fence:
+            in_fence = True
+            opened_at = i
+            marker = fence
+        elif fence == marker:
+            in_fence = False
     return opened_at if in_fence else None
 
 
