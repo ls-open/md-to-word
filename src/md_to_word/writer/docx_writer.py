@@ -215,14 +215,19 @@ def _is_table_note(block: Block) -> bool:
 
 
 def _trim_citation_gap(nodes: Iterable[Inline]) -> list:
-    """中文正文与数字制引文之间的那个空格不该印出来：`认知负荷 [9]` → `认知负荷[9]`。
+    """中文正文与数字制引用之间的那个空格不该印出来：`认知负荷 [9]` → `认知负荷[9]`。
 
     稿子里的空格是 Markdown 语法要求（`@key` 前必须断开），不是作者想印的，因此不印。
     西文行文（`as shown in [9]`）照留——那里空格是本意。
+
+    正文（主路径另有 `_trim_cjk_gap` 直接改已落位的 run）与脚注区（手工拼
+    XML、没有 run 对象可回改）共用这条节点层规则，保证两处行为一致。
+    西文叙述式「Smith @key 认为」里前段以拉丁字母结尾，不合 CJK 条件，
+    天然不修剪；中文行文一律按上规则处理（与正文既有测试一致）。
     """
     out: list = []
     for node in nodes:
-        if isinstance(node, Citation) and out and isinstance(out[-1], Text):
+        if isinstance(node, (Citation, CrossRef)) and out and isinstance(out[-1], Text):
             prev = out[-1]
             if prev.value.endswith((" ", "\u00a0")):
                 if not prev.value.strip() and len(out) >= 2:
@@ -1480,7 +1485,10 @@ class _Writer:
         if not isinstance(block, Paragraph):
             raise UnsupportedFeature(t("writer.footnote_paragraph_only", self.lang))
         style = (block.style or "Footnote Text").replace(" ", "")
-        runs = "".join(self._run_xml(node) for node in block.inlines)
+        # 脚注区与正文用同一条间隙规则：_run_xml 是手工拼的 XML，没有
+        # _trim_cjk_gap 操作的 run 对象，所以在节点层用 _trim_citation_gap
+        # 修（它管 Citation）；CrossRef 的间隙在 _run_xml 里就地修。
+        runs = "".join(self._run_xml(node) for node in _trim_citation_gap(block.inlines))
         # 脚注区每条前面的编号由 `w:footnoteRef` 域生成，缺了它正文有号、注文无号
         number = (
             '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'

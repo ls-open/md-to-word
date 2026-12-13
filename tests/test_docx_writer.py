@@ -673,3 +673,39 @@ def test_english_toc_placeholder_has_no_chinese(tmp_path: Path) -> None:
     )
     zh_xml = zipfile.ZipFile(zh_out).read("word/document.xml").decode("utf-8")
     assert "打开文档后目录会自动生成" in zh_xml
+
+
+def test_footnote_cjk_citation_and_crossref_gaps_are_trimmed(template: Path, tmp_path: Path) -> None:
+    """脚注区与正文共用同一条中文间隙规则。
+
+    脚注区是手工拼的 XML（``_run_xml``），此前没有节点层修剪，
+    「认知负荷 [1]」里的空格会原样印出。西文行文的空格是本意，不得误伤。
+    """
+    import zipfile
+
+    from lxml import etree
+
+    from md_to_word.config import get_csl_dir
+    from md_to_word.transform.citations import CitationEngine
+
+    def footnote_text(md: str) -> str:
+        engine = CitationEngine(
+            "@article{smith2024,\n  author={Smith, J.},\n  title={T},\n  year={2024},\n  journal={J}\n}\n",
+            get_csl_dir() / "chinese-gb7714-2015-numeric.csl",
+            "zh", citation_lang="zh",
+        )
+        model = read_markdown(md, citation_keys={"smith2024"})
+        out = write_docx(model, template, tmp_path / "fn.docx", citations=engine)
+        root = etree.fromstring(zipfile.ZipFile(out).read("word/footnotes.xml"))
+        return "".join(t.text or "" for t in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"))
+
+    zh_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: 认知负荷 @smith2024 增加。\n")
+    assert "认知负荷[1]" in zh_cite, zh_cite
+
+    zh_ref = footnote_text(
+        "# 一\n\n$$E = mc^2$$ {#eq-a}\n\n正文。[^1]\n\n[^1]: 公式见 @eq-a 处。\n"
+    )
+    assert "见式（1）" in zh_ref, zh_ref
+
+    en_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: as shown in @smith2024 here.\n")
+    assert "in [1]" in en_cite, en_cite
