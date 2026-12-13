@@ -61,7 +61,7 @@ def test_unknown_mathml_still_fails_loudly() -> None:
         mathml_to_omml(unsupported)
 
     malformed = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>&</mi></math>'
-    with pytest.raises(UnsupportedMath):
+    with pytest.raises(UnsupportedMath, match="公式转换失败|xmlParse"):
         mathml_to_omml(malformed)
 
 

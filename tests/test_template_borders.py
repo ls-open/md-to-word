@@ -90,7 +90,7 @@ def test_style_colour_follows_the_requirements_file(tmp_path: Path) -> None:
 def test_colour_must_be_hex() -> None:
     from md_to_word.spec.parser import parse_format as parse
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="颜色深蓝"):
         parse(PRESET.replace("一级标题：黑体/Times New Roman 三号 加粗",
                              "一级标题：黑体/Times New Roman 三号 加粗 颜色深蓝"))
 
