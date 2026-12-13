@@ -1487,7 +1487,7 @@ class _Writer:
         style = (block.style or "Footnote Text").replace(" ", "")
         # 脚注区与正文用同一条间隙规则：_run_xml 是手工拼的 XML，没有
         # _trim_cjk_gap 操作的 run 对象，所以在节点层用 _trim_citation_gap
-        # 修（它管 Citation）；CrossRef 的间隙在 _run_xml 里就地修。
+        # 修（Citation 与 CrossRef 同走这一条）。
         runs = "".join(self._run_xml(node) for node in _trim_citation_gap(block.inlines))
         # 脚注区每条前面的编号由 `w:footnoteRef` 域生成，缺了它正文有号、注文无号
         number = (
