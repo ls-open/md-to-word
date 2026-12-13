@@ -659,7 +659,7 @@ Extraction limits (listed at the end of the draft):
 | **Blocking** | A silent error you cannot see afterwards | Lost characters (a table row with the wrong column count), degradation to literal text (`\tag{}`, undefined cross-references), formatting that never takes effect (a style name missing from the template, a table style missing from the format file), an abstract or keywords written in YAML, a caption written into the image's square brackets |
 | **Reminder** | Visible, just non-compliant | An over-wide image (it gets clamped), a caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
 
-Reminders do not block export. `--no-check`, `--no-postflight` and `--no-audit` exist only for debugging the tool; do not use them for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`.
+Reminders do not block export. `--no-check` exists only for debugging the tool; do not use it for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`.
 
 The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
 
