@@ -122,9 +122,10 @@ manuscript, or a target `.docx` worth reverse-engineering.
 0. **Starting from nothing** — `md-to-word init` writes a complete preset copy plus a one-page
    manuscript that exports as-is. Useful when the user has no format file and no template.
 1. **Built-in preset** — auto-selected by manuscript language (`zh-academic` for Chinese, `en-nature`
-   for others), or explicitly `--preset zh-tw-academic` (Traditional Chinese), `zh-report`,
-   `zh-gb9704` (official-document body, not the red-header letterhead or 版记) or `en-apa-student`
-   (APA 7 student paper). Use as-is when the user has no custom template or spec; details: manual §3.3.
+   for others; `en-nature`'s id is a historical name, not the Nature publisher template), or
+   explicitly `--preset zh-tw-academic` (Traditional Chinese), `zh-report` (demonstration layout,
+   branded heading colour — not a default delivery preset), `zh-gb9704` (official-document body,
+   not the red-header letterhead or 版记) or `en-apa-student` (APA 7 student paper). Use as-is when the user has no custom template or spec; details: manual §3.3.
 2. **Copy and edit a preset** — change only the lines the user mentioned. Field order is fixed: font,
    size, bold, italic, alignment, line spacing, space before, space after, indent. Every style line
    must be complete; missing fields are errors.
@@ -182,7 +183,9 @@ the exact `--json` keys.
 
 `--validate-only` runs the same pre-flight and a full trial export in a temporary directory (the
 writer runs; post-flight and audit are skipped) and writes no `.docx`: exit `0` means the manuscript
-and format are exportable, `1` carries the line-numbered errors.
+and format are exportable, `1` carries the line-numbered errors. Exit `2` (usage) is reserved for
+invocation problems detected before the pipeline starts (unknown flags, missing values): it prints
+no `--json` object, so a caller branching on the JSON must check `returncode` first.
 
 `--blind-review` strips identifying **document properties** from the final file: author, company,
 custom properties (student ID), cover thumbnail, comments (including their text) and revision
