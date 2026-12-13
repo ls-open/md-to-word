@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import string
-from typing import Optional
+from typing import Iterable, Optional
 
 import yaml
 from html import unescape
@@ -119,20 +119,19 @@ _TEXT_ESCAPES = {
 _ESCAPE_HOLD = ""  # 转义字符的临时占位符，解析完再换回原字符
 
 
-def _protect_escapes(text: str, taken: int = 0) -> tuple[str, dict[str, str]]:
+def _protect_escapes(text: str, taken: int = 0,
+                     reserved: Iterable[str] = ()) -> tuple[str, dict[str, str]]:
     """把 `\\*` 这类转义换成占位符，避免它们参与强调符号配对。
 
     返回 (替换后的文本, 占位符→原字符)。代码段里保持不变：代码是逐字内容，
-    反斜杠在那里没有转义含义。
+    反斜杠在那里没有转义含义。占位符避开原文与 `reserved`（外层已用的占位符）：
+    原文含 U+E000 一类字符、或嵌套调用时，_restore 会把它们误当占位符换掉。
     """
     if "\\" not in text:
         return text, {}
     hold: dict[str, str] = {}
-    # 起始码位顺延 taken 之外再避开原文已有的 PUA 字符：原文含 U+E000 一类
-    # 字符时，_restore 会把它们误当占位符换掉（实测可复现的串字）。
-    base = ord(_ESCAPE_HOLD) + taken
-    while base + len(hold) < 0x110000 and chr(base + len(hold)) in text:
-        base += 1
+    used = set(text) | set(reserved)
+    candidate = ord(_ESCAPE_HOLD) + taken
     out: list[str] = []
     i = 0
     while i < len(text):
@@ -156,9 +155,13 @@ def _protect_escapes(text: str, taken: int = 0) -> tuple[str, dict[str, str]]:
         m = _ESCAPE_RE.match(text, i)
         if m:
             literal = _TEXT_ESCAPES[m.group(2)] if m.group(2) else m.group(1)
-            placeholder = chr(base + len(hold))
+            while candidate < 0x110000 and chr(candidate) in used:
+                candidate += 1
+            placeholder = chr(candidate)
+            used.add(placeholder)
             hold[placeholder] = literal
             out.append(placeholder)
+            candidate += 1
             i = m.end()
             continue
         out.append(ch)
@@ -259,7 +262,7 @@ def parse_inlines(
     由调用方稍后归类。密钥要**逐层下传**：`**[@a]**` 里那层同样要能认出引用。
     """
     hold: dict[str, str] = dict(hold or {})
-    guarded, fresh = _protect_escapes(text or "", taken=len(hold))
+    guarded, fresh = _protect_escapes(text or "", taken=len(hold), reserved=hold)
     hold.update(fresh)
 
     def sub(inner: str) -> tuple:

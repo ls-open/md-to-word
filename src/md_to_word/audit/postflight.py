@@ -74,6 +74,10 @@ def _source_for_chinese(md_path: Path | str) -> str:
     return _source_content_text(md_path)
 
 
+class DocxPartDecodeError(ValueError):
+    """产物的某个 XML part 不是合法 UTF-8：读不出，不等于内容丢了。"""
+
+
 def docx_text(docx_path: Path | str) -> str:
     """正文 + 脚注 + 尾注的文字。脚注不在 document.xml 里，漏了就会把注释里的数字误判为丢失。
 
@@ -94,7 +98,7 @@ def docx_text(docx_path: Path | str) -> str:
                     # 解码失败不再跳过整 part：跳过会让 rendered 变空、missing
                     # 全量，看着是「全丢了」实则只是读不进来——抛硬错误由
                     # 调用方给出结构化失败，不许把读不出误报成丢字。
-                    raise ValueError(f"docx part {name} is not valid UTF-8: {exc}") from exc
+                    raise DocxPartDecodeError(f"docx part {name} is not valid UTF-8: {exc}") from exc
                 for para in re.findall(r"<w:p[ >].*?</w:p>", xml, re.DOTALL):
                     # 换行/制表符要变成一个**能被下面的 w:t 提取看到**的空格；
                     # 只替换成裸空格会被丢掉，相邻两行就粘成一个词（`--no-audithttps`）。

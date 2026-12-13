@@ -55,16 +55,16 @@ def normalize_zip(path: Path | str) -> None:
 def rewrite_zip_parts(path: Path | str, transform) -> None:
     """就地重写压缩包：transform(filename, bytes) -> bytes | None（None=丢条目）。
 
-    写临时文件（条目元数据与 normalize_zip 同一套钉死值）、成功后原子替换；
-    transform 抛错时原文件不动。
-    三处旧自写重打（generator 清主题、metadata 盲审 scrub、base_inject 注后
-    归一）都走这一条，条目顺序与时间戳只由本模块决定。
+    写临时文件（条目顺序、时间戳与权限与 normalize_zip 同一套规则）、成功后原子替换；
+    transform 抛错时原文件不动。三处重打（generator 清主题、metadata 盲审 scrub、
+    base_inject 注后归一）都走这一条。
     """
     path = Path(path)
     tmp = path.with_name(path.name + ".rewrite")
     try:
         with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
-            for item in src.infolist():
+            items = sorted(src.infolist(), key=lambda it: _opc_sort_key(it.filename))
+            for item in items:
                 data = transform(item.filename, src.read(item.filename))
                 if data is None:
                     continue

@@ -22,7 +22,8 @@ from typing import Optional
 from md_to_word.audit.inspector import audit_docx_against_spec
 from md_to_word.model.document import inline_plain_text
 from md_to_word.audit.postflight import (
-    verify_chinese_integrity, verify_latin_integrity, verify_numeric_integrity,
+    DocxPartDecodeError, verify_chinese_integrity, verify_latin_integrity,
+    verify_numeric_integrity,
 )
 from md_to_word.config import (
     default_csl_path_for_lang, default_preset_name, get_csl_dir,
@@ -654,7 +655,7 @@ def _postflight_failure(
             return "pipeline.latin_failed", t(
                 "pipeline.latin_failed", res.lang,
                 count=len(missing), sample=", ".join(missing[:8]))
-    except ValueError as exc:
+    except DocxPartDecodeError as exc:
         # docx_text 解码失败硬报错在此转结构化失败：读不出产物不等于通过。
         import re as _re
 
