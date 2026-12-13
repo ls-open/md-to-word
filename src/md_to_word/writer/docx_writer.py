@@ -308,8 +308,8 @@ class _Writer:
         self._override_seq = 99  # 有序列表的 lvlOverride numId，从 100 起
         # 文档语言决定交叉引用前缀与公式编号外观。流水线按**整篇稿件**判好传进来；
         # 直接调库没传时，才退回「看前 800 字」的启发式。
-        if doc_lang in ("zh", "en"):
-            chinese = doc_lang == "zh"
+        if doc_lang in ("zh", "zh-tw", "en"):
+            chinese = doc_lang != "en"
         else:
             chinese = looks_chinese(self._prose_text())
         # 报错语言：流水线按 `--lang`/稿件语种传进来；直接调库时按正文自己判

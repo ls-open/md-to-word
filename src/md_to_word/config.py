@@ -18,8 +18,14 @@ DEFAULT_PRESET_EN = "en-nature"
 
 
 def default_preset_name(lang: str) -> str:
-    """按**稿件语言**取默认预设。消息语言（`--lang`）不参与这个判断。"""
-    return DEFAULT_PRESET_ZH if lang == "zh" else DEFAULT_PRESET_EN
+    """按**稿件语言**取默认预设。消息语言（`--lang`）不参与这个判断。
+
+    只在完全没给格式时用：中文两档（zh/zh-tw）都落简体默认？不——
+    繁体稿靠正文启发式本就判不出档（见 `looks_traditional` 的警告），
+    这里 `zh-tw` 同样落中文默认，保持「只认稿件语种、繁体只提醒」不变；
+    显式 `--preset zh-tw-academic` 或格式文件声明 `zh-TW` 才是繁体路径。
+    """
+    return DEFAULT_PRESET_ZH if lang in ("zh", "zh-tw") else DEFAULT_PRESET_EN
 
 
 def get_presets_dir() -> Path:
@@ -95,18 +101,31 @@ def looks_chinese(text: str, threshold: float = 0.05) -> bool:
 
 
 def lang_from_proofing(value: Optional[str]) -> Optional[str]:
-    """格式文件的 `校对语言：` → 文档语言（`zh` / `en`）。
+    """格式文件的 `校对语言：` → 文档语言（`zh` / `zh-tw` / `en`）。
 
     格式文件一旦显式声明了语言，它就是这份文档的语言；稿件里夹一段中文引文或英文附录
-    不该把它翻过去。没有声明时才按正文判定。
+    不该把它翻过去。没有声明时才按正文判定。繁体（zh-TW/zh-HK/zh-MO）保留为
+    `zh-tw` 一档：它只影响默认 CSL 的选择（见 `default_csl_path_for_lang`），
+    写出器的语种分支把 `zh-tw` 当中文处理（`docx_writer` 的 `doc_lang == "zh"`
+    判断须同步认 `zh-tw`，见 pipeline 传参处）。
     """
     if not value:
         return None
-    return "en" if str(value).strip().lower().startswith("en") else "zh"
+    v = str(value).strip().lower().replace("_", "-")
+    if v.startswith("en"):
+        return "en"
+    if v.startswith(("zh-tw", "zh-hk", "zh-mo")):
+        return "zh-tw"
+    return "zh"
 
 
 def default_csl_path_for_lang(lang: str) -> Path:
-    """按文档语言挑默认 CSL：中文走 GB/T 7714 数字制，其余走 APA。"""
+    """按文档语言挑默认 CSL：简体中文走 GB/T 7714 数字制，繁体与英文走 APA。
+
+    繁体预设（`zh-tw-academic`）的注释示例是 `apa.csl`/`ieee.csl`，故无显式
+    `csl:` 时繁体稿默认 APA，不再悄悄落入简体 GB/T 7714。显式 `csl:` 永远优先，
+    本函数只在未声明时兜底。
+    """
     return get_csl_dir() / (DEFAULT_CSL_ZH if lang == "zh" else DEFAULT_CSL_EN)
 
 
