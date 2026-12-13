@@ -104,7 +104,7 @@ def lang_from_proofing(value: Optional[str]) -> Optional[str]:
     """格式文件的 `校对语言：` → 文档语言（`zh` / `zh-tw` / `en`）。
 
     格式文件一旦显式声明了语言，它就是这份文档的语言；稿件里夹一段中文引文或英文附录
-    不该把它翻过去。没有声明时才按正文判定。繁体（zh-TW/zh-HK/zh-MO）保留为
+    不该把它翻过去。没有声明时才按正文判定。繁体（zh-TW/zh-HK/zh-MO/zh-Hant）保留为
     `zh-tw` 一档：它只影响默认 CSL 的选择（见 `default_csl_path_for_lang`），
     写出器的语种分支把 `zh-tw` 当中文处理（`docx_writer` 的 `doc_lang == "zh"`
     判断须同步认 `zh-tw`，见 pipeline 传参处）。
@@ -114,7 +114,7 @@ def lang_from_proofing(value: Optional[str]) -> Optional[str]:
     v = str(value).strip().lower().replace("_", "-")
     if v.startswith("en"):
         return "en"
-    if v.startswith(("zh-tw", "zh-hk", "zh-mo")):
+    if v.startswith(("zh-tw", "zh-hk", "zh-mo", "zh-hant")):
         return "zh-tw"
     return "zh"
 
