@@ -18,6 +18,10 @@ vendored; each keeps its own license.
   `data/styles`, `data/locales/util` and `scripts` directories were removed.
   Local compatibility changes are folded directly into `model.py`; the
   upstream bodies are recoverable from the citeproc-py 0.12.2 tag.
+- Selectively carries two fixes from upstream 0.13.1 (2026-12-10):
+  abbreviated page-range expansion (`model.py`) and CSL-JSON source
+  initialization (`source/json.py`). Upstream 0.13's disambiguation module is
+  not ported; disambiguation lives in this project's `transform/` adapter.
 
 ## CSL locale files
 
