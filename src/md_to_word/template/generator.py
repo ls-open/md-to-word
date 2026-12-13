@@ -286,23 +286,14 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
     # settings.xml 不在这里动：compatMode 与 mathPr 由底模写好，再注入一遍就是
     # 同一个事实写两处。
     try:
-        import zipfile
-        with zipfile.ZipFile(output_path, 'r') as zin:
-            styles_xml = zin.read('word/styles.xml')
-            has_styles_with_effects = 'word/stylesWithEffects.xml' in zin.namelist()
-            other_items = {item.filename: zin.read(item.filename) for item in zin.infolist()
-                           if item.filename not in ('word/styles.xml', 'word/stylesWithEffects.xml')}
+        from md_to_word.utils.docx_zip import rewrite_zip_parts
 
-        cleaned_styles_xml = strip_theme_attrs_from_xml(styles_xml)
+        def _strip_themes(name: str, data: bytes) -> bytes:
+            if name in ('word/styles.xml', 'word/stylesWithEffects.xml'):
+                return strip_theme_attrs_from_xml(data)
+            return data
 
-        tmp_out = output_path + ".tmp"
-        with zipfile.ZipFile(tmp_out, 'w', compression=zipfile.ZIP_DEFLATED) as zout:
-            zout.writestr('word/styles.xml', cleaned_styles_xml)
-            if has_styles_with_effects:
-                zout.writestr('word/stylesWithEffects.xml', cleaned_styles_xml)
-            for fname, fcontent in other_items.items():
-                zout.writestr(fname, fcontent)
-        os.replace(tmp_out, output_path)
+        rewrite_zip_parts(output_path, _strip_themes)
     except Exception as e:
         # 不吞：跳过这一步，主题字体/颜色就可能盖掉显式设置，而外表看不出异常。
         # 宁可当场失败，也不要交出一个看着正常的坏模板。
