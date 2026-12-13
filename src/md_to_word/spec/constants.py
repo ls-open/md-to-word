@@ -351,7 +351,6 @@ PAGE_NUMBER_FMT: dict[str, str] = {
     "字母": "lowerLetter",
     "大写字母": "upperLetter",
     "decimal": "decimal",
-    "arabic": "decimal",
     "upperRoman": "upperRoman",
     "roman": "upperRoman",
     "lowerRoman": "lowerRoman",
