@@ -45,6 +45,24 @@ def _write(model, template: Path, tmp_path: Path, name: str, **kwargs) -> list[s
     return _numbers(write_docx(model, template, tmp_path / f"{name}.docx", **kwargs))
 
 
+def test_reader_marks_appendix_headings_and_precomputes_numbers() -> None:
+    """附录识别与编号预扫在模型层完成，写出器只取结果。"""
+    from md_to_word.model.document import Heading
+    from md_to_word.model.numbering import collect_equation_numbers
+
+    model = read_markdown(
+        "# 一\n\n$$a$$ {#eq-a}\n\n# 附录A\n\n$$b$$ {#eq-b}\n"
+    )
+    headings = [block for block in model.blocks if isinstance(block, Heading)]
+    assert headings[1].appendix_label == "A"
+
+    numbers = collect_equation_numbers(
+        model.blocks, chaptered=True, appendix_chaptered=True
+    )
+    assert numbers["eq-a"] == ("1", 1, False)
+    assert numbers["eq-b"] == ("A", 1, True)
+
+
 def test_appendix_resets_and_uses_the_label_in_the_title(template: Path, tmp_path: Path) -> None:
     """`# 附录2` → （附2-1），序号在附录内从 1 起，正文的章号不受影响。"""
     model = read_markdown(

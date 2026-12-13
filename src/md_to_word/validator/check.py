@@ -29,9 +29,10 @@ from md_to_word.i18n import style_name, t
 # 残符提醒与解析器共用同一条行内判据：预检另写一套，迟早对不上。
 from md_to_word.model.reader import inline_residue
 from md_to_word.spec.constants import (
-    BIBLIOGRAPHY_TITLES, ROW_NAME_EN, YAML_KEYS, page_size_cm,
+    ROW_NAME_EN, YAML_KEYS, is_bibliography_title, page_size_cm,
 )
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
+from md_to_word.utils.text_syntax import UNLISTED_ATTR_RE
 from md_to_word.spec.models import TemplateSpec
 from md_to_word.spec.parser import parse_format
 from md_to_word.preprocessor.blocks import split_style_line, style_line_issues, style_line_names
@@ -1164,14 +1165,14 @@ def validate_manuscript(
         has_style_title = any(
             resolved == "References Title" for _, resolved in style_line_names(md_text)
         )
-        has_heading = bool(
-            re.search(
-                r"^#{1,6}\s*(?:"
-                + "|".join(map(re.escape, BIBLIOGRAPHY_TITLES))
-                + r")(?:\s*\{(?:\.unlisted|不入目录)\})?\s*$",
-                md_text,
-                re.M,
+        has_heading = any(
+            is_bibliography_title(
+                UNLISTED_ATTR_RE.sub("", match.group(1)).strip()
             )
+            for match in (
+                re.match(r"^#{1,6}\s*(.*)$", line) for line in md_text.splitlines()
+            )
+            if match
         )
         if not (has_style_title or has_heading):
             report.warning(

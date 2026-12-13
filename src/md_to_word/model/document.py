@@ -22,6 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional, Union
 
+from md_to_word.utils.text_syntax import ends_with_cjk
+
 # 列表最多三级：Word 的编号级别能到九级，但三级之后在 A4 版心里已经没有可读的行宽，
 # 多出来的层级只会让「同一份稿件的两种写法」导出成看不出差别的两个结果。
 # 读取（判层级）与写出（生成编号定义）共用这一个上限。
@@ -169,6 +171,40 @@ def inline_plain_text(nodes, *, include_code: bool = False, line_break: str = ""
     return "".join(out)
 
 
+def _starts_with_citation(node) -> bool:
+    if isinstance(node, (Citation, CrossRef)):
+        return True
+    children = getattr(node, "children", None)
+    if not children:
+        return False
+    for child in children:
+        if isinstance(child, Text) and not child.value.strip():
+            continue
+        return _starts_with_citation(child)
+    return False
+
+
+def trim_citation_gap(nodes) -> list:
+    """删除中文与 Citation/CrossRef 之间的语法空格：`认知负荷 [1]` → `认知负荷[1]`。
+
+    稿子里的空格是 Markdown 语法要求（`@key` 前必须断开），不是作者想印的；
+    西文行文（`as shown in [9]`）照留。容器（加粗、链接等）以引用开头时，
+    修剪发生在容器之前的那个文本节点上。
+    """
+    out: list = []
+    for node in nodes:
+        if _starts_with_citation(node) and out and isinstance(out[-1], Text):
+            prev = out[-1]
+            if prev.value.endswith((" ", " ")):
+                if not prev.value.strip() and len(out) >= 2:
+                    if ends_with_cjk(inline_plain_text([out[-2]], include_code=True)):
+                        out.pop()
+                elif ends_with_cjk(prev.value):
+                    out[-1] = Text(prev.value.rstrip("  "))
+        out.append(node)
+    return out
+
+
 # ── 块层 ────────────────────────────────────────────────────────────────
 
 @dataclass
@@ -176,6 +212,8 @@ class Heading:
     level: int
     inlines: list[Inline] = field(default_factory=list)
     listed: bool = True
+    bibliography: bool = False  # 标题是文献区标题：写出器在此之后插入文献表
+    appendix_label: Optional[str] = None  # 一级附录标题的标识；None 不是附录，"" 是附录但没写标识
 
 
 @dataclass
@@ -307,6 +345,7 @@ class Document:
     meta: Metadata = field(default_factory=Metadata)
     blocks: list[Block] = field(default_factory=list)
     footnotes: list[Footnote] = field(default_factory=list)
+    doc_lang: str = ""  # 读取阶段定下：zh / zh-tw / en；写出器不再按正文猜
 
     def headings(self) -> list[Heading]:
         return [b for b in self.blocks if isinstance(b, Heading)]

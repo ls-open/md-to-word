@@ -160,6 +160,15 @@ BIBLIOGRAPHY_TITLES: tuple[str, ...] = (
     "参考文献", "参考书目", "參考文獻", "參考書目", "References", "Bibliography",
 )
 
+_BIBLIOGRAPHY_NUMBER_PREFIX_RE = re.compile(
+    r"^[0-9一二三四五六七八九十第\s.、章节節附录附錄]+"
+)
+
+
+def is_bibliography_title(title: str) -> bool:
+    """标题去掉章号/序号后，是否命中文献区标题词表。"""
+    return _BIBLIOGRAPHY_NUMBER_PREFIX_RE.sub("", title.strip()).strip() in BIBLIOGRAPHY_TITLES
+
 ROW_NAME_EN: dict[str, str] = {
     "表格": "Table",
     "表头": "Table Header",

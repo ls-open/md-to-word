@@ -22,9 +22,12 @@ from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
     Figure, Footnote, FootnoteRef, Heading, LineBreak, Link, ListBlock, ListItem, Math, Metadata,
     MAX_LIST_LEVEL, PageBreak, Paragraph, Quote, SectionBreak, Strikethrough, Strong, Subscript,
-    Superscript, Table, Text, Toc, Underline,
+    Superscript, Table, Text, Toc, Underline, inline_plain_text, trim_citation_gap,
 )
+from md_to_word.i18n import resolve_lang
+from md_to_word.model.numbering import appendix_label
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
+from md_to_word.spec.constants import is_bibliography_title
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
 from md_to_word.utils.text_syntax import LABEL_CHARS, UNLISTED_ATTR_RE
@@ -330,7 +333,7 @@ def parse_inlines(
     if pos < len(guarded):
         # 实体解码只作用于正文：代码与公式在 `_protect_escapes` 里已被挖走，不在这里
         nodes.append(Text(smart_quotes(unescape(_restore(guarded[pos:], hold)))))
-    return nodes
+    return trim_citation_gap(nodes)
 
 
 # ── 块级 ────────────────────────────────────────────────────────────────
@@ -591,12 +594,16 @@ class _Reader:
                 if unlisted_m:
                     listed = False
                     raw_title = raw_title[:unlisted_m.start()]
+                inlines = self._inl(raw_title.rstrip().rstrip("#").rstrip())
+                level = len(heading.group(1))
+                title = inline_plain_text(inlines)
                 self._append(
                     Heading(
-                        level=len(heading.group(1)),
-                        # CommonMark：标题尾部可以写一串 `#` 收尾，它不属于标题文字
-                        inlines=self._inl(raw_title.rstrip().rstrip("#").rstrip()),
+                        level=level,
+                        inlines=inlines,
                         listed=listed,
+                        bibliography=is_bibliography_title(title),
+                        appendix_label=appendix_label(title) if level == 1 else None,
                     )
                 )
                 i += 1
@@ -867,13 +874,19 @@ class _Reader:
         return i
 
 
-def read_markdown(text: str, citation_keys: Optional[set[str]] = None) -> Document:
+def read_markdown(
+    text: str,
+    citation_keys: Optional[set[str]] = None,
+    doc_lang: Optional[str] = None,
+) -> Document:
     """契约 Markdown 全文 → Document。
 
     `citation_keys` 传入文献库 key 时，`@key` 能正确区分「叙述式文献引用」与「稿内交叉引用」。
+    `doc_lang` 是流水线按格式与正文定下的文档语言；不传时按正文判定，写进模型供写出器使用。
     """
     front, body = split_frontmatter(text)
     reader = _Reader(body, citation_keys)
     doc = reader.read()
     doc.meta = _metadata(front)
+    doc.doc_lang = doc_lang or resolve_lang(text, None)
     return doc
