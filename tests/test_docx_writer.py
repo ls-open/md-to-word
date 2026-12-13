@@ -494,6 +494,14 @@ def test_citation_gap_is_trimmed_in_the_model() -> None:
     assert isinstance(first, Text) and first.value == "认知负荷"
 
 
+def test_write_docx_requires_doc_lang(template: Path, tmp_path: Path) -> None:
+    """模型与参数都没有语言时报错，不按正文猜。"""
+    from md_to_word.model.document import Document
+
+    with pytest.raises(ValueError, match="doc_lang is required"):
+        write_docx(Document(), template, tmp_path / "no-lang.docx")
+
+
 def _grid_widths(path: Path) -> list[list[int]]:
     from docx import Document
     from docx.oxml.ns import qn

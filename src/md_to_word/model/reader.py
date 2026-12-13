@@ -24,6 +24,7 @@ from md_to_word.model.document import (
     MAX_LIST_LEVEL, PageBreak, Paragraph, Quote, SectionBreak, Strikethrough, Strong, Subscript,
     Superscript, Table, Text, Toc, Underline, inline_plain_text, trim_citation_gap,
 )
+from md_to_word.i18n import resolve_lang
 from md_to_word.model.numbering import appendix_label
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
 from md_to_word.spec.constants import is_bibliography_title
@@ -873,13 +874,19 @@ class _Reader:
         return i
 
 
-def read_markdown(text: str, citation_keys: Optional[set[str]] = None) -> Document:
+def read_markdown(
+    text: str,
+    citation_keys: Optional[set[str]] = None,
+    doc_lang: Optional[str] = None,
+) -> Document:
     """契约 Markdown 全文 → Document。
 
     `citation_keys` 传入文献库 key 时，`@key` 能正确区分「叙述式文献引用」与「稿内交叉引用」。
+    `doc_lang` 是流水线按格式与正文定下的文档语言；不传时按正文判定，写进模型供写出器使用。
     """
     front, body = split_frontmatter(text)
     reader = _Reader(body, citation_keys)
     doc = reader.read()
     doc.meta = _metadata(front)
+    doc.doc_lang = doc_lang or resolve_lang(text, None)
     return doc

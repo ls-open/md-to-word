@@ -3,11 +3,10 @@
 这是自研写出器：主体是机械映射——样式名、段落顺序、表格线宽
 这些决定在读取阶段和格式契约里已经定完。写出一层如果再"猜"，就等于把判据藏到了渲染里。
 
-但有几类判断在写出时才算得出来（模板样式链、最终 sectPr、全文编号预扫），
-它们是**明列的例外**，不在此假装不存在：
+但有几类判断在写出时才算得出来（模板样式链、最终 sectPr），它们是**明列的例外**，
+不在此假装不存在：
 
-- 语种与编号默认：`doc_lang` 未传时看正文启发式（`_Writer.__init__`）、
-  公式编号默认外观 `_default_eq_format`、交叉引用前缀；
+- 编号默认外观 `_default_eq_format`、交叉引用前缀；文档语言由模型或调用参数给定；
 - 块序分流：标题后首段用 First Paragraph（`_paragraph` 的 `_after_heading` 状态机）；
 - 布局决策：题注 keepNext 补写、表注垫片与相邻表分隔、固定行距放松、
   末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片钳制）；
@@ -21,9 +20,6 @@
 失败更难查。例外清单之外的缺失（模板缺样式、空表）同样抛 `UnsupportedFeature`，
 不退 Normal。引用块默认 `Block Text`、脚注默认 `Footnote Text` 是「未指定
 样式」的契约默认，不是回退。
-
-遗留债务（不在此处偷偷做，见 design.md §2.35）：
-语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）。
 """
 
 from __future__ import annotations
@@ -53,7 +49,7 @@ from docx.oxml.ns import nsdecls, nsmap, qn
 from docx.section import Section
 from docx.shared import Cm, Emu
 
-from md_to_word.config import default_crossref_prefixes, looks_chinese
+from md_to_word.config import default_crossref_prefixes
 from md_to_word.csl.string import LINE_BREAK
 from md_to_word.i18n import t
 from md_to_word.utils.docx_zip import normalize_zip
@@ -81,7 +77,7 @@ from md_to_word.template.decor import read_header_styles_meta, write_header_styl
 from md_to_word.transform.mathml2omml import UnsupportedMath, latex_to_omml
 from md_to_word.model.document import (
     Block, Code, CodeBlock, Document, Emphasis, Equation, Figure, FootnoteRef, Heading,
-    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote, inline_plain_text,
+    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote,
     SectionBreak, Strikethrough,
     Strong, Subscript, Superscript, Table, Toc, Underline, Citation, CrossRef,
 )
@@ -120,15 +116,6 @@ def _notes_nsdecls() -> str:
     与其逐个补前缀（补漏一个又是一次），不如一次把它们全声明上：多余的声明没有副作用。
     """
     return " ".join(f'xmlns:{p}="{u}"' for p, u in nsmap.items() if p != "xml")
-
-
-def _plain_text(nodes: Iterable[Inline]) -> str:
-    """行内节点里真正的文字（引用、交叉引用这类不是正文，判语种时不看它们）。
-
-    实现收敛到 `model.document.inline_plain_text`（默认丢 Code，与
-    `config.looks_chinese`「代码不算正文」同口径）；改这里等于改语种兜底。
-    """
-    return inline_plain_text(nodes)
 
 
 def _snippet(latex: str, limit: int) -> str:
@@ -251,12 +238,14 @@ class _Writer:
         # 上次停下的位置继续，MCP 长驻进程里「同源逐字节一致」当场失效。
         self._bookmark_seq = 100
         self._override_seq = 99  # 有序列表的 lvlOverride numId，从 100 起
-        # 文档语言决定交叉引用前缀与公式编号外观。流水线按**整篇稿件**判好传进来；
-        # 直接调库没传时，才退回「看前 800 字」的启发式。
-        if doc_lang in ("zh", "zh-tw", "en"):
-            chinese = doc_lang != "en"
-        else:
-            chinese = looks_chinese(self._prose_text())
+        # 文档语言决定交叉引用前缀与公式编号外观。读取阶段已写进模型；直接构造
+        # 模型或需要覆盖时用参数。两处都没有就报错，不再按正文猜。
+        resolved_doc_lang = doc_lang or self.model.doc_lang
+        if resolved_doc_lang not in ("zh", "zh-tw", "en"):
+            raise ValueError(
+                "doc_lang is required: set Document.doc_lang or pass doc_lang=zh|zh-tw|en"
+            )
+        chinese = resolved_doc_lang != "en"
         # 报错语言：流水线按 `--lang`/稿件语种传进来；直接调库时按正文自己判
         self.lang = lang or ("zh" if chinese else "en")
         self._crossref_prefixes = {
@@ -1684,16 +1673,6 @@ class _Writer:
             element.append(run)
         paragraph._p.append(element)
 
-    def _prose_text(self) -> str:
-        """正文文字的前一小段：判语种用，不需要全量。"""
-        parts: list[str] = []
-        for block in self.model.blocks:
-            if isinstance(block, (Heading, Paragraph)):
-                parts.append(_plain_text(block.inlines))
-            if sum(len(p) for p in parts) > 800:
-                break
-        return "\n".join(parts)
-
     def _flatten_text(self, nodes, fmt=None):
         """把带格式的行内树摊平成 (文本, 格式) 序列，供超链接这类要自己造 run 的地方用。"""
         fmt = dict(fmt or {})
@@ -1779,7 +1758,8 @@ def write_docx(
     `appendix_equation_number_format`：附录里的编号外观；空串沿用上面那套。
     `header_styles`：声明了「加入页眉 / join-header」的样式名集合；为 None 时从模板
     `/customXml/mdw_meta.xml` 读取。
-    `doc_lang`：稿件语言（`zh` / `en`），决定交叉引用前缀与默认编号外观；不传才看正文启发式。
+    `doc_lang`：稿件语言（`zh` / `zh-tw` / `en`），决定交叉引用前缀与默认编号外观。
+    不传时取 `Document.doc_lang`（读取阶段写入）；两处都没有则报错，不按正文猜。
     """
     if header_styles is None:
         effective_header_styles = read_header_styles_meta(template) or set()
