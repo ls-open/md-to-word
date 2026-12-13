@@ -570,11 +570,7 @@ def run_validation(options: ExportOptions) -> ExportResult:
 
     logger.info("🔍 " + t("pipeline.precheck", res.lang))
     report = validate_manuscript(in_p, spec_path=fmt_file, lang=res.lang)
-    res.errors.extend(report.errors)
-    res.diagnostics.extend(report.diagnostics)
-    for warning in report.warnings:
-        res.messages.append(warning)
-        res.warnings.append(warning)
+    _absorb_report(res, report)
     if report.valid:
         # 稿件合规不等于格式能落成模板、更不等于写得出来：直接用正式写出器试跑一遍。
         # 空格式/只有注释的格式也会在这一步被 `build_template` 拦住。
@@ -585,6 +581,19 @@ def run_validation(options: ExportOptions) -> ExportResult:
         res.returncode = EXIT_ERROR
         res.messages.append(t("pipeline.validate_failed", res.lang, count=len(report.errors)))
     return res
+
+
+def _absorb_report(res: ExportResult, report) -> None:
+    """把预检报告并进导出结果：结构化诊断、提醒、错误三份各归其位。
+
+    `--validate-only` 与正式导出共用这一条拼装——两处各写一遍时，
+    提醒可能一个出口有、另一个出口没有（各说各话）。
+    """
+    res.diagnostics.extend(report.diagnostics)
+    for warning in report.warnings:
+        res.messages.append(warning)
+        res.warnings.append(warning)
+    res.errors.extend(report.errors)
 
 
 def _normalized_csl(path: Path, temp_dir: Path, res: ExportResult) -> Path:
@@ -806,14 +815,10 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         # 与 `--validate-only` 是同一份，不在这里重新拼。提醒也要同时进
         # `messages/warnings`——否则 diagnostics 里有 warning、人读视图里没有，
         # 两个出口又成了各说各话。失败时同样如此：提醒对修稿仍然有用。
-        res.diagnostics.extend(v_report.diagnostics)
-        for w in v_report.warnings:
-            res.messages.append(w)
-            res.warnings.append(w)
+        _absorb_report(res, v_report)
         if not v_report.valid:
             _fail(res, "pipeline.rejected",
                   t("pipeline.rejected", res.lang, count=len(v_report.errors)))
-            res.errors.extend(v_report.errors)
             return res
 
     # 5. 准备工作环境与 CSL 解析

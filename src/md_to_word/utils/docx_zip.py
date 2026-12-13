@@ -50,3 +50,29 @@ def normalize_zip(path: Path | str) -> None:
             info.create_system = 3
             dst.writestr(info, src.read(item.filename))
     shutil.move(str(tmp), str(path))
+
+
+def rewrite_zip_parts(path: Path | str, transform) -> None:
+    """就地重写压缩包：transform(filename, bytes) -> bytes | None（None=丢条目）。
+
+    写临时文件、统一 normalize 后原子替换；transform 抛错时原文件不动。
+    三处旧自写重打（generator 清主题、metadata 盲审 scrub、base_inject 注后
+    归一）都走这一条，条目顺序与时间戳只由本模块决定。
+    """
+    path = Path(path)
+    tmp = path.with_name(path.name + ".rewrite")
+    try:
+        with zipfile.ZipFile(path) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
+            for item in src.infolist():
+                data = transform(item.filename, src.read(item.filename))
+                if data is None:
+                    continue
+                info = zipfile.ZipInfo(item.filename, date_time=FIXED_TIME)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = FIXED_PERMS
+                info.create_system = 3
+                dst.writestr(info, data)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    shutil.move(str(tmp), str(path))
