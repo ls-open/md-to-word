@@ -17,7 +17,7 @@ from md_to_word.utils.skill_utils import split_frontmatter
 from md_to_word.utils.textio import read_text_file
 
 _RE_OPENXML_FENCE = re.compile(
-    r"^(?:```|~~~)\{=openxml\}.*?^(?:```|~~~)\s*$", re.DOTALL | re.MULTILINE
+    r"^(`{3}|~{3})\{=openxml\}.*?^\1\s*$", re.DOTALL | re.MULTILINE
 )
 
 

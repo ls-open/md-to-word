@@ -16,6 +16,7 @@ import yaml
 from html import unescape
 
 from md_to_word.utils.image_syntax import IMAGE_LINE_RE, image_target, parse_image_width
+from md_to_word.utils.masking import fence_marker
 from md_to_word.utils.skill_utils import split_frontmatter
 from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
@@ -745,13 +746,19 @@ class _Reader:
         while i < len(self.lines) and self.lines[i].strip().startswith(">"):
             body.append(_QUOTE_LINE_RE.sub("", self.lines[i]))
             i += 1
-        in_fence = False
+        fence: str | None = None
         for offset, raw in enumerate(body):
             stripped = raw.strip()
-            if stripped.startswith("```"):
-                in_fence = not in_fence
+            # 与内层 _Reader 同一份围栏判据：``` 与 ~~~ 都认、同标记才关。
+            # 以前这里只认 ```，引用块里的 ~~~ 代码会被当成样式行误拦。
+            fm = fence_marker(stripped)
+            if fence is None and fm is not None:
+                fence = fm
                 continue
-            if in_fence:
+            if fm is not None and fm == fence:
+                fence = None
+                continue
+            if fence is not None:
                 continue
             if split_style_line(raw) is not None:
                 raise MarkdownError(start + offset + 1, "reader.quote_style_unsupported")
