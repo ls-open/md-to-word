@@ -22,9 +22,10 @@ from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
     Figure, Footnote, FootnoteRef, Heading, LineBreak, Link, ListBlock, ListItem, Math, Metadata,
     MAX_LIST_LEVEL, PageBreak, Paragraph, Quote, SectionBreak, Strikethrough, Strong, Subscript,
-    Superscript, Table, Text, Toc, Underline, trim_citation_gap,
+    Superscript, Table, Text, Toc, Underline, inline_plain_text, trim_citation_gap,
 )
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
+from md_to_word.spec.constants import is_bibliography_title
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
 from md_to_word.utils.text_syntax import LABEL_CHARS, UNLISTED_ATTR_RE
@@ -591,12 +592,15 @@ class _Reader:
                 if unlisted_m:
                     listed = False
                     raw_title = raw_title[:unlisted_m.start()]
+                inlines = self._inl(raw_title.rstrip().rstrip("#").rstrip())
                 self._append(
                     Heading(
                         level=len(heading.group(1)),
-                        # CommonMark：标题尾部可以写一串 `#` 收尾，它不属于标题文字
-                        inlines=self._inl(raw_title.rstrip().rstrip("#").rstrip()),
+                        inlines=inlines,
                         listed=listed,
+                        bibliography=is_bibliography_title(
+                            inline_plain_text(inlines)
+                        ),
                     )
                 )
                 i += 1

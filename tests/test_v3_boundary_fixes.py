@@ -141,6 +141,10 @@ def test_bibliography_heading_placement_before_appendix(tmp_path: Path) -> None:
         "附录正文内容。\n"
     )
     doc = read_markdown(md_text, citation_keys={"test2024"})
+    from md_to_word.model.document import Heading
+
+    heading = next(block for block in doc.blocks if isinstance(block, Heading))
+    assert heading.bibliography, "文献区标题应在读取阶段打标"
     out_docx = tmp_path / "order.docx"
     write_docx(doc, TPL_BASE, out_docx, citations=engine)
 
