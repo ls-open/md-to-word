@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 
 from md_to_word.i18n import style_examples, t
-from md_to_word.spec.constants import STYLE_MAP
+from md_to_word.spec.constants import HEADING_STYLE_NAMES, STYLE_MAP
 from md_to_word.utils.masking import fence_marker
 
 # `%%` 后必须有空白，再接样式名与正文。空白不挑种类：半角空格、制表符、中文输入法
@@ -22,7 +22,6 @@ from md_to_word.utils.masking import fence_marker
 _STYLE_LINE_RE = re.compile(r"^(?P<indent>\s*)%%\s+(?P<rest>\S.*)$")
 
 # 标题类由 `#` 的个数决定，不接受第二套入口
-_HEADING_STYLES = {"Heading 1", "Heading 2", "Heading 3", "Heading 4", "Heading 5", "Heading 6"}
 
 # 参考文献列表由 .bib + csl 生成，不接受手写清单（否则会与生成结果并存、样式打架）
 GENERATED_STYLES = {"Bibliography"}
@@ -93,7 +92,7 @@ def style_line_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
             issues.append(
                 (i, t("gate.style.unknown_name", lang, name=name, examples=style_examples(lang)))
             )
-        elif resolved in _HEADING_STYLES:
+        elif resolved in HEADING_STYLE_NAMES:
             issues.append((i, t("gate.style.heading_style", lang, name=name)))
         elif resolved in GENERATED_STYLES:
             issues.append((i, t("gate.style.manual_bibliography", lang)))
@@ -137,6 +136,6 @@ def style_line_names(text: str) -> list[tuple[int, str]]:
         if split is None:
             continue
         resolved = resolve_style_name(split[0])
-        if resolved and resolved not in _HEADING_STYLES:
+        if resolved and resolved not in HEADING_STYLE_NAMES:
             found.append((i, resolved))
     return found
