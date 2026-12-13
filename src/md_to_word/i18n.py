@@ -317,21 +317,24 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "pipeline.success": ("Word 文档导出成功: {path}", "Word document written: {path}"),
     "pipeline.numeric_ok": ("数值完整性检查通过。", "Numeric integrity passed."),
+    "pipeline.postflight_unreadable": (
+        "产物中的 {part} 无法解码（{err}），防丢检查无法进行；已中止导出而不是假报通过",
+        "part {part} of the output could not be decoded ({err}); the integrity check cannot "
+        "run, so the export was stopped instead of falsely passing",
+    ),
     "pipeline.numeric_failed": (
         "产物完整性检查未通过：原稿中 {count} 处数值未在产物中找到（{sample}）。",
         "Numeric integrity check failed: {count} value(s) from the manuscript are missing ({sample}).",
     ),
     "pipeline.chinese_failed": (
-        "产物完整性检查未通过：原稿中有 {count} 个汉字没出现在产物里（{sample}）。"
-        "确认无误时可用 --no-postflight 跳过这一查。",
+        "产物完整性检查未通过：原稿中有 {count} 个汉字没出现在产物里（{sample}）。",
         "Content integrity check failed: {count} Chinese character(s) from the manuscript "
-        "never reached the output ({sample}). Use --no-postflight to skip this check.",
+        "never reached the output ({sample}).",
     ),
     "pipeline.latin_failed": (
-        "产物完整性检查未通过：原稿中有 {count} 个英文/拉丁词没出现在产物里（{sample}）。"
-        "确认无误时可用 --no-postflight 跳过这一查。",
+        "产物完整性检查未通过：原稿中有 {count} 个英文/拉丁词没出现在产物里（{sample}）。",
         "Content integrity check failed: {count} Latin-script word(s) from the manuscript "
-        "never reached the output ({sample}). Use --no-postflight to skip this check.",
+        "never reached the output ({sample}).",
     ),
     "pipeline.audit_ok": ("格式对账通过。", "Audit against the format file passed."),
     "pipeline.audit_failed": (
