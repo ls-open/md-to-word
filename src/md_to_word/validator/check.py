@@ -36,7 +36,7 @@ from md_to_word.spec.models import TemplateSpec
 from md_to_word.spec.parser import parse_format
 from md_to_word.preprocessor.blocks import split_style_line, style_line_issues, style_line_names
 from md_to_word.preprocessor.blocks import resolve_style_name
-from md_to_word.template.checks import _has_heading_styleref, missing_styles_for_body
+from md_to_word.template.checks import TOC_CN_BY_LEVEL, _has_heading_styleref, missing_styles_for_body
 from md_to_word.template.core import content_width, max_doc_grid_lines
 from md_to_word.utils.pdf_figure import PDF_SUFFIX, RASTER_SUFFIXES, PdfFigureError, page_count
 from md_to_word.utils.textio import TextDecodeError, read_text_file
@@ -303,8 +303,7 @@ def required_style_issues(
 
     # 显式目录深度：`{{< toc 4 >}}` 就必须有目录四级；隐式 `{{< toc >}}` 的深度
     # 由已声明的目录样式推出来，不需要这条。深度越界由 markers 门禁先拦。
-    toc_names = {1: '目录一级', 2: '目录二级', 3: '目录三级',
-                 4: '目录四级', 5: '目录五级'}
+    toc_names = TOC_CN_BY_LEVEL
     for line_no, line in enumerate(mask_code_fences(body).split('\n'), start_line):
         match = TOC_MARKER_RE.match(line)
         if not match or not match.group('depth'):

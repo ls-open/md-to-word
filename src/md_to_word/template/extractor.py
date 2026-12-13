@@ -49,6 +49,7 @@ from md_to_word.template.tables import (
 )
 from md_to_word.template.checks import (
     REQUIRED_STYLES,
+    TOC_ALL_STYLES,
     TOC_STYLE_GROUP,
     _LINKED_SECTION_TITLES,
 )
@@ -1015,9 +1016,7 @@ def _build_draft(ref: Ref, lang: str) -> tuple[str, int, int]:
         ref.notes += [f'{cn}{colon}{d}' for d in doubt]
 
     emitted_canonical = {canonical for canonical, _, _, _ in emitted}
-    has_toc = any(s in emitted_canonical for s in TOC_STYLE_GROUP) or any(
-        s in emitted_canonical for s in ('TOC 4', 'TOC 5')
-    )
+    has_toc = any(s in emitted_canonical for s in TOC_ALL_STYLES)
     meta = read_header_styles_meta(ref.parts)
     styled = []
     for canonical, cn, sid_norm, cs in emitted:
