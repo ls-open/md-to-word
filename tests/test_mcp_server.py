@@ -544,7 +544,7 @@ def test_mcp_list_presets_speaks_the_requested_language() -> None:
         en = (await server.call_tool("list_presets", {"lang": "en"})).structured_content["result"]
         zh = (await server.call_tool("list_presets", {"lang": "zh"})).structured_content["result"]
 
-        blob = str([(p["name"], p["target"], p["typography"]) for p in en])
+        blob = str([(p["name"], p["target"], p["description"]) for p in en])
         assert not re.search(r"[一-鿿]", blob), blob
         assert any(re.search(r"[一-鿿]", p["name"]) for p in zh)
     asyncio.run(_run())
