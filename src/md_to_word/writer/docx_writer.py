@@ -8,8 +8,7 @@
 
 - 语种与编号默认：`doc_lang` 未传时看正文启发式（`_Writer.__init__`）、
   公式编号默认外观 `_default_eq_format`、交叉引用前缀；
-- 预计算计数：附录识别与公式编号预扫 `_collect_equation_numbers`、
-  参考文献标题识别（`clean_title` 去序号后命中文献标题集）；
+- 预计算计数：附录识别与公式编号预扫 `_collect_equation_numbers`；
 - 块序分流：标题后首段用 First Paragraph（`_paragraph` 的 `_after_heading` 状态机）；
 - 布局决策：题注 keepNext 补写、表注垫片与相邻表分隔、固定行距放松、
   末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片钳制）；
@@ -26,7 +25,7 @@
 
 遗留债务（不在此处偷偷做，见 design.md §2.35）：
 语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）；
-附录编号预计算入模型；参考文献触发改 reader 打标。
+附录编号预计算入模型。
 """
 
 from __future__ import annotations
@@ -70,7 +69,7 @@ from md_to_word.preprocessor.markers import (
     toc_xml,
 )
 from md_to_word.utils.docx_decor import clear_decor_container, write_decor_container
-from md_to_word.spec.constants import BIBLIOGRAPHY_TITLES, TWIPS_PER_CM
+from md_to_word.spec.constants import TWIPS_PER_CM
 from md_to_word.template.core import (
     _PPR_ORDER,
     _RPR_ORDER,
@@ -916,10 +915,7 @@ class _Writer:
         paragraph = self._new_paragraph(style_name)
         self.inlines(paragraph, block.inlines)
         self._after_heading = True
-        clean_title = re.sub(
-            r"^[0-9一二三四五六七八九十第\s.、章节節附录附錄]+", "", _plain_text(block.inlines).strip()
-        ).strip()
-        if clean_title in BIBLIOGRAPHY_TITLES:
+        if block.bibliography:
             self._write_bibliography()
 
     def _paragraph(self, block: Paragraph) -> None:

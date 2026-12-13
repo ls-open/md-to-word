@@ -212,6 +212,7 @@ class Heading:
     level: int
     inlines: list[Inline] = field(default_factory=list)
     listed: bool = True
+    bibliography: bool = False  # 标题是文献区标题：写出器在此之后插入文献表
 
 
 @dataclass
