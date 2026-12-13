@@ -289,6 +289,12 @@ class _Writer:
         self._compact_style = self._style_name("Compact")
         self._footnote_ids: dict[str, int] = {}
         self._eq_numbers: dict[str, tuple[str, int, bool]] = {}  # 标签 → (章号/附录标识, 序号, 是否附录)
+        # 测宽类缓存：样式表在写出期间不变、编号预扫（_collect_equation_numbers）后不变；
+        # 每式重测最宽编号曾是 O(n²)（47c4fc6 引入），现只算一次。None 表示未算。
+        self._widest_eq_em: float | None = None
+        self._body_font_pt_cache: float | None = None
+        self._body_spacing_cache = None
+        self._body_spacing_cached = False
         self._last_paragraph = None  # 最近写入的段落，keepNext 要往上补
         self._bibliography_written = False  # 文献表只在「参考文献标题」后写一次
         self.no_row_split = no_row_split  # 表格行是否禁止跨页断开（要求文件写「行不跨页」）
@@ -675,7 +681,14 @@ class _Writer:
         return self._style_object("Body Text") or self._style_object("Normal")
 
     def _body_text_font_size_pt(self) -> float:
-        """公式段落实际继承的字号：样式链 → docDefaults，而不是反过来。"""
+        """公式段落实际继承的字号：样式链 → docDefaults，而不是反过来（结果缓存）。"""
+        if self._body_font_pt_cache is not None:
+            return self._body_font_pt_cache
+        pt = self._measure_body_text_font_size_pt()
+        self._body_font_pt_cache = pt
+        return pt
+
+    def _measure_body_text_font_size_pt(self) -> float:
         style = self._body_text_style()
         seen: set[int] = set()
         while style is not None and id(style) not in seen:
@@ -712,20 +725,34 @@ class _Writer:
                 total += 0.6
         return total
 
+    def _widest_number_em(self) -> float:
+        """全文最宽编号（em）：编号预扫后不变，算一次缓存（曾 O(n²)）。"""
+        if self._widest_eq_em is None:
+            self._widest_eq_em = max(
+                (self._number_width_em(self._render_eq_number(*parts))
+                 for parts in self._eq_numbers.values()),
+                default=1.5,
+            )
+        return self._widest_eq_em
+
     def _equation_number_cell_twips(self, content_width_twips: int) -> int:
         """右列编号的宽度：取全文最宽编号，再加半字呼吸位。"""
         font_pt = self._body_text_font_size_pt()
-        widest = max(
-            (self._number_width_em(self._render_eq_number(*parts))
-             for parts in self._eq_numbers.values()),
-            default=1.5,
-        )
+        widest = self._widest_number_em()
         cell = int(round((widest + 1.0) * font_pt * 20))
         cell = max(cell, int(round(1.5 * font_pt * 20)))
         return min(cell, max(1, content_width_twips // 3))
 
     def _effective_body_spacing(self):
-        """Body Text 实际生效的段距元素：样式链上的第一处 spacing，找不到才看 docDefaults。"""
+        """Body Text 实际生效的段距元素（结果缓存；元素对象只读不写，共享安全）。"""
+        if self._body_spacing_cached:
+            return self._body_spacing_cache
+        self._body_spacing_cache = self._measure_body_spacing()
+        self._body_spacing_cached = True
+        return self._body_spacing_cache
+
+    def _measure_body_spacing(self):
+        """样式链上的第一处 spacing，找不到才看 docDefaults。"""
         style = self._body_text_style()
         seen: set[int] = set()
         while style is not None and id(style) not in seen:
