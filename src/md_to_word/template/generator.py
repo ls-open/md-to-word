@@ -163,7 +163,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
                 clear_color_theme_attrs(color_el)
         logger.debug(' ✓ Hyperlink: 已设为黑色（取消下划线）')
     except KeyError:
-        pass
+        logger.warning('底模缺少 Hyperlink 样式：链接将沿用底模默认外观（黑色无下划线不生效）')
 
     # 清除 Caption 基样式的斜体：底模的 Caption 基样式带 italic，
     # Image Caption 和 Table Caption 继承它，导致 bold+italic 叠加
@@ -172,7 +172,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
         caption_style.font.italic = False
         logger.debug(' ✓ Caption: 已清除斜体（影响 Image Caption / Table Caption）')
     except KeyError:
-        pass
+        logger.warning('底模缺少 Caption 样式：图表题注可能带底模斜体')
 
     # 清除 Abstract 样式的 keepNext/keepLines：
     # 结构化摘要分段后，各段 keepNext 串成"必须同页"的传递链（AbstractTitle → 各段 → Keywords），
@@ -190,7 +190,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
             if removed:
                 logger.debug(f' ✓ Abstract: 已清除 {" / ".join(removed)}（结构化摘要分段不再触发首页分页）')
     except KeyError:
-        pass
+        logger.warning('底模缺少 Abstract 样式：结构化摘要分段可能触发首页分页')
 
     for style_el in doc.styles._element:
         style_id = style_el.get(W('styleId'))
