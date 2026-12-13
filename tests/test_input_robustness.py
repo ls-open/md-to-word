@@ -449,3 +449,25 @@ def test_html_comments_do_not_shift_line_numbers(tmp_path: Path) -> None:
     assert any("第 8 行" in e and "代码块" in e for e in result.errors), result.errors
     assert not any("公式" in e for e in result.errors), result.errors
     assert not (tmp_path / "o.docx").exists()
+
+
+def test_mixed_fence_markers_do_not_close_early() -> None:
+    """异标记不关围栏：~~~ 开、``` 行是代码内容，三层结论一致（2026 统一判据）。"""
+    from md_to_word.model.reader import read_markdown
+    from md_to_word.preprocessor.blocks import style_line_names
+    from md_to_word.utils.masking import mask_code_fences, unclosed_code_fence_line
+
+    md = "~~~\ncode\n```\n%% 乱写样式 测试\n~~~\n正文。\n"
+    assert unclosed_code_fence_line(md) is None
+    assert "%% 乱写样式" not in mask_code_fences(md)
+    assert style_line_names(md) == []
+    doc = read_markdown(md)
+    assert any(getattr(b, "value", "").find("%% 乱写样式") >= 0 for b in doc.blocks)
+
+
+def test_quote_tilde_fence_is_not_a_style_line() -> None:
+    """引用块内的 ~~~ 围栏与 ``` 同等：围栏内的 %% 行是代码，不拦截。"""
+    from md_to_word.model.reader import read_markdown
+
+    doc = read_markdown("> ~~~\n> %% 摘要 正文内容\n> ~~~\n")
+    assert len(doc.blocks) == 1
