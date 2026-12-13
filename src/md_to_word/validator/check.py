@@ -444,7 +444,9 @@ def validate_manuscript(
             return report
         try:
             spec = parse_format(fmt_text, lang=lang)
-        except Exception as e:
+        except ValueError as e:
+            # 解析器对用户写错只抛 ValueError；其他异常是工具缺陷，必须冒出去，
+            # 不能伪装成「格式文件写错」。
             report.valid = False
             report.error(
                 "gate.format.parse_failed",

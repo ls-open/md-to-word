@@ -32,6 +32,7 @@ from md_to_word.config import (
 from md_to_word.diagnostics import Diagnostic
 from md_to_word.i18n import join_terms, resolve_lang, t
 from md_to_word.preprocessor.cleaner import strip_html_comments
+from md_to_word.spec.models import TemplateSpec
 from md_to_word.spec.parser import parse_format
 from md_to_word.template.builder import build_template
 from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
@@ -281,6 +282,19 @@ def _read_user_text(
     if warn_fallback:
         _note_encoding(label_key, encoding, res, file=path)
     return text
+
+
+def _parse_format_spec(fmt_content: str, res: ExportResult) -> Optional[TemplateSpec]:
+    """解析格式文本，供「文档语言」与字体提醒使用；写错时返回 None。
+
+    None 不是回退默认版式：预检会把同一次解析失败报成带行号的诊断，
+    `--no-check` 时模板生成会抛 TemplateError。两条路都硬失败，这里只负责
+    在不重复报错的前提下取到元信息。
+    """
+    try:
+        return parse_format(fmt_content, lang=res.lang)
+    except ValueError:
+        return None
 
 
 def resolve_format(
@@ -556,10 +570,7 @@ def run_validation(options: ExportOptions) -> ExportResult:
 
     # 格式文件的「校对语言」与导出路径同权：预检报告里的 doc_lang 必须就是正式导出
     # 会采用的那个值，否则 Agent 会拿它去选 CSL / 交叉引用前缀 / 公式编号外观。
-    try:
-        spec = parse_format(fmt_content, lang=res.lang)
-    except ValueError:
-        spec = None
+    spec = _parse_format_spec(fmt_content, res)
     doc_lang = _apply_format_lang(res, doc_lang, spec, fmt_file)
 
     # 底模这条路不排版也能验的项：文件能不能读、切点是否唯一、节数够不够。
@@ -793,16 +804,10 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                   t("pipeline.output_is_dependency", res.lang, path=out_p), file=out_p)
             return res
 
-    # 格式文件写错时预检会给出带行号的原因；这里读不出就置 None——后续所有
-    # spec 使用点都有守卫，且 build_template 会把同一次解析错误推倒重报
-    # （TemplateError → pipeline.format_template_failed），不会用默认版式导出。
     # 顺带定下本次的**文档语言**：格式的 `校对语言：` 优先，没有才用正文判定。
     # 否则英文稿里一段长中文引文会把 CSL、交叉引用前缀、公式编号外观一起翻成中文，
     # 而 `--preset en-nature` 只换了版式，正文里却印着「式（1）」和 GB/T 文献表。
-    try:
-        spec = parse_format(fmt_content, lang=res.lang)
-    except ValueError:
-        spec = None
+    spec = _parse_format_spec(fmt_content, res)
     # 个别规范字体（尤其公文的「方正小标宋简体」）不是系统自带。缺字体时 Word 会
     # 静默替换，用户只看「导出成功」发现不了；这里至少提前说一句。
     if spec:

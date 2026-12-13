@@ -243,6 +243,22 @@ def test_yaml_errors_carry_a_line_and_non_mapping_is_reported(tmp_path: Path) ->
     assert any(d.code == "gate.yaml.not_mapping" for d in report.diagnostics)
 
 
+def test_parser_bug_is_not_reported_as_a_format_error(tmp_path: Path, monkeypatch) -> None:
+    """解析器只把 ValueError 归因给用户；其他异常是工具缺陷，不能被预检吞掉。"""
+    from md_to_word.validator import check as check_mod
+
+    manuscript = _md(tmp_path, "# 一\n\n正文。\n")
+    fmt = tmp_path / "format.txt"
+    fmt.write_text("正文：宋体 小四\n", encoding="utf-8")
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("parser bug")
+
+    monkeypatch.setattr(check_mod, "parse_format", boom)
+    with pytest.raises(RuntimeError, match="parser bug"):
+        validate_manuscript(manuscript, spec_path=fmt, lang="zh")
+
+
 def test_non_mapping_yaml_is_reported_even_without_preflight(tmp_path: Path, capsys) -> None:
     """`--no-check` 关掉预检后，导出自己的 YAML 读取也要给同一条结论，
     不能换一套措辞，更不能在列表上崩成内部错误。"""
