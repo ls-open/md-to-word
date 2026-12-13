@@ -502,7 +502,7 @@ in print preview.
 | What you have | What to do |
 |:--|:--|
 | An empty directory, and you want to see output first | `md-to-word init` writes a complete preset as `format.txt` plus a `hello.md` that exports as-is; edit from there |
-| A reference `.docx` template (existing feature, see §6) | `md-to-word-template reference.docx -o format.txt` reverse-engineers a draft; **items it can read but not express are listed at its end**; hand-applied direct formatting is invisible — compare against the original line by line |
+| A reference `.docx` template  | `md-to-word-template reference.docx -o format.txt` reverse-engineers a draft; **items it can read but not express are listed at its end**; hand-applied direct formatting is invisible — compare against the original line by line |
 | Format instructions in text or given verbally | fill in whatever the user stated explicitly; derive and fill the unmentioned required fields of the same set per §3.5 |
 | Nothing at all | use a built-in preset, export a standard `.docx` first, then adjust from feedback |
 
@@ -629,7 +629,7 @@ The style template is generated fresh on every export; styles come from the form
 - Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` with line-numbered errors. Add `--json` for CI or agents.
 - A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
 
-A `.docx` supplied by an institution, university or journal has two existing-material options (see §6):
+A `.docx` supplied by an institution, university or journal has two ways:
 
 - **Styles only** — read it into a format file and export as usual (below).
 - **Keep its cover too** — use that `.docx` as the base and pour the body in with `--base-template`.
@@ -687,10 +687,6 @@ chapter headers are collected in §9. The `--base-template` path lives there too
 
 ## 6. Capability limits
 
-**Reverse-engineering and base-template injection stay as they are**: the existing features are
-retained and will not be extended further; defects in the current implementation are still fixed.
-See §5.1 for what reverse-engineering reads and §9.3 for base-template cutting and refusal rules.
-
 **Fonts and the opening environment**: a `.docx` records font *names*, not the fonts themselves;
 what the reader sees depends on the machine that opens the file. The presets declare the fonts
 found on Chinese Windows + Microsoft Word (SimSun/SimHei/FangSong/KaiTi, Times New Roman; PMingLiU
@@ -712,7 +708,7 @@ field; different odd/even pages and a different first page, per-section page num
 margins, column-width ratios); native OMML equations and cross-references; figures and captions;
 `.bib` + CSL references; inline formatting (`**bold**`, `*italic*`, `~~strike~~`, `[text]{.underline}`,
 `^sup^`, `~sub~`, inline code, links); three-level lists and lists inside block quotes; footnotes;
-and preserving existing `.docx` covers/front matter via `--base-template` (§9.3, see above).
+and preserving existing `.docx` covers/front matter via `--base-template` (§9.3).
 
 **Sort the responsibility first**: the three tables below separate what this tool deliberately does
 not do, what Word/the format itself limits, and what is a configurable design parameter. Rows marked
@@ -848,7 +844,7 @@ Three-line tables and repeating header rows: §2.4 and §3.1.
 
 A cover is usually a set (Chinese/English cover, originality statement, authorisation), and `format.txt` cannot express absolute positioning, text boxes or exact alignment in a fixed line grid. Three routes:
 
-1. `--base-template` (see §6): keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
+1. `--base-template` : keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
 2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}` (or the name your format file declares); confirm first that this is allowed.
 3. Merge the cover in Word after export. Never paste an existing cover into the output: same-named styles are redefined and the body follows.
 

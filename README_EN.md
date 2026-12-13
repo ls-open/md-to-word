@@ -98,7 +98,7 @@ Add to your `mcpServers` configuration (`uvx` runs in an isolated virtual enviro
 
 ### Existing Word Templates
 
-When you already hold a school or institutional `.docx` template, you can keep its cover (body injected into the base) or reverse-engineer a format draft from it; both routes stay as they are and will not be extended — see manual §6 and §9.3.
+When you already hold a school or institutional `.docx` template, you can keep its cover (body injected into the base) or reverse-engineer a format draft from it — see manual §9.3.
 
 ---
 
