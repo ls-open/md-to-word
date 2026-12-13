@@ -1,11 +1,33 @@
 """md_to_word.writer.docx_writer — 文档模型 → .docx。
 
-这是自研写出器：只做机械映射，不做任何判断——样式名、段落顺序、表格线宽
+这是自研写出器：主体是机械映射——样式名、段落顺序、表格线宽
 这些决定在读取阶段和格式契约里已经定完。写出一层如果再"猜"，就等于把判据藏到了渲染里。
+
+但有几类判断在写出时才算得出来（模板样式链、最终 sectPr、全文编号预扫），
+它们是**明列的例外**，不在此假装不存在：
+
+- 语种与编号默认：`doc_lang` 未传时看正文启发式（`_Writer.__init__`）、
+  公式编号默认外观 `_default_eq_format`、交叉引用前缀；
+- 预计算计数：附录识别与公式编号预扫 `_collect_equation_numbers`、
+  参考文献标题识别（`clean_title` 去序号后命中文献标题集）；
+- 块序分流：标题后首段用 First Paragraph（`_paragraph` 的 `_after_heading` 状态机）；
+- 布局决策：题注 keepNext 补写、表注垫片与相邻表分隔、固定行距放松、
+  末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片钳制）；
+- 结构合成：建未收录标题样式、建列表编号定义、`_adopt_style` 直接格式叠加；
+- 测量回退：`_body_text_style` 的 Body Text→Normal、`_list` 的 Body Text→Compact
+  （量的是模板链，找不到才回退，`_body_text_font_size_pt` 已有 11pt 兜底）；
+  `_new_paragraph` 的名单参数本身不回退——名单即契约。
 
 能力边界由 `block()` / `inline()` 的 `isinstance` 分派表达：遇到没实现的结构抛
 `UnsupportedFeature` 并说清楚缺什么，**不做静默降级**——悄悄写成一个普通段落，比直接
-失败更难查。
+失败更难查。例外清单之外的缺失（模板缺样式、空表）同样抛 `UnsupportedFeature`，
+不退 Normal。引用块默认 `Block Text`、脚注默认 `Footnote Text` 是「未指定
+样式」的契约默认，不是回退。
+
+遗留债务（不在此处偷偷做，见 design.md §2.32 同批记录）：
+语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）；
+引文空格裁剪上移 reader 并合并两套实现、补脚注路径；
+附录编号预计算入模型；参考文献触发改 reader 打标。
 """
 
 from __future__ import annotations
@@ -904,11 +926,17 @@ class _Writer:
             style = "First Paragraph" if self._after_heading else "Body Text"
         self._after_heading = False
         chapter_level = style in self.header_styles
-        # 样式在模板里不存在时退回 Normal：预检本该拦住，走到这里说明门禁被关掉了，
-        # 此时宁可降级排版，也不要 KeyError 中断整份稿件的导出。
-        paragraph = self._new_paragraph(
-            "Heading 1" if chapter_level else (self._style_name(style) or "Normal")
-        )
+        # 样式在模板里不存在时抛错，不退 Normal：预检本该拦住（validator
+        # required_style_issues），走到这里说明门禁被关掉或模板漏配——
+        # 静默退回普通段落会让产物看起来正常、格式却没映射上（见文件头例外清单）。
+        if chapter_level:
+            paragraph = self._new_paragraph("Heading 1")
+        elif self._style_name(style) is None:
+            raise UnsupportedFeature(
+                t("writer.style_missing", self.lang, style=style)
+            )
+        else:
+            paragraph = self._new_paragraph(style)
         self._last_paragraph = paragraph
         self.inlines(paragraph, block.inlines)
         if chapter_level:
@@ -1114,10 +1142,18 @@ class _Writer:
         rows = len(block.rows) + (1 if block.header else 0)
         cols = len(block.header) if block.header else (len(block.rows[0]) if block.rows else 0)
         if not rows or not cols:
-            return
+            # 读取器正常不会产空表；静默跳过等于丢内容，必须抛错（见文件头）。
+            raise UnsupportedFeature(
+                t("writer.empty_table", self.lang)
+            )
         self._separate_from_previous_table()
         table = self.docx.add_table(rows=rows, cols=cols)
-        table.style = self._style_object("Table")
+        table_obj = self._style_object("Table")
+        if table_obj is None:
+            raise UnsupportedFeature(
+                t("writer.style_missing", self.lang, style="Table")
+            )
+        table.style = table_obj
         table.autofit = block.widths is None
 
         cell_style = self._style_name("Compact")
@@ -1546,12 +1582,19 @@ class _Writer:
         return f"{prefix}{self._render_eq_number(*parts)}"
 
     def _new_paragraph(self, style: str | None = None):
-        """按样式名新建段落；赋样式对象可省去 python-docx 的按名查表。"""
+        """按样式名新建段落；赋样式对象可省去 python-docx 的按名查表。
+
+        名单写错是契约错误：抛 `UnsupportedFeature`，不退 Normal（见文件头）。
+        None 表示不赋样式（调用方已决定用默认段落），不属回退。
+        """
         paragraph = self.docx.add_paragraph()
         if style:
-            obj = self._style_object(style) or self._style_object("Normal")
-            if obj is not None:
-                paragraph.style = obj
+            obj = self._style_object(style)
+            if obj is None:
+                raise UnsupportedFeature(
+                    t("writer.style_missing", self.lang, style=style)
+                )
+            paragraph.style = obj
         return paragraph
 
     def _style_object(self, name: str):

@@ -99,17 +99,9 @@ npx skills add ls-open/md-to-word
 
 ---
 
-### 现成 Word 模板支持
+### 已有 Word 模板
 
-- **反推格式声明**：从已有 `.docx` 模板反推 `format.txt`：
-  ```bash
-  md-to-word-template 模板.docx -o format.txt
-  ```
-- **正文灌入底模**：原样保留学校或单位模板的封面与授权书：
-  ```bash
-  md-to-word 论文.md -f format.txt --base-template 模板.docx --keep-until 作者签名 -o 论文.docx
-  ```
-  `--keep-until` 写你想保留的**最后一行**（含这一行）；单节和多节底模都在这一段之后切开，想留整页就写这一页的最后一行，想留整节用 `--cover-sections N`。底模与格式的兼容模式、镜像边距、标点压缩、奇偶页设置必须一致，不一致会直接拒绝。
+已有学校/单位 `.docx` 模板时，可保留其封面（正文灌入底模）或从中反推格式草稿；现有功能保持现状、不再扩展，规则与边界见手册 §6 与 §9.3。
 
 ---
 
