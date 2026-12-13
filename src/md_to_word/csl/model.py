@@ -1055,6 +1055,12 @@ class FormatNumber:
             return len(first)
 
         range_format = self.get_root().get_option('page-range-format')
+        # 末页缩写（`321-8`）先补成与首页等长；位数更多说明没有公共前缀。
+        if range_format and first.isdigit() and last.isdigit():
+            if len(last) < len(first):
+                last = first[:len(first) - len(last)] + last
+            elif len(last) > len(first):
+                return last
         common = find_common(first, last)
 
         if range_format in ('chicago', 'chicago-15', 'chicago-16'):
@@ -1064,7 +1070,7 @@ class FormatNumber:
             first_number = int(m.group())
             if first_number < 100 or first_number % 100 == 0:
                 range_format = 'expanded'
-            elif len(first) >= 4 and common < 2:
+            elif range_format != 'chicago-16' and len(first) >= 4 and common < 2:
                 range_format = 'expanded'
             elif first_number % 100 in range(1, 10):
                 range_format = 'minimal'
@@ -1072,17 +1078,12 @@ class FormatNumber:
                 range_format = 'minimal-two'
 
         if range_format == 'expanded':
-            # `321-8` → `321-328`：把起始页的公共前缀补到末页。
             return pad_expanded_page_end(first, last)
         if range_format == 'minimal':
             if len(first) != len(last) or common == len(last):
                 return last
             return last[common:]
         if range_format == 'minimal-two':
-            if len(last) < 2:
-                last = first[:2 - len(last)] + last
-            if len(first) != len(last):
-                return last
             keep = max(0, min(common, len(last) - 2))
             return last[keep:]
         return last
