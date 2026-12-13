@@ -735,3 +735,22 @@ def test_yaml_bool_string_is_read_at_face_value(template: Path, tmp_path: Path) 
     out = write_docx(model, template, tmp_path / "s.docx")
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
     assert "（1）" in xml and "（1-1）" not in xml
+
+
+def test_footnote_literal_placeholder_collision_fails_loudly(template: Path, tmp_path: Path) -> None:
+    """脚注正文的字面 {{L0}} 与真链接占位同形时硬失败，不许把字面换成 rId 印出。"""
+    from md_to_word.writer.docx_writer import UnsupportedFeature
+
+    model = read_markdown(
+        "# 一\n\n正文。[^1]\n\n[^1]: 备注字面 {{L0}} 与 [链接](https://example.com) 并存。\n"
+    )
+    with pytest.raises(UnsupportedFeature):
+        write_docx(model, template, tmp_path / "fn.docx")
+
+
+def test_pua_escape_placeholder_never_eats_literal_pua(template: Path, tmp_path: Path) -> None:
+    """原文含 U+E000 字面而同段有 \\* 转义时，字面 PUA 字符须原样保留。"""
+    model = read_markdown("甲\\*乙丙丁\n")
+    out = write_docx(model, template, tmp_path / "pua.docx")
+    _, text = _facts(out)
+    assert "甲*乙丙丁" in text, text

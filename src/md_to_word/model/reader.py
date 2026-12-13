@@ -128,6 +128,11 @@ def _protect_escapes(text: str, taken: int = 0) -> tuple[str, dict[str, str]]:
     if "\\" not in text:
         return text, {}
     hold: dict[str, str] = {}
+    # 起始码位顺延 taken 之外再避开原文已有的 PUA 字符：原文含 U+E000 一类
+    # 字符时，_restore 会把它们误当占位符换掉（实测可复现的串字）。
+    base = ord(_ESCAPE_HOLD) + taken
+    while base + len(hold) < 0x110000 and chr(base + len(hold)) in text:
+        base += 1
     out: list[str] = []
     i = 0
     while i < len(text):
@@ -151,7 +156,7 @@ def _protect_escapes(text: str, taken: int = 0) -> tuple[str, dict[str, str]]:
         m = _ESCAPE_RE.match(text, i)
         if m:
             literal = _TEXT_ESCAPES[m.group(2)] if m.group(2) else m.group(1)
-            placeholder = chr(ord(_ESCAPE_HOLD) + taken + len(hold))
+            placeholder = chr(base + len(hold))
             hold[placeholder] = literal
             out.append(placeholder)
             i = m.end()
