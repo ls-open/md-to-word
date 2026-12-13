@@ -507,7 +507,7 @@ in print preview.
 | Format instructions in text or given verbally | fill in whatever the user stated explicitly; derive and fill the unmentioned required fields of the same set per §3.5 |
 | Nothing at all | use a built-in preset, export a standard `.docx` first, then adjust from feedback |
 
-Built-in presets: `zh-academic` (Chinese default), `zh-tw-academic` (Traditional Chinese: `PMingLiU`
+Built-in presets: `zh-academic` (Chinese default), `zh-thesis` (generic degree thesis: 22-line grid, double-line chapter header, dot-leader TOC; adjust to the school's rules), `zh-tw-academic` (Traditional Chinese: `PMingLiU`
 body, `Microsoft JhengHei` headings, `zh-TW` proofing, no punctuation compression), `zh-report`
 (modern technical report, demonstration layout: the level-1 heading carries a brand colour —
 drop the colour for formal reports), `zh-gb9704` (GB/T 9704-2012 official-document body: A4,
@@ -835,6 +835,8 @@ examples. The tag is a stable category identifier; the text after it says which 
 ## 9. Theses
 
 ### 9.1 What a thesis has that a journal paper does not
+
+Start from the `zh-thesis` preset and adjust it to the school's rules; the rest of this section covers each part.
 
 Covers, originality statements and the English cover: §9.2–§9.3. Roman front-matter numbers and a
 body starting at 1: §9.4 (syntax in §2.5). TOC and double-ruled chapter headers: §2.5; what enters

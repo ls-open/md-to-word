@@ -43,7 +43,7 @@ md-to-word hello.md -o hello.docx
   `文档标题 / 一级标题 / 正文 / 首段 / 普通` 永远必填，表格、图、摘要、目录、参考文献这些
   **用到了就必须保留**，缺了预检会指出。每条样式行的对齐、行距、缩进也要写全（没写的字段会让
   导出在模板生成阶段报错，并指出缺哪一项）。
-- **只要一个通用的规范**：`--preset zh-academic`（中文期刊）、`zh-tw-academic`（繁體）、
+- **只要一个通用的规范**：`--preset zh-academic`（中文期刊）、`zh-thesis`（学位论文通用版式，按学校要求改）、`zh-tw-academic`（繁體）、
   `zh-report`（现代技术报告，演示版式带品牌色）、`zh-gb9704`（党政机关公文正文版式，不含红头/版记）、
   `en-nature`（通用英文期刊单栏，id 为历史命名）、`en-apa-student`（APA 7 学生论文）。
 - **手上有学校给的 `.docx`**：`--base-template 学校模板.docx --keep-until "作者签名"`

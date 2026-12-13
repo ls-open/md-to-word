@@ -49,8 +49,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Format file (.txt); without it, only a format.txt beside the manuscript is used, else a preset",
     ),
     "cli.preset": (
-        "内置格式预设：zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
-        "Built-in preset: zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
+        "内置格式预设：zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
+        "Built-in preset: zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
     ),
     "cli.lang": ("消息语言：auto=按稿件语种 / zh / en", "Message language: auto / zh / en"),
     "cli.validate_only": (
@@ -102,8 +102,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "init.directory": ("目标目录（默认当前目录）", "Target directory (default: current)"),
     "init.preset": (
-        "内置格式预设：zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student（默认按语种）",
-        "Built-in preset: zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student (default: by language)",
+        "内置格式预设：zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student（默认按语种）",
+        "Built-in preset: zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student (default: by language)",
     ),
     "init.force": ("覆盖已存在的同名文件", "Overwrite existing files"),
     "init.done": (
@@ -115,7 +115,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Workflow and full vocabulary: md-to-word --guide",
     ),
     "init.preset_missing": (
-        "未找到预设: {name}\n  内置预设是 zh-academic、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student；也可以直接给一份自定义格式文件。",
+        "未找到预设: {name}\n  内置预设是 zh-academic、zh-thesis、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student；也可以直接给一份自定义格式文件。",
         "Preset not found: {name}\n  Built-in presets are zh-academic, zh-tw-academic, zh-report, zh-gb9704, en-nature, and en-apa-student.",
     ),
     "init.exists": (
