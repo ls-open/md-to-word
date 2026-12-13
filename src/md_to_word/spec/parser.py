@@ -37,7 +37,7 @@ from md_to_word.utils.section_syntax import ROLE_NAME_RE
 _S = "style"
 _T = "table"
 
-_INDENT_UNITS = {"字符": "chars", "字": "chars", "chars": "chars", "英寸": "pt", "in": "pt", "inch": "pt"}
+_INDENT_UNITS = {"字符": "chars", "chars": "chars", "英寸": "pt", "in": "pt"}
 _SZ_ALT = "|".join(sorted(SIZE_MAP, key=len, reverse=True))
 _SIZE_PAT = rf"(?P<sz>{_SZ_ALT})|(?P<num>\d+(?:\.\d+)?)pt"
 _SIZE_RE = re.compile(_SIZE_PAT, re.IGNORECASE)
@@ -153,17 +153,17 @@ _CLAUSE_TABLE: list[tuple[str, re.Pattern, Callable]] = [
     # ── 缩进（唯一正典：首行缩进N字符/首行缩进0 / 悬挂缩进0.5英寸 / indent Nchars / indent 0） ──
     (
         _S,
-        re.compile(r"(?:首行缩进|indent)(?P<v>\d+(?:\.\d+)?)(?P<u>字符|字|英寸|in|inch|chars)?", re.I),
+        re.compile(r"(?:首行缩进|indent)(?P<v>\d+(?:\.\d+)?)(?P<u>字符|英寸|in|chars)?", re.I),
         lambda p, m, d: _set_indent(p, m, d, "首行缩进"),
     ),
     (
         _S,
-        re.compile(r"(?:悬挂缩进|hanging-indent)(?P<v>\d+(?:\.\d+)?)(?P<u>字符|字|英寸|in|inch|chars)?", re.I),
+        re.compile(r"(?:悬挂缩进|hanging-indent)(?P<v>\d+(?:\.\d+)?)(?P<u>字符|英寸|in|chars)?", re.I),
         lambda p, m, d: _set_indent(p, m, d, "悬挂缩进"),
     ),
     (
         _S,
-        re.compile(r"(?:左缩进|left-indent)(?P<v>\d+(?:\.\d+)?)(?P<u>字符|字|chars)?", re.I),
+        re.compile(r"(?:左缩进|left-indent)(?P<v>\d+(?:\.\d+)?)(?P<u>字符|chars)?", re.I),
         lambda p, m, d: _set_once(p, "left_indent_chars", float(m.group("v")), "左缩进/left_indent", d),
     ),
     # ── 边框 ──
@@ -172,7 +172,7 @@ _CLAUSE_TABLE: list[tuple[str, re.Pattern, Callable]] = [
         _S,
         re.compile(
             r"(?:下边框|border-bottom-)"
-            r"(?P<k>单线|双线|等宽双线|上细下粗|上粗下细|三线|single|double|even-double|thin-thick|thick-thin|triple)",
+            r"(?P<k>单线|双线|等宽双线|上粗下细|三线|single|double|even-double|thick-thin|triple)",
             re.I,
         ),
         lambda p, m, d: _set_once(p, "bottom_border", _BOTTOM_BORDER_KIND[m.group("k").lower()], "边框", d),
@@ -771,7 +771,7 @@ def _line_doc_grid(spec: TemplateSpec, desc: str, lineno: int) -> None:
 # BOTTOM_BORDER_STYLE 按它取 OOXML 线型）
 _BOTTOM_BORDER_KIND = {
     "单线": "single", "single": "single",
-    "双线": "double", "上细下粗": "double", "double": "double", "thin-thick": "double",
+    "双线": "double", "double": "double",
     "等宽双线": "even", "even-double": "even",
     "上粗下细": "thickThin", "thick-thin": "thickThin",
     "三线": "triple", "triple": "triple",
@@ -782,8 +782,8 @@ _BOTTOM_BORDER_KIND = {
 
 def _line_equation_number(spec: TemplateSpec, desc: str, lineno: int) -> None:
     """公式编号放在哪：`右侧`（默认，靠版心右边）或 `紧跟`（公式后面）。"""
-    value = {"右侧": "right", "右对齐": "right", "right": "right",
-             "紧跟": "inline", "紧随": "inline", "inline": "inline"}.get(desc.strip().lower())
+    value = {"右侧": "right", "right": "right",
+             "紧跟": "inline", "inline": "inline"}.get(desc.strip().lower())
     if value is None:
         raise _bad_value(
             lineno, "公式编号/Equation Number", desc,

@@ -128,9 +128,9 @@ manuscript, or a target `.docx` worth reverse-engineering.
    compare the draft against the original: it reads the styles part only, so hand-tuned direct
    formatting is neither read nor listed. Products exported by this tool are refused.
 
-Each property has exactly one accepted spelling (Simplified Chinese or English — Traditional Chinese
-key names are not accepted in `format.txt`, even for `zh-TW` manuscripts); anything else is a hard
-error with a line number (manual §3.1). `format.txt` in these instructions means *the format file* —
+Each property has one canonical spelling in Chinese and one in English (Traditional Chinese
+key names are not accepted in `format.txt`, even for `zh-TW` manuscripts); synonyms and anything
+else are hard errors with a line number (manual §3.1). `format.txt` in these instructions means *the format file* —
 any filename works, `-f` takes it.
 
 `bibliography:` accepts BibTeX / BibLaTeX (`.bib`) **or CSL-JSON** (Zotero, Mendeley and Crossref

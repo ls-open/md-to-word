@@ -407,7 +407,7 @@ Three rules:
 `Body Text: Times New Roman 12pt #bold` the `#bold` is reported as an unknown word (the only
 in-line use of `#` is colour, `color#1F4E79`).
 
-### 3.1 Vocabulary (one spelling per property)
+### 3.1 Vocabulary (one canonical spelling per property per language)
 
 A style line has the form `<style name>: <property 1> <property 2> …` (either `:` or the full-width
 `：` works). **Keywords accept Simplified Chinese and English only — Traditional Chinese key names are

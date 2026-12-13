@@ -107,3 +107,18 @@ def test_spec_level_setting_parses_identically(name: str) -> None:
         "table": "table",
     }[name]
     assert getattr(zh, field) == getattr(en, field)
+
+
+# 同值别名只保留「手册承诺过 / 测试钉过」的写法；其余一律报错。
+# 已删：页码格式 arabic、公式编号 右对齐/紧随、缩进 字/inch、下边框 上细下粗/thin-thick。
+@pytest.mark.parametrize("text", [
+    "公式编号：右对齐",
+    "公式编号：紧随",
+    "正文：宋体 小四 不加粗 不倾斜 两端对齐 行距1.5倍 段前0磅 段后0磅 首行缩进2字",
+    "参考文献：宋体 小四 不加粗 不倾斜 左对齐 行距1.5倍 段前0磅 段后6磅 悬挂缩进0.5inch",
+    "页眉：宋体 小五 不加粗 不倾斜 居中 行距1.0倍 段前0磅 段后0磅 首行缩进0字符 下边框上细下粗",
+    "页眉：宋体 小五 不加粗 不倾斜 居中 行距1.0倍 段前0磅 段后0磅 首行缩进0字符 下边框thin-thick",
+])
+def test_uncommitted_synonyms_are_rejected(text: str) -> None:
+    with pytest.raises(ValueError):
+        parse_format(text)
