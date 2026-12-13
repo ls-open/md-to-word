@@ -748,6 +748,20 @@ def test_footnote_literal_placeholder_collision_fails_loudly(template: Path, tmp
         write_docx(model, template, tmp_path / "fn.docx")
 
 
+def test_pua_escape_placeholders_avoid_all_reserved_codepoints() -> None:
+    """占位符要避开原文与已用的 PUA 码位，不能只避开起始那一个。"""
+    from md_to_word.model.reader import _protect_escapes, _restore
+
+    text = "甲\\*乙\\*丙\ue000丁\ue002戊"
+    guarded, hold = _protect_escapes(text)
+    assert _restore(guarded, hold) == "甲*乙*丙丁戊"
+
+    first, hold = _protect_escapes("\ue000\\*甲")
+    second, fresh = _protect_escapes("乙\\*丙", taken=len(hold), reserved=hold)
+    assert not (set(fresh) & set(hold)), (hold, fresh)
+    assert _restore(first + second, {**hold, **fresh}) == "\ue000*甲乙*丙"
+
+
 def test_pua_escape_placeholder_never_eats_literal_pua(template: Path, tmp_path: Path) -> None:
     """原文含 U+E000 字面而同段有 \\* 转义时，字面 PUA 字符须原样保留。"""
     model = read_markdown("甲\\*乙丙丁\n")
