@@ -774,7 +774,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                   t("pipeline.output_is_dependency", res.lang, path=out_p), file=out_p)
             return res
 
-    # 格式文件写错时预检会给出带行号的原因；这里读不出就用默认。
+    # 格式文件写错时预检会给出带行号的原因；这里读不出就置 None——后续所有
+    # spec 使用点都有守卫，且 build_template 会把同一次解析错误推倒重报
+    # （TemplateError → pipeline.format_template_failed），不会用默认版式导出。
     # 顺带定下本次的**文档语言**：格式的 `校对语言：` 优先，没有才用正文判定。
     # 否则英文稿里一段长中文引文会把 CSL、交叉引用前缀、公式编号外观一起翻成中文，
     # 而 `--preset en-nature` 只换了版式，正文里却印着「式（1）」和 GB/T 文献表。
