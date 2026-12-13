@@ -668,12 +668,9 @@ def _postflight_failure(
                 count=len(missing), sample=", ".join(missing[:8]))
     except DocxPartDecodeError as exc:
         # docx_text 解码失败硬报错在此转结构化失败：读不出产物不等于通过。
-        import re as _re
-
-        m = _re.search(r"docx part (\S+) is not valid", str(exc))
         return "pipeline.postflight_unreadable", t(
             "pipeline.postflight_unreadable", res.lang,
-            part=m.group(1) if m else "?", err=exc)
+            part=exc.part, err=exc.err)
     return None
 
 
