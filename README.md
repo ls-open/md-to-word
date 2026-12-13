@@ -12,7 +12,7 @@
 
 [English](README_EN.md) | **简体中文** | [在线样张预览](https://ls-open.github.io/md-to-word/)
 
-把 Markdown 确定性编译为规范 Word（`.docx`）。专为学位论文、技术报告、学术论文与公文排版打造，也是面向 AI Agent 设计的确定性排版引擎。
+把 Markdown 确定性编译为规范 Word（`.docx`）。适用于学位论文、学术论文、技术报告、公文等多种场景，也是面向 AI Agent 设计的确定性排版引擎。
 
 解决通用工具导出 Word 时的格式漂移、公式无法二次编辑、三线表跨页无表头、无法独立分节分页码等问题。内容写在 Markdown 中，格式规则写在纯文本 `format.txt` 里，随稿件进 Git 版本管理。
 
