@@ -530,7 +530,9 @@ def validate_manuscript(
                     line=None,
                 )
 
-        # 1b. csl 路径
+        # 1b. csl 路径 + 能力门：样式文件存在不等于能渲染。note 类等未实现构造
+        # 若放到导出期才在引擎里炸，预检就会放行一份导不出的稿——两处共用
+        # csl/features.check_style，与 CitationEngine 同一判据。
         if fm_data.get("csl"):
             csl_path, how = resolve_manuscript_path(str(fm_data["csl"]), md_path, csl_dir)
             if not how:
@@ -540,6 +542,19 @@ def validate_manuscript(
                     t("gate.csl.missing", lang, path=fm_data["csl"]),
                     line=None,
                 )
+            else:
+                from md_to_word.csl.features import CslFeatureError, check_style
+
+                try:
+                    check_style(csl_path)
+                except CslFeatureError as exc:
+                    report.valid = False
+                    report.error(
+                        "gate.csl.unsupported",
+                        t("gate.csl.unsupported", lang,
+                          feature="; ".join(exc.errors), path=fm_data["csl"]),
+                        line=None,
+                    )
 
         # 1b2. 写在 YAML 里的内容性字段：引擎只认正文的样式行，这里不静默丢。
         # 判据是「位置」——标题、副标题、作者、日期、摘要、关键词各自该落在哪一页哪一段，

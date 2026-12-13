@@ -1505,6 +1505,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "gate.bib.missing": ("文献库不存在: {path}", "Bibliography file not found: {path}"),
     "gate.csl.missing": ("CSL 样式文件不存在: {path}", "CSL style file not found: {path}"),
+    "gate.csl.unsupported": (
+        "CSL 样式使用了本工具未实现的构造：{feature}（{path}）。请换用受支持的样式，"
+        "或去掉该构造；不会静默少印内容。",
+        "the CSL style uses a construct this tool does not implement: {feature} ({path}). "
+        "Use a supported style or remove that construct; the export will not silently drop content.",
+    ),
     # YAML 里写了内容性字段：引擎只认正文的样式行，位置由作者定
     "gate.yaml.key_unused": (
         "YAML 的 `{key}` 不参与排版（YAML 管不住位置），正文要写成：{form}。"
