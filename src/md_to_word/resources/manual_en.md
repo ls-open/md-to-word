@@ -188,7 +188,8 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - **Numbering by chapter** (a thesis `(2-1)` rather than `(1)`): in YAML, put `chapters: true` on
   an indented line under `crossref:`. **`crossref: chapters: true` on a single line is not valid
   YAML** and fails to parse. The chapter number is the ordinal of the level-1 heading the equation
-  belongs to; a hand-typed number in the heading is not read.
+  belongs to; a hand-typed number in the heading is not read. An equation before the first
+  level-1 heading is rejected by preflight (it would collide with chapter 1's first equation).
 - **Number appearance**: write one line in the format file,
   `Equation Number Format: ({c}.{n})` — `{n}` is the ordinal (required) and `{c}` the chapter
   number (optional). Without it the document-language default applies: `(5.1)` / `(1)` for English,
@@ -877,7 +878,7 @@ start 1` (`front header: none`, `front footer: {page}`), and the manuscript writ
 
 ### 9.5 Numbering equations by chapter and by appendix
 
-- By chapter: `crossref: chapters: true` in the YAML. The chapter number comes from the enclosing
+- By chapter: `crossref: chapters: true` in the YAML; an equation before the first level-1 heading is rejected by preflight. The chapter number comes from the enclosing
   level-1 heading, never from digits typed into the heading.
 - Appendices: a level-1 heading such as `# Appendix A Data` is treated as an appendix chapter; `{c}`
   takes `A`, and numbering restarts at 1 inside it. Headings without an identifier get A, B, C in
