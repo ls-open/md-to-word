@@ -3,13 +3,10 @@
 这是自研写出器：主体是机械映射——样式名、段落顺序、表格线宽
 这些决定在读取阶段和格式契约里已经定完。写出一层如果再"猜"，就等于把判据藏到了渲染里。
 
-但有几类判断在写出时才算得出来（模板样式链、最终 sectPr、全文编号预扫），
-它们是**明列的例外**，不在此假装不存在：
+但有几类判断在写出时才算得出来（模板样式链、最终 sectPr），它们是**明列的例外**，
+不在此假装不存在：
 
-- 语种与编号默认：`doc_lang` 未传时看正文启发式（`_Writer.__init__`）、
-  公式编号默认外观 `_default_eq_format`、交叉引用前缀；
-- 预计算计数：附录识别与公式编号预扫 `_collect_equation_numbers`、
-  参考文献标题识别（`clean_title` 去序号后命中文献标题集）；
+- 编号默认外观 `_default_eq_format`、交叉引用前缀；文档语言由模型或调用参数给定；
 - 块序分流：标题后首段用 First Paragraph（`_paragraph` 的 `_after_heading` 状态机）；
 - 布局决策：题注 keepNext 补写、表注垫片与相邻表分隔、固定行距放松、
   末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片钳制）；
@@ -23,11 +20,6 @@
 失败更难查。例外清单之外的缺失（模板缺样式、空表）同样抛 `UnsupportedFeature`，
 不退 Normal。引用块默认 `Block Text`、脚注默认 `Footnote Text` 是「未指定
 样式」的契约默认，不是回退。
-
-遗留债务（不在此处偷偷做，见 design.md §2.35）：
-语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）；
-引文空格裁剪上移 reader 并合并两套实现、补脚注路径；
-附录编号预计算入模型；参考文献触发改 reader 打标。
 """
 
 from __future__ import annotations
@@ -57,7 +49,7 @@ from docx.oxml.ns import nsdecls, nsmap, qn
 from docx.section import Section
 from docx.shared import Cm, Emu
 
-from md_to_word.config import default_crossref_prefixes, looks_chinese
+from md_to_word.config import default_crossref_prefixes
 from md_to_word.csl.string import LINE_BREAK
 from md_to_word.i18n import t
 from md_to_word.utils.docx_zip import normalize_zip
@@ -71,7 +63,7 @@ from md_to_word.preprocessor.markers import (
     toc_xml,
 )
 from md_to_word.utils.docx_decor import clear_decor_container, write_decor_container
-from md_to_word.spec.constants import BIBLIOGRAPHY_TITLES, TWIPS_PER_CM
+from md_to_word.spec.constants import TWIPS_PER_CM
 from md_to_word.template.core import (
     _PPR_ORDER,
     _RPR_ORDER,
@@ -85,10 +77,11 @@ from md_to_word.template.decor import read_header_styles_meta, write_header_styl
 from md_to_word.transform.mathml2omml import UnsupportedMath, latex_to_omml
 from md_to_word.model.document import (
     Block, Code, CodeBlock, Document, Emphasis, Equation, Figure, FootnoteRef, Heading,
-    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote, inline_plain_text,
+    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote,
     SectionBreak, Strikethrough,
-    Strong, Subscript, Superscript, Table, Text, Toc, Underline, Citation, CrossRef,
+    Strong, Subscript, Superscript, Table, Toc, Underline, Citation, CrossRef,
 )
+from md_to_word.model.numbering import EquationNumberingError, collect_equation_numbers
 
 # 列表缩进（twips，1 英寸 = 1440）：每层左缩进 0.5 英寸，编号悬挂 0.25 英寸。
 # 引用块里的列表整体再右移一个正文缩进，免得和引用正文左对齐、看不出从属关系。
@@ -125,28 +118,12 @@ def _notes_nsdecls() -> str:
     return " ".join(f'xmlns:{p}="{u}"' for p, u in nsmap.items() if p != "xml")
 
 
-def _plain_text(nodes: Iterable[Inline]) -> str:
-    """行内节点里真正的文字（引用、交叉引用这类不是正文，判语种时不看它们）。
-
-    实现收敛到 `model.document.inline_plain_text`（默认丢 Code，与
-    `config.looks_chinese`「代码不算正文」同口径）；改这里等于改语种兜底。
-    """
-    return inline_plain_text(nodes)
-
-
 def _snippet(latex: str, limit: int) -> str:
     """报错里引一段公式：超长就截断并补省略号，切口才不会被误读成公式本身少了东西。"""
     flat = " ".join(latex.split())
     return flat if len(flat) <= limit else flat[:limit].rstrip() + "…"
 
 
-def _ends_with_cjk(text: str) -> bool:
-    """行尾是中文——汉字、或中文句末引号/括号都算（`满意” [13]` 里那个空格同样是语法）。"""
-    stripped = text.rstrip()
-    if not stripped:
-        return False
-    last = stripped[-1]
-    return "\u4e00" <= last <= "\u9fff" or last in "”’」』）】》"
 
 
 def _default_eq_format(chinese: bool, by_chapter: bool) -> str:
@@ -179,64 +156,12 @@ def _bookmark_name(key: str) -> str:
     return f"_Ref_{safe or 'item'}"
 
 
-# 附录标题：`附录A`、`附錄A`、`附录2`、`Appendix B`、`Appendix IV` 都认；标识后面必须跟空白或标点，
-# 否则 `# 附录 一些补充` 里的「一」会被当成本附录的编号；英文单词（`Raw`/`One`/`in`）同理，
-# 只收 1 个大写字母或标准罗马数字（II–XIII），避免把未编号英文附录的标题首词抓成编号。
-_APPENDIX_TITLE_RE = re.compile(
-    r"^\s*(?:附录|附錄|(?i:appendix)(?![A-Za-z]))\s*"
-    r"(XIII|XII|XI|VIII|VII|VI|IX|IV|III|II|[A-Z]|\d{1,2}|[一二三四五六七八九十]{1,3})?",
-)
-
-
-def _appendix_label(title: str) -> str | None:
-    """一级标题 → 附录标识（`A` / `2` / `一`）；不是附录返回 None，是附录但没写标识返回 ""。"""
-    match = _APPENDIX_TITLE_RE.match(title)
-    if match is None:
-        return None
-    ident = match.group(1) or ""
-    rest = title[match.end():]
-    if ident and rest and not rest[0].isspace() and rest[0] not in "：:、.．，,（）()-—–":
-        return ""
-    return ident
-
-
-def _serial_label(serial: int) -> str:
-    """附录标题没写标识时按出现顺序给 A、B、C…；超过 Z 就退回数字，不编造字母组合。"""
-    if 1 <= serial <= 26:
-        return chr(ord("A") + serial - 1)
-    return str(serial)
-
 
 def _is_table_note(block: Block) -> bool:
     """表注是表格的一部分：`%% 表注 …` 那一段紧跟在表格下面，算表格的尾巴。"""
     if not isinstance(block, Paragraph):
         return False
     return (block.style or "").replace(" ", "").lower() == "tablenote"
-
-
-def _trim_citation_gap(nodes: Iterable[Inline]) -> list:
-    """中文正文与数字制引用之间的那个空格不该印出来：`认知负荷 [9]` → `认知负荷[9]`。
-
-    稿子里的空格是 Markdown 语法要求（`@key` 前必须断开），不是作者想印的，因此不印。
-    西文行文（`as shown in [9]`）照留——那里空格是本意。
-
-    正文（主路径另有 `_trim_cjk_gap` 直接改已落位的 run）与脚注区（手工拼
-    XML、没有 run 对象可回改）共用这条节点层规则，保证两处行为一致。
-    西文叙述式「Smith @key 认为」里前段以拉丁字母结尾，不合 CJK 条件，
-    天然不修剪；中文行文一律按上规则处理（与正文既有测试一致）。
-    """
-    out: list = []
-    for node in nodes:
-        if isinstance(node, (Citation, CrossRef)) and out and isinstance(out[-1], Text):
-            prev = out[-1]
-            if prev.value.endswith((" ", "\u00a0")):
-                if not prev.value.strip() and len(out) >= 2:
-                    if _ends_with_cjk(_plain_text([out[-2]])):
-                        out.pop()
-                elif _ends_with_cjk(prev.value):
-                    out[-1] = Text(prev.value.rstrip(" \u00a0"))
-        out.append(node)
-    return out
 
 
 class UnsupportedFeature(NotImplementedError):
@@ -290,7 +215,7 @@ class _Writer:
         self._compact_style = self._style_name("Compact")
         self._footnote_ids: dict[str, int] = {}
         self._eq_numbers: dict[str, tuple[str, int, bool]] = {}  # 标签 → (章号/附录标识, 序号, 是否附录)
-        # 测宽类缓存：样式表在写出期间不变、编号预扫（_collect_equation_numbers）后不变；
+        # 测宽类缓存：样式表在写出期间不变、编号预扫后不变；
         # 每式重测最宽编号曾是 O(n²)（47c4fc6 引入），现只算一次。None 表示未算。
         self._widest_eq_em: float | None = None
         self._body_font_pt_cache: float | None = None
@@ -313,12 +238,14 @@ class _Writer:
         # 上次停下的位置继续，MCP 长驻进程里「同源逐字节一致」当场失效。
         self._bookmark_seq = 100
         self._override_seq = 99  # 有序列表的 lvlOverride numId，从 100 起
-        # 文档语言决定交叉引用前缀与公式编号外观。流水线按**整篇稿件**判好传进来；
-        # 直接调库没传时，才退回「看前 800 字」的启发式。
-        if doc_lang in ("zh", "zh-tw", "en"):
-            chinese = doc_lang != "en"
-        else:
-            chinese = looks_chinese(self._prose_text())
+        # 文档语言决定交叉引用前缀与公式编号外观。读取阶段已写进模型；直接构造
+        # 模型或需要覆盖时用参数。两处都没有就报错，不再按正文猜。
+        resolved_doc_lang = doc_lang or self.model.doc_lang
+        if resolved_doc_lang not in ("zh", "zh-tw", "en"):
+            raise ValueError(
+                "doc_lang is required: set Document.doc_lang or pass doc_lang=zh|zh-tw|en"
+            )
+        chinese = resolved_doc_lang != "en"
         # 报错语言：流水线按 `--lang`/稿件语种传进来；直接调库时按正文自己判
         self.lang = lang or ("zh" if chinese else "en")
         self._crossref_prefixes = {
@@ -341,7 +268,16 @@ class _Writer:
             if not paragraph.text.strip():
                 body.remove(paragraph._element)
 
-        self._collect_equation_numbers()
+        try:
+            self._eq_numbers = collect_equation_numbers(
+                self.model.blocks,
+                chaptered="{c}" in self.eq_number_format,
+                appendix_chaptered="{c}" in self.appendix_eq_number_format,
+            )
+        except EquationNumberingError as exc:
+            raise UnsupportedFeature(t(
+                "writer.equation_before_first_heading", self.lang, label=exc.label,
+            )) from exc
         blocks = self.model.blocks
         for index, block in enumerate(blocks):
             self.block(block)
@@ -428,51 +364,6 @@ class _Writer:
         for text, fmt in segments:
             paragraph._p.append(self._run_element(paragraph._p, text, fmt))
         paragraph._p.append(parse_xml(f'<w:bookmarkEnd {nsdecls("w")} w:id="{bid}"/>'))
-
-    def _collect_equation_numbers(self) -> None:
-        """先扫一遍给带标签的公式编号：写正文时要用它解析 `@eq-x`。
-
-        编号规则：默认按出现顺序 (1)(2)…；开了 `chapters: true` 就按「章号, 序号」。
-
-        章号取自一级标题，但**要分清正文和附录**：`# 附录A …`、`# 附录2 …` 是附录章，
-        编号取标题里那个标识（A / 2），标题没写标识时按出现顺序给 A、B、C…；附录之内的
-        序号重新从 1 起——学校要求附录单独编号，接着正文往下编就成了（8-1）这种数。
-
-        **只有「按章编号」时才分章、才重置序号**（格式里有 `{c}`）。格式里没有 `{c}` 时
-        全文是一个连续序号，在每章开头把它清零只会让编号重复（（1）（2）（1））。
-        """
-        by_chapter = "{c}" in self.eq_number_format
-        appendix_by_chapter = "{c}" in self.appendix_eq_number_format
-        # 首个一级标题之前的按章公式会与第一章首条公式同号（prefix 初始 "1"）：
-        # 预检已按 error 拦截；这里是关预检（--no-check）时的同一道门，不许静默重号。
-        _seen_h1 = False
-        chapter = 0  # 正文章号：只数正文章，附录不占号
-        appendix_serial = 0  # 附录序号：标题没写标识时按它给 A、B、C…
-        prefix = "1"  # 当前公式的前缀：正文章号或附录标识
-        index = 0
-        in_appendix = False
-        for block in self.model.blocks:
-            if isinstance(block, Heading) and block.level == 1:
-                _seen_h1 = True
-                label = _appendix_label(_plain_text(block.inlines))
-                if label is None:
-                    chapter += 1
-                    in_appendix = False
-                    if by_chapter:
-                        prefix, index = str(chapter), 0
-                else:
-                    appendix_serial += 1
-                    in_appendix = True
-                    if appendix_by_chapter:
-                        prefix, index = label or _serial_label(appendix_serial), 0
-            elif isinstance(block, Equation) and block.label:
-                if by_chapter and not _seen_h1 and not in_appendix:
-                    raise UnsupportedFeature(t(
-                        "writer.equation_before_first_heading", self.lang,
-                        label=block.label,
-                    ))
-                index += 1
-                self._eq_numbers[block.label] = (prefix, index, in_appendix)
 
     def _content_width_twips(self) -> int:
         sect = self._body_sectpr()
@@ -949,10 +840,7 @@ class _Writer:
         paragraph = self._new_paragraph(style_name)
         self.inlines(paragraph, block.inlines)
         self._after_heading = True
-        clean_title = re.sub(
-            r"^[0-9一二三四五六七八九十第\s.、章节節附录附錄]+", "", _plain_text(block.inlines).strip()
-        ).strip()
-        if clean_title in BIBLIOGRAPHY_TITLES:
+        if block.bibliography:
             self._write_bibliography()
 
     def _paragraph(self, block: Paragraph) -> None:
@@ -1411,7 +1299,7 @@ class _Writer:
     # ── 内联 ─────────────────────────────────────────────────────────
     def inlines(self, paragraph, nodes: Iterable[Inline]) -> None:
         self._verbatim_style = self._style_name("Verbatim Char")
-        for node in _trim_citation_gap(nodes):
+        for node in nodes:
             self.inline(paragraph, node)
 
     def _footnote_reference(self, paragraph, label: str) -> None:
@@ -1504,10 +1392,7 @@ class _Writer:
         if not isinstance(block, Paragraph):
             raise UnsupportedFeature(t("writer.footnote_paragraph_only", self.lang))
         style = (block.style or "Footnote Text").replace(" ", "")
-        # 脚注区与正文用同一条间隙规则：_run_xml 是手工拼的 XML，没有
-        # _trim_cjk_gap 操作的 run 对象，所以在节点层用 _trim_citation_gap
-        # 修（Citation 与 CrossRef 同走这一条）。
-        runs = "".join(self._run_xml(node) for node in _trim_citation_gap(block.inlines))
+        runs = "".join(self._run_xml(node) for node in block.inlines)
         # 脚注区每条前面的编号由 `w:footnoteRef` 域生成，缺了它正文有号、注文无号
         number = (
             '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
@@ -1702,16 +1587,12 @@ class _Writer:
         elif isinstance(node, Link):
             self._hyperlink(paragraph, node)
         elif isinstance(node, CrossRef):
-            self._trim_cjk_gap(paragraph)
             paragraph.add_run(self._resolve_crossref(node.target))
         elif isinstance(node, Citation):
             if self.citations is None:
                 raise UnsupportedFeature(t("writer.citation_without_bibliography", self.lang))
             keys = [(item.key, item.locator, item.prefix, item.label, item.suppress_author) for item in node.items]
             segments = self.citations.cite(keys, narrative=node.narrative)
-            # 中文行文里「基石 [1]」应为「基石[1]」；西文保留空格
-            if not node.narrative:
-                self._trim_cjk_gap(paragraph)
             if self.model.meta.link_citations:
                 self._linked_run(paragraph, segments, _bookmark_name(keys[0][0]))
             else:
@@ -1721,15 +1602,6 @@ class _Writer:
             self._footnote_reference(paragraph, node.label)
         else:
             paragraph.add_run(getattr(node, "value", str(node)))
-
-    @staticmethod
-    def _trim_cjk_gap(paragraph) -> None:
-        """中文后面的那个空格要去掉：引文、交叉引用都走同一条规则。"""
-        if not paragraph.runs:
-            return
-        last = paragraph.runs[-1]
-        if last.text.endswith(" ") and _ends_with_cjk(last.text):
-            last.text = last.text.rstrip() or " "
 
     def _linked_run(self, paragraph, segments, anchor: str) -> None:
         """引文跳到文末对应条目（Word 内链）。片段里的格式（Nature 的上标编号）要保留。"""
@@ -1800,16 +1672,6 @@ class _Writer:
             run.append(t)
             element.append(run)
         paragraph._p.append(element)
-
-    def _prose_text(self) -> str:
-        """正文文字的前一小段：判语种用，不需要全量。"""
-        parts: list[str] = []
-        for block in self.model.blocks:
-            if isinstance(block, (Heading, Paragraph)):
-                parts.append(_plain_text(block.inlines))
-            if sum(len(p) for p in parts) > 800:
-                break
-        return "\n".join(parts)
 
     def _flatten_text(self, nodes, fmt=None):
         """把带格式的行内树摊平成 (文本, 格式) 序列，供超链接这类要自己造 run 的地方用。"""
@@ -1896,7 +1758,8 @@ def write_docx(
     `appendix_equation_number_format`：附录里的编号外观；空串沿用上面那套。
     `header_styles`：声明了「加入页眉 / join-header」的样式名集合；为 None 时从模板
     `/customXml/mdw_meta.xml` 读取。
-    `doc_lang`：稿件语言（`zh` / `en`），决定交叉引用前缀与默认编号外观；不传才看正文启发式。
+    `doc_lang`：稿件语言（`zh` / `zh-tw` / `en`），决定交叉引用前缀与默认编号外观。
+    不传时取 `Document.doc_lang`（读取阶段写入）；两处都没有则报错，不按正文猜。
     """
     if header_styles is None:
         effective_header_styles = read_header_styles_meta(template) or set()

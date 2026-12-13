@@ -93,6 +93,10 @@ def test_language_follows_the_manuscript() -> None:
     assert resolve_lang("This is an English manuscript.") == "en"
     # 英文稿里出现中文样式名（词表写法）不算中文稿
     assert resolve_lang("%% 表题 Table 1\n\n# Introduction\n\nEnglish body.\n") == "en"
+    # 公式标签（{#eq-1}）是结构，不是正文：公式很多的中文短稿不能因此判成英文
+    assert resolve_lang(
+        "# 一\n\n$$\\hat{\\beta} = \\frac{a}{b}$$ {#eq-1}\n"
+    ) == "zh"
 
 
 def test_no_text_is_not_an_english_manuscript() -> None:
