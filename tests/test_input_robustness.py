@@ -88,7 +88,7 @@ def test_legacy_encoding_matrix(encoding: str, text: str) -> None:
 
 
 def test_textio_rejects_binary() -> None:
-    with pytest.raises(TextDecodeError):
+    with pytest.raises(TextDecodeError, match="not UTF-8"):
         decode_text(b"\x00\x00\x00\x00", "x")
 
 
@@ -162,8 +162,9 @@ def test_contract_points_chinese_readers_to_the_chinese_guide() -> None:
 
 
 def test_legacy_r_flag_is_gone() -> None:
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         build_parser().parse_args(["m.md", "-r", "format.txt"])
+    assert exc.value.code == 2  # argparse 用法错误（未知参数），不是静默兼容
 
 
 def test_validate_only_writes_no_docx(tmp_path: Path, capsys) -> None:
