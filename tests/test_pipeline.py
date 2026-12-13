@@ -124,6 +124,7 @@ def test_bad_format_returns_error_instead_of_exiting(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert any("格式文件" in e for e in result.errors), result.errors
+    assert not (tmp_path / "o.docx").exists()
 
 
 def test_user_csl_direct_formatting_is_stripped(tmp_path: Path) -> None:

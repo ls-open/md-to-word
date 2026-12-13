@@ -364,6 +364,7 @@ def test_no_check_still_reports_a_bad_format_file(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert any("火星词" in error for error in result.errors), result.errors
     assert not any("内部错误" in error for error in result.errors), result.errors
+    assert not (tmp_path / "o.docx").exists()
 
 
 def test_html_comments_are_ignored_by_preflight(tmp_path: Path) -> None:
