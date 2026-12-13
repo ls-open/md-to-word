@@ -19,3 +19,12 @@ UNLISTED_ATTR_RE = re.compile(r"\s*\{(?:\.unlisted|不入目录)\}\s*$")
 
 # 行内代码：整段是字面量，不是正文结构。
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
+
+
+def ends_with_cjk(text: str) -> bool:
+    """行尾是中文：汉字，或中文句末引号/括号（`满意” [13]` 里的空格同样是语法）。"""
+    stripped = text.rstrip()
+    if not stripped:
+        return False
+    last = stripped[-1]
+    return bool(CJK_RE.fullmatch(last)) or last in "”’」』）】》"

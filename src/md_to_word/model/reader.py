@@ -22,7 +22,7 @@ from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
     Figure, Footnote, FootnoteRef, Heading, LineBreak, Link, ListBlock, ListItem, Math, Metadata,
     MAX_LIST_LEVEL, PageBreak, Paragraph, Quote, SectionBreak, Strikethrough, Strong, Subscript,
-    Superscript, Table, Text, Toc, Underline,
+    Superscript, Table, Text, Toc, Underline, trim_citation_gap,
 )
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
@@ -330,7 +330,7 @@ def parse_inlines(
     if pos < len(guarded):
         # 实体解码只作用于正文：代码与公式在 `_protect_escapes` 里已被挖走，不在这里
         nodes.append(Text(smart_quotes(unescape(_restore(guarded[pos:], hold)))))
-    return nodes
+    return trim_citation_gap(nodes)
 
 
 # ── 块级 ────────────────────────────────────────────────────────────────

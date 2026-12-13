@@ -26,7 +26,6 @@
 
 遗留债务（不在此处偷偷做，见 design.md §2.35）：
 语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）；
-引文空格裁剪上移 reader 并合并两套实现、补脚注路径；
 附录编号预计算入模型；参考文献触发改 reader 打标。
 """
 
@@ -87,7 +86,7 @@ from md_to_word.model.document import (
     Block, Code, CodeBlock, Document, Emphasis, Equation, Figure, FootnoteRef, Heading,
     Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote, inline_plain_text,
     SectionBreak, Strikethrough,
-    Strong, Subscript, Superscript, Table, Text, Toc, Underline, Citation, CrossRef,
+    Strong, Subscript, Superscript, Table, Toc, Underline, Citation, CrossRef,
 )
 
 # 列表缩进（twips，1 英寸 = 1440）：每层左缩进 0.5 英寸，编号悬挂 0.25 英寸。
@@ -140,13 +139,6 @@ def _snippet(latex: str, limit: int) -> str:
     return flat if len(flat) <= limit else flat[:limit].rstrip() + "…"
 
 
-def _ends_with_cjk(text: str) -> bool:
-    """行尾是中文——汉字、或中文句末引号/括号都算（`满意” [13]` 里那个空格同样是语法）。"""
-    stripped = text.rstrip()
-    if not stripped:
-        return False
-    last = stripped[-1]
-    return "\u4e00" <= last <= "\u9fff" or last in "”’」』）】》"
 
 
 def _default_eq_format(chinese: bool, by_chapter: bool) -> str:
@@ -212,31 +204,6 @@ def _is_table_note(block: Block) -> bool:
     if not isinstance(block, Paragraph):
         return False
     return (block.style or "").replace(" ", "").lower() == "tablenote"
-
-
-def _trim_citation_gap(nodes: Iterable[Inline]) -> list:
-    """中文正文与数字制引用之间的那个空格不该印出来：`认知负荷 [9]` → `认知负荷[9]`。
-
-    稿子里的空格是 Markdown 语法要求（`@key` 前必须断开），不是作者想印的，因此不印。
-    西文行文（`as shown in [9]`）照留——那里空格是本意。
-
-    正文（主路径另有 `_trim_cjk_gap` 直接改已落位的 run）与脚注区（手工拼
-    XML、没有 run 对象可回改）共用这条节点层规则，保证两处行为一致。
-    西文叙述式「Smith @key 认为」里前段以拉丁字母结尾，不合 CJK 条件，
-    天然不修剪；中文行文一律按上规则处理（与正文既有测试一致）。
-    """
-    out: list = []
-    for node in nodes:
-        if isinstance(node, (Citation, CrossRef)) and out and isinstance(out[-1], Text):
-            prev = out[-1]
-            if prev.value.endswith((" ", "\u00a0")):
-                if not prev.value.strip() and len(out) >= 2:
-                    if _ends_with_cjk(_plain_text([out[-2]])):
-                        out.pop()
-                elif _ends_with_cjk(prev.value):
-                    out[-1] = Text(prev.value.rstrip(" \u00a0"))
-        out.append(node)
-    return out
 
 
 class UnsupportedFeature(NotImplementedError):
@@ -1411,7 +1378,7 @@ class _Writer:
     # ── 内联 ─────────────────────────────────────────────────────────
     def inlines(self, paragraph, nodes: Iterable[Inline]) -> None:
         self._verbatim_style = self._style_name("Verbatim Char")
-        for node in _trim_citation_gap(nodes):
+        for node in nodes:
             self.inline(paragraph, node)
 
     def _footnote_reference(self, paragraph, label: str) -> None:
@@ -1504,10 +1471,7 @@ class _Writer:
         if not isinstance(block, Paragraph):
             raise UnsupportedFeature(t("writer.footnote_paragraph_only", self.lang))
         style = (block.style or "Footnote Text").replace(" ", "")
-        # 脚注区与正文用同一条间隙规则：_run_xml 是手工拼的 XML，没有
-        # _trim_cjk_gap 操作的 run 对象，所以在节点层用 _trim_citation_gap
-        # 修（Citation 与 CrossRef 同走这一条）。
-        runs = "".join(self._run_xml(node) for node in _trim_citation_gap(block.inlines))
+        runs = "".join(self._run_xml(node) for node in block.inlines)
         # 脚注区每条前面的编号由 `w:footnoteRef` 域生成，缺了它正文有号、注文无号
         number = (
             '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
@@ -1702,16 +1666,12 @@ class _Writer:
         elif isinstance(node, Link):
             self._hyperlink(paragraph, node)
         elif isinstance(node, CrossRef):
-            self._trim_cjk_gap(paragraph)
             paragraph.add_run(self._resolve_crossref(node.target))
         elif isinstance(node, Citation):
             if self.citations is None:
                 raise UnsupportedFeature(t("writer.citation_without_bibliography", self.lang))
             keys = [(item.key, item.locator, item.prefix, item.label, item.suppress_author) for item in node.items]
             segments = self.citations.cite(keys, narrative=node.narrative)
-            # 中文行文里「基石 [1]」应为「基石[1]」；西文保留空格
-            if not node.narrative:
-                self._trim_cjk_gap(paragraph)
             if self.model.meta.link_citations:
                 self._linked_run(paragraph, segments, _bookmark_name(keys[0][0]))
             else:
@@ -1721,15 +1681,6 @@ class _Writer:
             self._footnote_reference(paragraph, node.label)
         else:
             paragraph.add_run(getattr(node, "value", str(node)))
-
-    @staticmethod
-    def _trim_cjk_gap(paragraph) -> None:
-        """中文后面的那个空格要去掉：引文、交叉引用都走同一条规则。"""
-        if not paragraph.runs:
-            return
-        last = paragraph.runs[-1]
-        if last.text.endswith(" ") and _ends_with_cjk(last.text):
-            last.text = last.text.rstrip() or " "
 
     def _linked_run(self, paragraph, segments, anchor: str) -> None:
         """引文跳到文末对应条目（Word 内链）。片段里的格式（Nature 的上标编号）要保留。"""
