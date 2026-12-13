@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 from md_to_word.audit.inspector import audit_docx_against_spec
+from md_to_word.model.document import inline_plain_text
 from md_to_word.audit.postflight import (
     verify_chinese_integrity, verify_latin_integrity, verify_numeric_integrity,
 )
@@ -128,11 +129,27 @@ def _blind_review(res: ExportResult, target: Path, out_p: Path) -> bool:
 
 
 def _inline_text(inline) -> str:
-    """行内节点里真正的字。加粗、斜体是包着一层的容器，只读 `.value` 会漏掉整段加粗的开头。"""
-    text = getattr(inline, "text", "") or getattr(inline, "value", "")
-    if text:
-        return text
-    return "".join(_inline_text(child) for child in getattr(inline, "children", ()) or ())
+    """行内节点里真正的字（含行内代码）。加粗、斜体是包着一层的容器，只读 `.value`
+    会漏掉整段加粗的开头。实现收敛到 `model.document.inline_plain_text`。"""
+    return inline_plain_text([inline], include_code=True)
+
+
+def _apply_format_lang(res, doc_lang: str, spec, fmt_file) -> str:
+    """格式文件的「校对语言」覆盖按正文判的语种（两条路径共用一份逻辑）。
+
+    预检报告里的 doc_lang 必须就是正式导出会采用的那个值，否则 Agent 会拿它
+    去选 CSL / 交叉引用前缀 / 公式编号外观。返回生效的 doc_lang 并回写 `res`。
+    """
+    fmt_lang = lang_from_proofing(spec.proofing_lang) if spec else None
+    if fmt_lang:
+        if fmt_lang != doc_lang:
+            _warn(res, "pipeline.doc_lang_format", t(
+                "pipeline.doc_lang_format", res.lang,
+                fmt=fmt_lang, detected=doc_lang,
+            ), file=fmt_file)
+        doc_lang = fmt_lang
+        res.doc_lang = doc_lang
+    return doc_lang
 
 
 def _first_texts(blocks, limit: int = 5, min_len: int = 4) -> list[str]:
@@ -542,14 +559,7 @@ def run_validation(options: ExportOptions) -> ExportResult:
         spec = parse_format(fmt_content, lang=res.lang)
     except ValueError:
         spec = None
-    fmt_lang = lang_from_proofing(spec.proofing_lang) if spec else None
-    if fmt_lang:
-        if fmt_lang != doc_lang:
-            _warn(res, "pipeline.doc_lang_format", t(
-                "pipeline.doc_lang_format", res.lang,
-                fmt=fmt_lang, detected=doc_lang,
-            ), file=fmt_file)
-        res.doc_lang = fmt_lang
+    doc_lang = _apply_format_lang(res, doc_lang, spec, fmt_file)
 
     # 底模这条路不排版也能验的项：文件能不能读、切点是否唯一、节数够不够。
     # 与导出共用 `_prepare_base_plan`：两边各写一套，`--validate-only` 迟早会说
@@ -782,15 +792,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         for font in dict.fromkeys(optional):
             _warn(res, "pipeline.optional_font",
                   t("pipeline.optional_font", res.lang, font=font), file=fmt_file)
-    fmt_lang = lang_from_proofing(spec.proofing_lang) if spec else None
-    if fmt_lang:
-        if fmt_lang != doc_lang:
-            _warn(res, "pipeline.doc_lang_format", t(
-                "pipeline.doc_lang_format", res.lang,
-                fmt=fmt_lang, detected=doc_lang,
-            ), file=fmt_file)
-        doc_lang = fmt_lang
-        res.doc_lang = doc_lang
+    doc_lang = _apply_format_lang(res, doc_lang, spec, fmt_file)
 
     # 4. 导前预检门禁 (Validator)
     if options.check_md:

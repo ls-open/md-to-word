@@ -131,6 +131,44 @@ Inline = Union[
 ]
 
 
+def inline_plain_text(nodes, *, include_code: bool = False, line_break: str = "",
+                      on_footnote_ref=None) -> str:
+    """行内节点里真正的文字：唯一一份递归，参数定三处用途的差异。
+
+    - 写出器（语种兜底/标题识别）：`include_code=False`——代码不算正文，
+      与 `config.looks_chinese`「代码不算正文」同口径；
+    - 流水线封面哨兵 `_first_texts`：`include_code=True`——代码开头也要能定位；
+    - 防丢检查（postflight）：`include_code=True, line_break="\\n",
+      on_footnote_ref=referenced.add`——代码计入核对、换行作分隔、
+      脚注引用要收集才知道哪些脚注定义该进账。
+
+    Math/Citation/CrossRef 无正文文字（渲染成公式/编号/文献表），恒不取。
+    """
+    out: list[str] = []
+
+    def walk(node) -> None:
+        if isinstance(node, Text):
+            out.append(node.value)
+        elif isinstance(node, Code):
+            if include_code:
+                out.append(node.value)
+        elif isinstance(node, LineBreak):
+            if line_break:
+                out.append(line_break)
+        elif isinstance(node, FootnoteRef):
+            if on_footnote_ref is not None:
+                on_footnote_ref(node.label)
+        else:
+            children = getattr(node, "children", None)
+            if children:
+                for child in children:
+                    walk(child)
+
+    for node in nodes:
+        walk(node)
+    return "".join(out)
+
+
 # ── 块层 ────────────────────────────────────────────────────────────────
 
 @dataclass

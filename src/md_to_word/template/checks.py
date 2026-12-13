@@ -49,6 +49,14 @@ TOC_STYLE_GROUP = {
 # 可选的更深一级：第 n 级写了，第 n-1 级必须也写
 TOC_EXTRA_LEVELS = {4: ('TOC 4', '目录四级'), 5: ('TOC 5', '目录五级')}
 
+# 五级全表从上面两表派生（加第六级时只改这两处一处）：key 是 Word 样式名，
+# 值是中文行名。_has_toc_styles / extractor / validator 共用，不再各抄一份。
+TOC_ALL_STYLES = (*TOC_STYLE_GROUP, *(name for name, _cn in TOC_EXTRA_LEVELS.values()))
+TOC_CN_BY_LEVEL: dict[int, str] = {
+    **{i: TOC_STYLE_GROUP[f'TOC {i}'] for i in (1, 2, 3)},
+    **{lvl: cn for lvl, (_name, cn) in TOC_EXTRA_LEVELS.items()},
+}
+
 # ── **稿件结构 → 必须声明的样式** ──
 # 与 REQUIRED_STYLES（基础骨架无条件必填）互补：普通文档未必有摘要/关键词/参考文献/图表，
 # 不必强求纯文档也声明全套学术论文样式；但**稿件里真出现了**这些结构，要求文件就必须
@@ -136,6 +144,7 @@ REQUIRED_FIELDS_BY_STYLE = {
         'Bibliography': _PARA,
         'Block Text': _PARA,
         'Footnote Text': _PARA,
+        'SourceCode': _PARA,  # 代码样式：与预设「代码：」行同字段集（字体/字号/对齐/行距/段距/缩进）
         'Author': _PARA,
         'Date': _PARA,
         'Header': _PARA,
@@ -167,9 +176,7 @@ _STYLEREF_STYLE_NAMES = {k.lower(): v for k, v in STYLE_MAP.items()}
 
 
 def _has_toc_styles(req_by_style: dict) -> bool:
-    return any(s in req_by_style for s in TOC_STYLE_GROUP) or any(
-        s in req_by_style for s in ('TOC 4', 'TOC 5')
-    )
+    return any(s in req_by_style for s in TOC_ALL_STYLES)
 
 
 def _has_heading_styleref(spec) -> bool:

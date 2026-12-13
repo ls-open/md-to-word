@@ -163,37 +163,20 @@ def _source_content_text(
     text = _RE_OPENXML_FENCE.sub(" ", text)
 
     from md_to_word.model.document import (
-        Code, CodeBlock, Emphasis, FootnoteRef, Heading, LineBreak, Link, ListBlock,
-        Paragraph, Quote, Strikethrough, Strong, Subscript, Superscript, Table, Text,
-        Underline,
+        CodeBlock, Heading, ListBlock, Paragraph, Quote, Table, inline_plain_text,
     )
     from md_to_word.model.reader import read_markdown
 
     referenced: set[str] = set()
 
     def inline_text(inlines) -> str:
-        parts: list[str] = []
-
-        def walk(node) -> None:
-            if isinstance(node, Text):
-                parts.append(node.value)
-            elif isinstance(node, Code):
-                parts.append(node.value)
-            elif isinstance(node, LineBreak):
-                parts.append("\n")
-            elif isinstance(node, FootnoteRef):
-                referenced.add(node.label)
-            elif isinstance(node, (
-                Strong, Emphasis, Strikethrough, Underline, Superscript, Subscript, Link,
-            )):
-                for child in node.children:
-                    walk(child)
-            # Math / Citation / CrossRef：渲染成公式、编号或文献表，
-            # 原文里的 LaTeX、key 本来就不该逐字落到正文。
-
-        for node in inlines:
-            walk(node)
-        return "".join(parts)
+        # 实现收敛到 model.document.inline_plain_text：
+        # Code 计入核对、换行作分隔、脚注引用收集到 referenced。
+        # Math / Citation / CrossRef 无正文文字，恒不取（同旧口径）。
+        return inline_plain_text(
+            inlines, include_code=True, line_break="\n",
+            on_footnote_ref=referenced.add,
+        )
 
     def blocks_text(blocks) -> list[str]:
         out: list[str] = []

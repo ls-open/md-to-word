@@ -85,7 +85,7 @@ from md_to_word.template.decor import read_header_styles_meta, write_header_styl
 from md_to_word.transform.mathml2omml import UnsupportedMath, latex_to_omml
 from md_to_word.model.document import (
     Block, Code, CodeBlock, Document, Emphasis, Equation, Figure, FootnoteRef, Heading,
-    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote,
+    Inline, LineBreak, Link, ListBlock, MAX_LIST_LEVEL, Math, PageBreak, Paragraph, Quote, inline_plain_text,
     SectionBreak, Strikethrough,
     Strong, Subscript, Superscript, Table, Text, Toc, Underline, Citation, CrossRef,
 )
@@ -126,16 +126,12 @@ def _notes_nsdecls() -> str:
 
 
 def _plain_text(nodes: Iterable[Inline]) -> str:
-    """行内节点里真正的文字（引用、交叉引用这类不是正文，判语种时不看它们）。"""
-    out: list[str] = []
-    for node in nodes:
-        if isinstance(node, Text):
-            out.append(node.value)
-        else:
-            children = getattr(node, "children", None)
-            if children:
-                out.append(_plain_text(children))
-    return "".join(out)
+    """行内节点里真正的文字（引用、交叉引用这类不是正文，判语种时不看它们）。
+
+    实现收敛到 `model.document.inline_plain_text`（默认丢 Code，与
+    `config.looks_chinese`「代码不算正文」同口径）；改这里等于改语种兜底。
+    """
+    return inline_plain_text(nodes)
 
 
 def _snippet(latex: str, limit: int) -> str:
