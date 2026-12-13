@@ -66,8 +66,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Strip identifying document properties (author, company, custom properties, thumbnail; comments including their content) for blind review; names in the text are not anonymised",
     ),
     "cli.no_check": ("跳过导前语法与排版契约预检（不推荐）", "Skip the pre-flight check (not recommended)"),
-    "cli.no_postflight": ("跳过产物防丢内容检查（不推荐）", "Skip the content-integrity check (not recommended)"),
-    "cli.no_audit": ("跳过产物与格式要求逐条对账抽查", "Skip the post-export audit against the format file"),
     "cli.pdf": (
         "导出后再渲染一份 PDF 供核对（本机 Word 或 LibreOffice）",
         "Also render a PDF for review (local Word or LibreOffice)",

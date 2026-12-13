@@ -212,8 +212,6 @@ def build_parser(lang: str = "zh") -> argparse.ArgumentParser:
         help=t("cli.blind_review", lang),
     )
     parser.add_argument("--no-check", action="store_true", help=t("cli.no_check", lang))
-    parser.add_argument("--no-postflight", action="store_true", help=t("cli.no_postflight", lang))
-    parser.add_argument("--no-audit", action="store_true", help=t("cli.no_audit", lang))
     parser.add_argument("--pdf", action="store_true", help=t("cli.pdf", lang))
     parser.add_argument(
         "--renderer",
@@ -311,8 +309,6 @@ def main(args: list[str] | None = None) -> int:
         cover_sections=parsed.cover_sections,
         keep_until=parsed.keep_until,
         check_md=not parsed.no_check,
-        postflight=not parsed.no_postflight,
-        audit=not parsed.no_audit,
         make_pdf=parsed.pdf,
         renderer=parsed.renderer,
         # `_message_lang` 已经按稿件判好（读不到稿件时兜底中文）。把它传下去，
