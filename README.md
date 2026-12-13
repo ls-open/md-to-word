@@ -12,7 +12,7 @@
 
 [English](README_EN.md) | **简体中文** | [在线样张预览](https://ls-open.github.io/md-to-word/)
 
-把 Markdown 确定性编译为规范 Word（`.docx`）。专为学位论文、技术报告、学术论文与公文排版打造，也是面向 AI Agent 设计的确定性排版引擎。
+把 Markdown 确定性编译为规范 Word（`.docx`）。适用于学位论文、学术论文、技术报告、公文等多种场景，也是面向 AI Agent 设计的确定性排版引擎。
 
 解决通用工具导出 Word 时的格式漂移、公式无法二次编辑、三线表跨页无表头、无法独立分节分页码等问题。内容写在 Markdown 中，格式规则写在纯文本 `format.txt` 里，随稿件进 Git 版本管理。
 
@@ -99,17 +99,9 @@ npx skills add ls-open/md-to-word
 
 ---
 
-### 现成 Word 模板支持
+### 已有 Word 模板
 
-- **反推格式声明**：从已有 `.docx` 模板反推 `format.txt`：
-  ```bash
-  md-to-word-template 模板.docx -o format.txt
-  ```
-- **正文灌入底模**：原样保留学校或单位模板的封面与授权书：
-  ```bash
-  md-to-word 论文.md -f format.txt --base-template 模板.docx --keep-until 作者签名 -o 论文.docx
-  ```
-  `--keep-until` 写你想保留的**最后一行**（含这一行）；单节和多节底模都在这一段之后切开，想留整页就写这一页的最后一行，想留整节用 `--cover-sections N`。底模与格式的兼容模式、镜像边距、标点压缩、奇偶页设置必须一致，不一致会直接拒绝。
+已有学校/单位 `.docx` 模板时，可保留其封面（正文灌入底模）或从中反推格式草稿，规则见手册 §9.3。
 
 ---
 

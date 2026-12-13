@@ -49,8 +49,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Format file (.txt); without it, only a format.txt beside the manuscript is used, else a preset",
     ),
     "cli.preset": (
-        "内置格式预设：zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
-        "Built-in preset: zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
+        "内置格式预设：zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
+        "Built-in preset: zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student",
     ),
     "cli.lang": ("消息语言：auto=按稿件语种 / zh / en", "Message language: auto / zh / en"),
     "cli.validate_only": (
@@ -66,8 +66,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Strip identifying document properties (author, company, custom properties, thumbnail; comments including their content) for blind review; names in the text are not anonymised",
     ),
     "cli.no_check": ("跳过导前语法与排版契约预检（不推荐）", "Skip the pre-flight check (not recommended)"),
-    "cli.no_postflight": ("跳过产物防丢内容检查（不推荐）", "Skip the content-integrity check (not recommended)"),
-    "cli.no_audit": ("跳过产物与格式要求逐条对账抽查", "Skip the post-export audit against the format file"),
     "cli.pdf": (
         "导出后再渲染一份 PDF 供核对（本机 Word 或 LibreOffice）",
         "Also render a PDF for review (local Word or LibreOffice)",
@@ -104,8 +102,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "init.directory": ("目标目录（默认当前目录）", "Target directory (default: current)"),
     "init.preset": (
-        "内置格式预设：zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student（默认按语种）",
-        "Built-in preset: zh-academic / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student (default: by language)",
+        "内置格式预设：zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student（默认按语种）",
+        "Built-in preset: zh-academic / zh-thesis / zh-tw-academic / zh-report / zh-gb9704 / en-nature / en-apa-student (default: by language)",
     ),
     "init.force": ("覆盖已存在的同名文件", "Overwrite existing files"),
     "init.done": (
@@ -117,7 +115,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Workflow and full vocabulary: md-to-word --guide",
     ),
     "init.preset_missing": (
-        "未找到预设: {name}\n  内置预设是 zh-academic、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student；也可以直接给一份自定义格式文件。",
+        "未找到预设: {name}\n  内置预设是 zh-academic、zh-thesis、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student；也可以直接给一份自定义格式文件。",
         "Preset not found: {name}\n  Built-in presets are zh-academic, zh-tw-academic, zh-report, zh-gb9704, en-nature, and en-apa-student.",
     ),
     "init.exists": (
@@ -319,21 +317,24 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "pipeline.success": ("Word 文档导出成功: {path}", "Word document written: {path}"),
     "pipeline.numeric_ok": ("数值完整性检查通过。", "Numeric integrity passed."),
+    "pipeline.postflight_unreadable": (
+        "产物中的 {part} 无法解码（{err}），防丢检查无法进行；已中止导出而不是假报通过",
+        "part {part} of the output could not be decoded ({err}); the integrity check cannot "
+        "run, so the export was stopped instead of falsely passing",
+    ),
     "pipeline.numeric_failed": (
         "产物完整性检查未通过：原稿中 {count} 处数值未在产物中找到（{sample}）。",
         "Numeric integrity check failed: {count} value(s) from the manuscript are missing ({sample}).",
     ),
     "pipeline.chinese_failed": (
-        "产物完整性检查未通过：原稿中有 {count} 个汉字没出现在产物里（{sample}）。"
-        "确认无误时可用 --no-postflight 跳过这一查。",
+        "产物完整性检查未通过：原稿中有 {count} 个汉字没出现在产物里（{sample}）。",
         "Content integrity check failed: {count} Chinese character(s) from the manuscript "
-        "never reached the output ({sample}). Use --no-postflight to skip this check.",
+        "never reached the output ({sample}).",
     ),
     "pipeline.latin_failed": (
-        "产物完整性检查未通过：原稿中有 {count} 个英文/拉丁词没出现在产物里（{sample}）。"
-        "确认无误时可用 --no-postflight 跳过这一查。",
+        "产物完整性检查未通过：原稿中有 {count} 个英文/拉丁词没出现在产物里（{sample}）。",
         "Content integrity check failed: {count} Latin-script word(s) from the manuscript "
-        "never reached the output ({sample}). Use --no-postflight to skip this check.",
+        "never reached the output ({sample}).",
     ),
     "pipeline.audit_ok": ("格式对账通过。", "Audit against the format file passed."),
     "pipeline.audit_failed": (
@@ -393,8 +394,21 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "脚注内容目前只支持段落",
         "footnote content currently supports only paragraphs",
     ),
+    "writer.footnote_placeholder_collision": (
+        "脚注正文里出现了与链接占位符同形的字面「{token}」，无法区分真链接与这段文字；"
+        "请改写这几个字符（加空格或换写法）后重新导出",
+        "the footnote text contains the literal {token}, indistinguishable from a link "
+        "placeholder; rewrite those characters and export again",
+    ),
     "writer.footnote_node": ("脚注里的 {type} 尚未支持", "{type} inside a footnote is not supported yet"),
     # 这条不带占位符，`{c}` 是公式编号格式里的语法字面量
+    "writer.equation_before_first_heading": (
+        "公式 {label} 写在第一个一级标题之前，按章编号会让它与第一章首条公式重号；"
+        "请把它移到第一章之后，或关掉 YAML 里的 crossref: chapters",
+        "equation {label} comes before the first level-1 heading; chapter numbering would make "
+        "it collide with the first equation of chapter 1. Move it after the first chapter, or "
+        "drop crossref: chapters",
+    ),
     "writer.equation_chapter_without_yaml": (
         "要求文件的「公式编号格式」用了 {c}（章号），但稿件 YAML 的 crossref 下没有 chapters: true",
         "the equation number format uses {c} (chapter number), but the manuscript YAML has no "
@@ -421,6 +435,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "writer.inline_node": ("未支持的行内节点：{type}", "unsupported inline node: {type}"),
     "writer.toc_failed": ("目录域生成失败：{err}", "the table of contents could not be generated: {err}"),
+    "writer.style_missing": (
+        "模板里没有样式「{style}」，无法按格式文件写出该段落；请检查格式文件是否声明了该样式，或模板是否生成完整",
+        "the template has no style {style}; the paragraph cannot be written as declared — "
+        "check that the format file declares it and the template was built completely",
+    ),
+    "writer.empty_table": (
+        "表格为空（没有行或列），无法写出；请检查稿件中的表格行",
+        "the table is empty (no rows or columns) and cannot be written; check the table rows in the manuscript",
+    ),
     "markers.toc_depth": (
         "目录收录级数要在 1–{max} 之间，收到 {depth}",
         "the TOC depth must be between 1 and {max}; got {depth}",
@@ -1482,6 +1505,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "行 {line}: YAML 键 `{key}` 重复（前一次在第 {first} 行）；解析只保留后一条。",
         "Line {line}: YAML key `{key}` is duplicated (first at line {first}); only the last one survives.",
     ),
+    "gate.yaml.bool_string": (
+        "YAML 的 `{key}` 写成了字符串 {value!r} 而不是布尔值；工具按字面「{value}」理解"
+        "（引号不改变含义）。请改写为不带引号的 true/false。",
+        "YAML `{key}` is a string {value!r}, not a boolean; it is read at face value "
+        "({value!r}). Write true/false without quotes.",
+    ),
     "gate.yaml.not_mapping": (
         "YAML frontmatter 必须是一组「键: 值」，现在解析出来的是 {kind}。",
         "The YAML frontmatter must be a mapping of `key: value` pairs; it parsed as {kind}.",
@@ -1496,6 +1525,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "gate.bib.missing": ("文献库不存在: {path}", "Bibliography file not found: {path}"),
     "gate.csl.missing": ("CSL 样式文件不存在: {path}", "CSL style file not found: {path}"),
+    "gate.csl.unsupported": (
+        "CSL 样式使用了本工具未实现的构造：{feature}（{path}）。请换用受支持的样式，"
+        "或去掉该构造；不会静默少印内容。",
+        "the CSL style uses a construct this tool does not implement: {feature} ({path}). "
+        "Use a supported style or remove that construct; the export will not silently drop content.",
+    ),
     # YAML 里写了内容性字段：引擎只认正文的样式行，位置由作者定
     "gate.yaml.key_unused": (
         "YAML 的 `{key}` 不参与排版（YAML 管不住位置），正文要写成：{form}。"
@@ -1518,8 +1553,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     # ── 文献与交叉引用 ──
     "gate.csl.default": (
-        "未写 csl:，按默认样式排版：{name}（中文稿 GB/T 7714，英文稿 APA）。",
-        "No csl: given; using the default style: {name} (GB/T 7714 for Chinese, APA for English).",
+        "未写 csl:，按默认样式排版：{name}（简体中文稿 GB/T 7714，繁体与英文稿 APA）。",
+        "No csl: given; using the default style: {name} (GB/T 7714 for Simplified Chinese, APA for Traditional Chinese and English).",
     ),
     "gate.bib.empty": (
         "文献库 {name} 里一条条目都没有，但正文有 {count} 处引用",
@@ -1978,10 +2013,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "(`[^{label}]: …`); the export would print an empty mark and drop the note",
     ),
     "gate.equation.before_chapter": (
-        "行 {line}: 这条公式写在第一个一级标题之前，按章编号会得到「0-1」。把它移到第一章之后，"
-        "或关掉 YAML 里的 `crossref: chapters`",
-        "Line {line}: this equation comes before the first level-1 heading, so chapter numbering "
-        "makes it 0-1. Move it after the first chapter, or drop `crossref: chapters`",
+        "行 {line}: 这条公式写在第一个一级标题之前，按章编号会让它与第一章首条公式重号"
+        "（都印成同一编号）。把它移到第一章之后，或关掉 YAML 里的 `crossref: chapters`",
+        "Line {line}: this equation comes before the first level-1 heading; chapter numbering "
+        "makes it collide with the first equation of chapter 1 (same number). Move it after "
+        "the first chapter, or drop `crossref: chapters`",
     ),
     "gate.equation.duplicate_label": (
         "公式标签 `{{#{label}}}` 重复：第 {first} 行已有同名标签，两条公式会抢同一个编号，"

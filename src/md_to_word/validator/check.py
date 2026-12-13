@@ -36,7 +36,7 @@ from md_to_word.spec.models import TemplateSpec
 from md_to_word.spec.parser import parse_format
 from md_to_word.preprocessor.blocks import split_style_line, style_line_issues, style_line_names
 from md_to_word.preprocessor.blocks import resolve_style_name
-from md_to_word.template.checks import _has_heading_styleref, missing_styles_for_body
+from md_to_word.template.checks import TOC_CN_BY_LEVEL, _has_heading_styleref, missing_styles_for_body
 from md_to_word.template.core import content_width, max_doc_grid_lines
 from md_to_word.utils.pdf_figure import PDF_SUFFIX, RASTER_SUFFIXES, PdfFigureError, page_count
 from md_to_word.utils.textio import TextDecodeError, read_text_file
@@ -303,8 +303,7 @@ def required_style_issues(
 
     # 显式目录深度：`{{< toc 4 >}}` 就必须有目录四级；隐式 `{{< toc >}}` 的深度
     # 由已声明的目录样式推出来，不需要这条。深度越界由 markers 门禁先拦。
-    toc_names = {1: '目录一级', 2: '目录二级', 3: '目录三级',
-                 4: '目录四级', 5: '目录五级'}
+    toc_names = TOC_CN_BY_LEVEL
     for line_no, line in enumerate(mask_code_fences(body).split('\n'), start_line):
         match = TOC_MARKER_RE.match(line)
         if not match or not match.group('depth'):
@@ -445,7 +444,9 @@ def validate_manuscript(
             return report
         try:
             spec = parse_format(fmt_text, lang=lang)
-        except Exception as e:
+        except ValueError as e:
+            # 解析器对用户写错只抛 ValueError；其他异常是工具缺陷，必须冒出去，
+            # 不能伪装成「格式文件写错」。
             report.valid = False
             report.error(
                 "gate.format.parse_failed",
@@ -531,7 +532,9 @@ def validate_manuscript(
                     line=None,
                 )
 
-        # 1b. csl 路径
+        # 1b. csl 路径 + 能力门：样式文件存在不等于能渲染。note 类等未实现构造
+        # 若放到导出期才在引擎里炸，预检就会放行一份导不出的稿——两处共用
+        # csl/features.check_style，与 CitationEngine 同一判据。
         if fm_data.get("csl"):
             csl_path, how = resolve_manuscript_path(str(fm_data["csl"]), md_path, csl_dir)
             if not how:
@@ -541,6 +544,19 @@ def validate_manuscript(
                     t("gate.csl.missing", lang, path=fm_data["csl"]),
                     line=None,
                 )
+            else:
+                from md_to_word.csl.features import CslFeatureError, check_style
+
+                try:
+                    check_style(csl_path)
+                except CslFeatureError as exc:
+                    report.valid = False
+                    report.error(
+                        "gate.csl.unsupported",
+                        t("gate.csl.unsupported", lang,
+                          feature="; ".join(exc.errors), path=fm_data["csl"]),
+                        line=None,
+                    )
 
         # 1b2. 写在 YAML 里的内容性字段：引擎只认正文的样式行，这里不静默丢。
         # 判据是「位置」——标题、副标题、作者、日期、摘要、关键词各自该落在哪一页哪一段，
@@ -594,6 +610,22 @@ def validate_manuscript(
                 t("gate.yaml.unknown", lang, keys=", ".join(sorted(map(str, unknown)))),
                 line=None,
             )
+
+        # YAML 布尔开关写成字符串（"false"）时，引号会把它变成真值、误开按章
+        # 编号或链式引用。reader 已按字面理解；这里给带行号的硬错误，让作者
+        # 改成不带引号的 true/false，而不是无声地印出错误开关的产物。
+        _bool_keys = {"link-citations": fm_data.get("link-citations") if isinstance(fm_data, dict) else None}
+        _cr = fm_data.get("crossref") if isinstance(fm_data, dict) else None
+        if isinstance(_cr, dict):
+            _bool_keys["crossref.chapters"] = _cr.get("chapters")
+        for _k, _v in _bool_keys.items():
+            if isinstance(_v, str) and _v.strip().lower() in ("true", "false"):
+                report.valid = False
+                report.error(
+                    "gate.yaml.bool_string",
+                    t("gate.yaml.bool_string", lang, key=_k, value=_v),
+                    line=None,
+                )
 
         # 1d. 正文引用的 key 是否在文献库里
         if fm_data.get("bibliography"):
@@ -990,7 +1022,10 @@ def validate_manuscript(
             if re.match(r"^#\s+", line):
                 seen_heading = True
             elif not seen_heading and re.search(r"\$\$.*\{#(eq-[\w:.\-]+)\}", line):
-                report.warning(
+                # 首标题前的公式与第一章首公式会同号（prefix 初始 "1"），
+                # 是静默错编号，按 error 拦（与 duplicate_label 同级）
+                report.valid = False
+                report.error(
                     "gate.equation.before_chapter",
                     t("gate.equation.before_chapter", lang, line=i),
                     line=i,

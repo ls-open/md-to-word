@@ -1,0 +1,60 @@
+"""YAML 布尔字符串与首标题前公式：正常写法下的静默错输出必须在预检层硬失败。
+
+- `chapters: "false"`：字符串是真值，按 Python 语义会误开按章编号、印出
+  错误开关的产物。reader 已按字面理解，预检给带行号的硬错误让作者改写法。
+- 首个一级标题前的公式：与第一章首公式同号（重号），静默错编号，
+  与 duplicate_label 同级处理。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from md_to_word.validator.check import validate_manuscript
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PRESET = REPO_ROOT / "src" / "md_to_word" / "presets" / "zh-academic.txt"
+
+
+def _validate(tmp_path: Path, text: str):
+    path = tmp_path / "p.md"
+    path.write_text(text, encoding="utf-8")
+    return validate_manuscript(path, spec_path=PRESET)
+
+
+def test_yaml_bool_string_is_a_preflight_error(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        '---\ncrossref:\n  chapters: "false"\n---\n\n# 一\n\n$$a$$ {#eq-a}\n',
+    )
+    assert not report.valid
+    assert "gate.yaml.bool_string" in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_link_citations_bool_string_is_a_preflight_error(tmp_path: Path) -> None:
+    (tmp_path / "r.bib").write_text(
+        "@article{a, author={A, B}, title={T}, year={2020}}\n", encoding="utf-8")
+    report = _validate(
+        tmp_path,
+        '---\nbibliography: r.bib\nlink-citations: "false"\n---\n\n# 一\n\n正文 [@a]。\n',
+    )
+    assert not report.valid
+    assert "gate.yaml.bool_string" in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_equation_before_first_heading_is_a_preflight_error(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n$$a$$ {#eq-pre}\n\n# 一\n\n$$b$$ {#eq-a}\n",
+    )
+    assert not report.valid
+    assert "gate.equation.before_chapter" in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_equation_after_first_heading_passes(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n$$a$$ {#eq-a}\n\n$$b$$ {#eq-b}\n",
+    )
+    assert "gate.equation.before_chapter" not in {d.code for d in report.diagnostics}, report.errors
+    assert "gate.yaml.bool_string" not in {d.code for d in report.diagnostics}, report.errors

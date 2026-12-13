@@ -110,9 +110,9 @@ def test_counts_pages(tmp_path: Path) -> None:
 def test_a_broken_pdf_says_why(tmp_path: Path) -> None:
     broken = tmp_path / "broken.pdf"
     broken.write_bytes(b"not a pdf at all")
-    with pytest.raises(PdfFigureError):
+    with pytest.raises(PdfFigureError, match="Failed to load|Data format"):
         page_count(broken)
-    with pytest.raises(PdfFigureError):
+    with pytest.raises(PdfFigureError, match="Failed to load|Data format"):
         rasterize(broken)
 
 
@@ -187,7 +187,7 @@ def test_writer_reports_an_unrenderable_pdf(template: Path, tmp_path: Path) -> N
     (tmp_path / "broken.pdf").write_bytes(b"not a pdf")
     (tmp_path / "m.md").write_text("# 一\n\n![](broken.pdf)\n", encoding="utf-8")
     model = read_markdown((tmp_path / "m.md").read_text(encoding="utf-8"))
-    with pytest.raises(UnsupportedFeature):
+    with pytest.raises(UnsupportedFeature, match="Failed to load|Data format|pdf"):
         write_docx(model, template, tmp_path / "out.docx", base_dir=tmp_path)
 
 

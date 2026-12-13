@@ -450,11 +450,11 @@ def modify_style(doc, style_name, props, default_latin=None):
     style = _find_style(doc, style_name)
     if style is None:
         style = doc.styles.add_style(style_name, WD_STYLE_TYPE.PARAGRAPH)
-        try:
-            normal_style = doc.styles['Normal']
+        normal_style = _find_style(doc, 'Normal')
+        if normal_style is not None:
             style.base_style = normal_style
-        except KeyError:
-            pass
+        else:
+            logger.warning('新样式 %s 无 Normal 基样式可继承：底模缺少 Normal 样式', style_name)
         logger.debug(f' ✓ {style_name}: 已创建新样式（basedOn Normal）')
 
     _ensure_builtin_toc_style(style, style_name)

@@ -343,6 +343,13 @@ def split_fonts(font_names, default_latin=None):
     return cjk, latin
 
 
+# ── 标题样式 ──
+HEADING_STYLES: dict[str, str] = {
+    f"Heading {i}": f"{'一二三四五六'[i - 1]}级标题" for i in range(1, 7)
+}
+HEADING_STYLE_NAMES = frozenset(HEADING_STYLES)
+
+
 # ── 页码格式（中英支持）──
 PAGE_NUMBER_FMT: dict[str, str] = {
     "阿拉伯": "decimal",
@@ -351,7 +358,6 @@ PAGE_NUMBER_FMT: dict[str, str] = {
     "字母": "lowerLetter",
     "大写字母": "upperLetter",
     "decimal": "decimal",
-    "arabic": "decimal",
     "upperRoman": "upperRoman",
     "roman": "upperRoman",
     "lowerRoman": "lowerRoman",

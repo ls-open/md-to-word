@@ -14,14 +14,14 @@ from __future__ import annotations
 import re
 
 from md_to_word.i18n import style_examples, t
-from md_to_word.spec.constants import STYLE_MAP
+from md_to_word.spec.constants import HEADING_STYLE_NAMES, STYLE_MAP
+from md_to_word.utils.masking import fence_marker
 
 # `%%` 后必须有空白，再接样式名与正文。空白不挑种类：半角空格、制表符、中文输入法
 # 打出的全角空格（U+3000）都收——这里没有歧义，样式名本身不含空白。
 _STYLE_LINE_RE = re.compile(r"^(?P<indent>\s*)%%\s+(?P<rest>\S.*)$")
 
 # 标题类由 `#` 的个数决定，不接受第二套入口
-_HEADING_STYLES = {"Heading 1", "Heading 2", "Heading 3", "Heading 4", "Heading 5", "Heading 6"}
 
 # 参考文献列表由 .bib + csl 生成，不接受手写清单（否则会与生成结果并存、样式打架）
 GENERATED_STYLES = {"Bibliography"}
@@ -70,13 +70,16 @@ def style_line_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
     """样式行的三类错误 → [(行号, 说明)]：名字不认识、写成标题类、缺正文。"""
     issues: list[tuple[int, str]] = []
     lines = (text or "").split("\n")
-    in_fence = False
+    fence: str | None = None
     for i, line in enumerate(lines, 1):
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
+        fm = fence_marker(line.strip())
+        if fence is None and fm is not None:
+            fence = fm
             continue
-        if in_fence:
+        if fm is not None and fm == fence:
+            fence = None
+            continue
+        if fence is not None:
             continue
 
         split = split_style_line(line)
@@ -89,7 +92,7 @@ def style_line_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
             issues.append(
                 (i, t("gate.style.unknown_name", lang, name=name, examples=style_examples(lang)))
             )
-        elif resolved in _HEADING_STYLES:
+        elif resolved in HEADING_STYLE_NAMES:
             issues.append((i, t("gate.style.heading_style", lang, name=name)))
         elif resolved in GENERATED_STYLES:
             issues.append((i, t("gate.style.manual_bibliography", lang)))
@@ -118,18 +121,21 @@ def _looks_like_continuation(lines: list[str], index: int) -> bool:
 def style_line_names(text: str) -> list[tuple[int, str]]:
     """稿件里所有样式行 → [(行号, 解析后的 Word 样式名)]，供「样式是否在模板里」核对。"""
     found: list[tuple[int, str]] = []
-    in_fence = False
+    fence: str | None = None
     for i, line in enumerate((text or "").split("\n"), 1):
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
+        fm = fence_marker(line.strip())
+        if fence is None and fm is not None:
+            fence = fm
             continue
-        if in_fence:
+        if fm is not None and fm == fence:
+            fence = None
+            continue
+        if fence is not None:
             continue
         split = split_style_line(line)
         if split is None:
             continue
         resolved = resolve_style_name(split[0])
-        if resolved and resolved not in _HEADING_STYLES:
+        if resolved and resolved not in HEADING_STYLE_NAMES:
             found.append((i, resolved))
     return found

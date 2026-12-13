@@ -124,6 +124,7 @@ def test_bad_format_returns_error_instead_of_exiting(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert any("格式文件" in e for e in result.errors), result.errors
+    assert not (tmp_path / "o.docx").exists()
 
 
 def test_user_csl_direct_formatting_is_stripped(tmp_path: Path) -> None:
@@ -606,3 +607,16 @@ def test_a_failed_export_without_an_old_docx_adds_no_stale_notice(tmp_path: Path
 
     assert not result.ok
     assert not any(d.code == "pipeline.stale_output" for d in result.diagnostics)
+
+
+def test_traditional_proofing_defaults_to_apa_csl():
+    """繁体校对语言无显式 csl 时默认 APA，不再悄悄落简体 GB/T 7714。"""
+    from md_to_word.config import default_csl_path_for_lang, lang_from_proofing
+
+    assert lang_from_proofing("zh-TW") == "zh-tw"
+    assert lang_from_proofing("zh-HK") == "zh-tw"
+    assert lang_from_proofing("zh-MO") == "zh-tw"
+    assert lang_from_proofing("zh-CN") == "zh"
+    assert default_csl_path_for_lang("zh-tw").name == "apa.csl"
+    assert default_csl_path_for_lang("zh").name == "chinese-gb7714-2015-numeric.csl"
+    assert default_csl_path_for_lang("en").name == "apa.csl"

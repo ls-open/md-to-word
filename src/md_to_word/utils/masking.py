@@ -30,34 +30,55 @@ def mask_html_comments(text: str) -> str:
 
 
 def unclosed_code_fence_line(content: str) -> int | None:
-    """未闭合围栏的起始行号（从 1 起）；全部闭合返回 None。"""
+    """未闭合围栏的起始行号（从 1 起）；全部闭合返回 None。
+
+    围栏判定与其它各处共用 `fence_marker`（同标记关闭规则只写一处）。
+    """
     in_fence = False
     opened_at = 0
     marker = ""
     for i, line in enumerate((content or "").split("\n"), 1):
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            fence = stripped[:3]
-            if not in_fence:
-                in_fence = True
-                opened_at = i
-                marker = fence
-            elif fence == marker:
-                in_fence = False
+        fence = fence_marker(line.strip())
+        if fence is None:
+            continue
+        if not in_fence:
+            in_fence = True
+            opened_at = i
+            marker = fence
+        elif fence == marker:
+            in_fence = False
     return opened_at if in_fence else None
 
 
+def fence_marker(stripped_line: str) -> str | None:
+    """一行（已 strip）是不是围栏行：是则返回其标记（``` 或 ~~~），否则 None。
+
+    全仓唯一的围栏判据：行首任意缩进、两种标记都认、只看前 3 字符。
+    关闭必须同标记——异标记的行是代码内容，不是收尾（与 reader 一致）。
+    """
+    if stripped_line.startswith("```"):
+        return "```"
+    if stripped_line.startswith("~~~"):
+        return "~~~"
+    return None
+
+
 def mask_code_fences(content: str) -> str:
-    """围栏代码块（``` / ~~~）内各行掩码为 '.'，保留总行数与行号不变。"""
+    """围栏代码块（``` / ~~~）内各行掩码为 '.'，保留总行数与行号不变。同标记关闭。"""
     out = []
-    in_fence = False
+    marker: str | None = None
     for line in content.split("\n"):
-        stripped = line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
+        fm = fence_marker(line.strip())
+        if marker is None:
+            if fm is not None:
+                marker = fm
+                out.append(".")
+                continue
+        elif fm == marker:
+            marker = None
             out.append(".")
             continue
-        out.append("." if in_fence else line)
+        out.append("." if marker is not None else line)
     return "\n".join(out)
 
 

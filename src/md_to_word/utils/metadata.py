@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -248,32 +249,35 @@ def scrub_metadata(path: Path | str, lang: str = "zh") -> None:
     """就地清理一份 .docx 的文档属性；写临时文件后原子替换，失败不留下半成品。"""
     target = Path(path)
     temp = target.with_name(f".{target.name}.blind-review")
+
+    def _scrubbed_part(name: str, data: bytes) -> bytes | None:
+        if _is_dropped(name):
+            return None
+        if name == "docProps/core.xml":
+            return _clear_core(data)
+        if name == "docProps/app.xml":
+            return _clear_app(data)
+        if name == "_rels/.rels":
+            return _drop_relationships(data, doc_props=True)
+        if name == "word/_rels/document.xml.rels":
+            return _drop_relationships(data, doc_props=False)
+        if name == "[Content_Types].xml":
+            return _drop_content_type_overrides(data)
+        if name.startswith("word/") and name.endswith(".xml"):
+            # 同一个部件可能既有批注锚点又有修订作者（如 document.xml）：
+            # 两步都要做，不能写成互斥的 elif。
+            if b"w:commentRange" in data or b"w:commentReference" in data:
+                data = _strip_comment_anchors(data)
+            if b"w:author=" in data or b"w:initials=" in data:
+                data = _neutralize_authors(data)
+        return data
+
     try:
-        with zipfile.ZipFile(target) as source, zipfile.ZipFile(temp, "w") as sink:
-            for info in source.infolist():
-                name = info.filename
-                if _is_dropped(name):
-                    continue
-                data = source.read(name)
-                if name == "docProps/core.xml":
-                    data = _clear_core(data)
-                elif name == "docProps/app.xml":
-                    data = _clear_app(data)
-                elif name == "_rels/.rels":
-                    data = _drop_relationships(data, doc_props=True)
-                elif name == "word/_rels/document.xml.rels":
-                    data = _drop_relationships(data, doc_props=False)
-                elif name == "[Content_Types].xml":
-                    data = _drop_content_type_overrides(data)
-                elif name.startswith("word/") and name.endswith(".xml"):
-                    # 同一个部件可能既有批注锚点又有修订作者（如 document.xml）：
-                    # 两步都要做，不能写成互斥的 elif。
-                    if b"w:commentRange" in data or b"w:commentReference" in data:
-                        data = _strip_comment_anchors(data)
-                    if b"w:author=" in data or b"w:initials=" in data:
-                        data = _neutralize_authors(data)
-                # 用原 ZipInfo 写回：保留条目顺序与时间戳，同一输入产出同样的字节
-                sink.writestr(info, data)
+        from md_to_word.utils.docx_zip import rewrite_zip_parts
+
+        # rewrite_zip_parts 就地重写传入文件；scrub 需先拷到临时文件、校验后替换。
+        shutil.copyfile(str(target), str(temp))
+        rewrite_zip_parts(temp, _scrubbed_part)
         _verify_scrubbed(temp, lang)
         os.replace(temp, target)
     except Exception:

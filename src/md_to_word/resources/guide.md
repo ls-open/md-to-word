@@ -28,9 +28,9 @@ Before editing files, understand how **three inputs combine** to produce the fin
 
 Workflow:
 
-1. **Confirm requirements & decide format** (§3): choose a built-in preset (`zh-academic` / `zh-tw-academic` / `zh-report` / `zh-gb9704` / `en-nature` / `en-apa-student`), edit a copy of one, use the user's `format.txt`, or extract one from a reference `.docx`.
+1. **Confirm requirements & decide format** (§3): choose a built-in preset (`zh-academic` / `zh-thesis` / `zh-tw-academic` / `zh-report` / `zh-gb9704` / `en-nature` / `en-apa-student`), edit a copy of one, or use the user's `format.txt`.
 2. **Normalize the manuscript**: map structures beyond standard Markdown (title/abstract lines, captions, TOC, page breaks, section breaks, numbered equations) using the contract in §2, and keep inline emphasis/super/sub/code/links directly in Markdown. Write a new file; never overwrite the user's source if adapting one.
-3. **Export** (§4), adding `--base-template` only when an existing `.docx` cover/front-matter template must be preserved untouched.
+3. **Export** (§4), adding `--base-template` only when an existing `.docx` cover/front-matter template must be preserved untouched (§3, manual §9.3).
 4. **Read the gates** (§4), fix reported line numbers, and re-run until exit code is `0`.
 5. **Report** (§5): state the format/preset/CSL used, relay any warnings, and note that visual layout still needs a check in Word.
 
@@ -117,9 +117,10 @@ manuscript, or a target `.docx` worth reverse-engineering.
 0. **Starting from nothing** — `md-to-word init` writes a complete preset copy plus a one-page
    manuscript that exports as-is. Useful when the user has no format file and no template.
 1. **Built-in preset** — auto-selected by manuscript language (`zh-academic` for Chinese, `en-nature`
-   for others), or explicitly `--preset zh-tw-academic` (Traditional Chinese), `zh-report`,
-   `zh-gb9704` (official-document body, not the red-header letterhead or 版记) or `en-apa-student`
-   (APA 7 student paper). Use as-is when the user has no custom template or spec; details: manual §3.3.
+   for others; `en-nature`'s id is a historical name, not the Nature publisher template), or
+   explicitly `--preset zh-thesis` (degree thesis, adjust to the school), `--preset zh-tw-academic` (Traditional Chinese), `zh-report` (demonstration layout,
+   branded heading colour — not a default delivery preset), `zh-gb9704` (official-document body,
+   not the red-header letterhead or 版记) or `en-apa-student` (APA 7 student paper). Use as-is when the user has no custom template or spec; details: manual §3.3.
 2. **Copy and edit a preset** — change only the lines the user mentioned. Field order is fixed: font,
    size, bold, italic, alignment, line spacing, space before, space after, indent. Every style line
    must be complete; missing fields are errors.
@@ -127,9 +128,9 @@ manuscript, or a target `.docx` worth reverse-engineering.
    compare the draft against the original: it reads the styles part only, so hand-tuned direct
    formatting is neither read nor listed. Products exported by this tool are refused.
 
-Each property has exactly one accepted spelling (Simplified Chinese or English — Traditional Chinese
-key names are not accepted in `format.txt`, even for `zh-TW` manuscripts); anything else is a hard
-error with a line number (manual §3.1). `format.txt` in these instructions means *the format file* —
+Each property has one canonical spelling in Chinese and one in English (Traditional Chinese
+key names are not accepted in `format.txt`, even for `zh-TW` manuscripts); synonyms and anything
+else are hard errors with a line number (manual §3.1). `format.txt` in these instructions means *the format file* —
 any filename works, `-f` takes it.
 
 `bibliography:` accepts BibTeX / BibLaTeX (`.bib`) **or CSL-JSON** (Zotero, Mendeley and Crossref
@@ -177,7 +178,9 @@ the exact `--json` keys.
 
 `--validate-only` runs the same pre-flight and a full trial export in a temporary directory (the
 writer runs; post-flight and audit are skipped) and writes no `.docx`: exit `0` means the manuscript
-and format are exportable, `1` carries the line-numbered errors.
+and format are exportable, `1` carries the line-numbered errors. Exit `2` (usage) is reserved for
+invocation problems detected before the pipeline starts (unknown flags, missing values): it prints
+no `--json` object, so a caller branching on the JSON must check `returncode` first.
 
 `--blind-review` strips identifying **document properties** from the final file: author, company,
 custom properties (student ID), cover thumbnail, comments (including their text) and revision
@@ -207,8 +210,8 @@ skipped. Messages follow the manuscript's language.
 ## 6. Boundaries
 
 - **Covers & front matter**: custom graphical covers/declarations cannot be authored in `format.txt`
-  alone — pass `--base-template cover.docx --keep-until …` (§3, manual §9.3) to preserve an existing
-  `.docx` cover untouched, or merge the cover in Word afterwards.
+  alone — for an existing cover follow manual §9.3 (see §6); new covers are merged in
+  Word afterwards.
 - **Tables & layout**: merged cells, diagonal headers, cell shading, multi-column layouts, and
   text-wrapped floating figures are not supported in Markdown; complete those in Word after export.
   (Double-sided `Mirror Margins` and `Gutter` *are* supported in `format.txt`.)
@@ -240,6 +243,6 @@ interface in both directions is a Markdown file plus a `format.txt`.
 Command and flag names (`init`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`, `-f`, `-o`),
 exit codes `0`–`3`, the `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
 `textio.*`), the §2 contract, the §3 vocabulary, the preset names `zh-academic` and `en-nature`
-(plus `zh-tw-academic`, `zh-report`, `zh-gb9704`, `en-apa-student`), and the fixed file name
+(plus `zh-thesis`, `zh-tw-academic`, `zh-report`, `zh-gb9704`, `en-apa-student`), and the fixed file name
 `format.txt` are stable. Message wording, package layout and the version number may change — pass
 `--json` and read the keys, never the prose.
