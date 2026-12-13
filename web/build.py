@@ -93,9 +93,7 @@ def _export(
             str(md_file), "-f", str(fmt_file), "-o", str(docx_path),
         ]
         if pdf:
-            # 页面标注恒定写「Word 渲染」：显式指定渲染器，避免无 Word 的机器
-            # 用 LibreOffice 兜底后标注失真（无 Word 时此处返回 pdf 未出、页脚走未生成分支）。
-            cmd.extend(["--pdf", "--renderer", "word"])
+            cmd.append("--pdf")
         # 明确指定 UTF-8：Windows 上 text=True 会用控制台编码（可能是 cp1252）
         # 去解中文输出，直接 UnicodeDecodeError。
         proc = subprocess.run(

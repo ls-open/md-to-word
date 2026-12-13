@@ -23,7 +23,6 @@ from md_to_word.spec.parser import parse_format
 from md_to_word.spec.serializer import serialize_format
 from md_to_word.template.builder import build_template
 from md_to_word.validator.check import validate_manuscript
-from md_to_word.visual_qa.renderers import RenderReport
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PRESET = REPO_ROOT / "src/md_to_word/presets/zh-academic.txt"
@@ -91,7 +90,7 @@ def test_stale_pdf_is_reported_and_old_file_kept(tmp_path: Path, monkeypatch) ->
     out = tmp_path / "m.docx"
     old_pdf = tmp_path / "m.pdf"
     old_pdf.write_bytes(b"OLD-PDF")
-    monkeypatch.setattr(pipeline, "render_pdf", lambda *_a, **_k: RenderReport(reason="no-word"))
+    monkeypatch.setattr(pipeline, "render_pdf_via_word", lambda *_a, **_k: (False, "no-word"))
     result = run_export_pipeline(
         ExportOptions(
             input_path=manuscript, output_path=out, preset="zh-academic", make_pdf=True
@@ -108,11 +107,11 @@ def test_pdf_is_staged_then_replaced(tmp_path: Path, monkeypatch) -> None:
     manuscript = _md(tmp_path, "# 一\n\n正文。\n")
     out = tmp_path / "m.docx"
 
-    def fake_render(_docx, pdf_path, renderer="auto"):
+    def fake_render(_docx, pdf_path):
         Path(pdf_path).write_bytes(b"NEW-PDF")
-        return RenderReport(renderer="word", pdf_path=Path(pdf_path), pagination="word")
+        return True, None
 
-    monkeypatch.setattr(pipeline, "render_pdf", fake_render)
+    monkeypatch.setattr(pipeline, "render_pdf_via_word", fake_render)
     result = run_export_pipeline(
         ExportOptions(
             input_path=manuscript, output_path=out, preset="zh-academic", make_pdf=True
@@ -383,7 +382,7 @@ def test_validate_only_catches_unsupported_math(tmp_path: Path, capsys) -> None:
 def test_json_exposes_the_pdf_skip_reason(tmp_path: Path, monkeypatch, capsys) -> None:
     import md_to_word.pipeline as pipeline
 
-    monkeypatch.setattr(pipeline, "render_pdf", lambda *_a, **_k: RenderReport(reason="no-word"))
+    monkeypatch.setattr(pipeline, "render_pdf_via_word", lambda *_a, **_k: (False, "no-word"))
     manuscript = _md(tmp_path, "# 一\n\n正文。\n")
     code = main([
         str(manuscript), "--preset", "zh-academic", "--pdf", "--json",

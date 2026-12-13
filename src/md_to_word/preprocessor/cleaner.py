@@ -5,30 +5,31 @@ from __future__ import annotations
 import re
 
 from md_to_word.utils.masking import HTML_COMMENT_RE as _RE_HTML_COMMENT
-from md_to_word.utils.masking import fence_marker
+from md_to_word.utils.masking import FenceTracker
 
 
 def _mask_fence_blocks(text: str, save_block) -> str:
-    """把整段围栏代码块替换为占位符；未闭合则护到文末（与掩码语义一致）。"""
+    """把整段围栏代码块替换为占位符；未闭合则护到文末（与掩码语义一致）。
+
+    围栏由 `FenceTracker` 统一判定：引用块里的围栏同样受保护，里面的 HTML 注释
+    是代码内容，不是注释。
+    """
     lines = text.split("\n")
     out: list[str] = []
     block: list[str] | None = None
-    marker: str | None = None
+    tracker = FenceTracker()
     for line in lines:
-        fm = fence_marker(line.strip())
-        if marker is None:
-            if fm is not None:
-                marker = fm
+        in_fence, is_fence = tracker.feed(line)
+        if block is None:
+            if is_fence:
                 block = [line]
             else:
                 out.append(line)
         else:
-            assert block is not None
             block.append(line)
-            if fm == marker:
+            if not in_fence:
                 out.append(save_block(_JoinBlock("\n".join(block))))
                 block = None
-                marker = None
     if block is not None:
         out.append(save_block(_JoinBlock("\n".join(block))))
     return "\n".join(out)

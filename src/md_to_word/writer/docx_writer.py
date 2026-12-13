@@ -210,7 +210,6 @@ class _Writer:
         # 样式表在写出期间不变。python-docx 每次迭代 docx.styles 都会重建 StyleFactory，
         # 逐段按名查询占写出阶段约四成时间，故缓存名称、引用与对象。
         self._style_names: dict[str, str] | None = None
-        self._style_refs: dict[str, str] | None = None
         self._style_objects: dict | None = None
         self._compact_style = self._style_name("Compact")
         self._footnote_ids: dict[str, int] = {}
@@ -828,7 +827,6 @@ class _Writer:
         ensure_ordered_child(dst_ppr, "outlineLvl", _PPR_ORDER).set(qn("w:val"), "9")
         self._style_objects = None
         self._style_names = None
-        self._style_refs = None
         return name
 
     def _heading(self, block: Heading) -> None:
@@ -1533,15 +1531,26 @@ class _Writer:
         return paragraph
 
     def _style_object(self, name: str):
-        """样式名 → 样式对象；比对不分大小写（Word 内置样式名存为小写 `heading 1`）。"""
+        """样式名或 styleId → 样式对象；比对不分大小写。
+
+        Word 内置样式名常是小写（`heading 1`），格式词表的正典名又可能与实际样式名不同
+        （`SourceCode` 在底模里的名字是 `Source Code`，styleId 才是 `SourceCode`）。
+        名称与 styleId 都可查，两种情况才不会把存在的样式判成缺失。
+        """
         if self._style_objects is None:
-            self._style_objects = {style.name.casefold(): style for style in self.docx.styles}
+            self._style_objects = {}
+            for style in self.docx.styles:
+                self._style_objects.setdefault(style.name.casefold(), style)
+                self._style_objects.setdefault(style.style_id.casefold(), style)
         return self._style_objects.get(name.casefold())
 
     def _style_name(self, name: str) -> str | None:
-        """按名称取样式名（没有就返回 None，不静默套用别的样式）。"""
+        """样式名或 styleId → 实际样式名（没有就返回 None，不静默套用别的样式）。"""
         if self._style_names is None:
-            self._style_names = {style.name.casefold(): style.name for style in self.docx.styles}
+            self._style_names = {}
+            for style in self.docx.styles:
+                self._style_names.setdefault(style.name.casefold(), style.name)
+                self._style_names.setdefault(style.style_id.casefold(), style.name)
         return self._style_names.get(name.casefold())
 
     def _style_ref(self, name: str) -> str:
@@ -1550,12 +1559,7 @@ class _Writer:
         `add_paragraph(style=…)` 按名字查；传 styleId（如 `SourceCode`）时 python-docx
         会退回按 id 查并发一条弃用警告。这里先换成名字，调用处不刷警告。
         """
-        if self._style_refs is None:
-            self._style_refs = {}
-            for style in self.docx.styles:
-                self._style_refs.setdefault(style.name.casefold(), style.name)
-                self._style_refs.setdefault(style.style_id.casefold(), style.name)
-        return self._style_refs.get(name.casefold(), name)
+        return self._style_name(name) or name
 
     def inline(self, paragraph, node: Inline) -> None:
         if isinstance(node, Code):
@@ -1760,6 +1764,10 @@ def write_docx(
     `/customXml/mdw_meta.xml` 读取。
     `doc_lang`：稿件语言（`zh` / `zh-tw` / `en`），决定交叉引用前缀与默认编号外观。
     不传时取 `Document.doc_lang`（读取阶段写入）；两处都没有则报错，不按正文猜。
+
+    手工构造模型（不经 `read_markdown`）时，写出器只认模型字段：附录一级标题要设
+    `Heading.appendix_label`，文献区标题要设 `Heading.bibliography=True`；读取器会
+    代填这两项，直接构造 `Heading` 时它们默认为「不是附录 / 不是文献标题」。
     """
     if header_styles is None:
         effective_header_styles = read_header_styles_meta(template) or set()

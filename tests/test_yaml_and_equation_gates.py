@@ -58,3 +58,54 @@ def test_equation_after_first_heading_passes(tmp_path: Path) -> None:
     )
     assert "gate.equation.before_chapter" not in {d.code for d in report.diagnostics}, report.errors
     assert "gate.yaml.bool_string" not in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_fenced_equation_example_does_not_trip_the_gate(tmp_path: Path) -> None:
+    """围栏里的 `$$…{#eq-…}` 是语法示例，不是首标题前的真公式。"""
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n"
+        "```markdown\n$$a$$ {#eq-in-code}\n```\n\n# 一\n\n$$b$$ {#eq-a}\n",
+    )
+    assert report.valid, report.errors
+    assert "gate.equation.before_chapter" not in {d.code for d in report.diagnostics}
+
+
+def test_inline_code_equation_example_does_not_trip_the_gate(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n"
+        "公式写成 `$$a$$ {#eq-a}` 这样。\n\n# 一\n\n$$b$$ {#eq-b}\n",
+    )
+    assert report.valid, report.errors
+    assert "gate.equation.before_chapter" not in {d.code for d in report.diagnostics}
+
+
+def test_fenced_heading_does_not_hide_a_real_pre_heading_equation(tmp_path: Path) -> None:
+    """代码示例里的 `# 标题` 不能把 `seen_heading` 置真，否则真错误会漏报。"""
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n"
+        "```\n# 假标题\n```\n\n$$a$$ {#eq-pre}\n\n# 一\n",
+    )
+    assert not report.valid
+    assert "gate.equation.before_chapter" in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_continuous_equation_format_is_not_gated_by_yaml_chapters(tmp_path: Path) -> None:
+    """写出器按生效格式里有没有 `{c}` 分章；显式连续格式时预检不能拿 YAML 开关拦。"""
+    fmt = tmp_path / "continuous.txt"
+    fmt.write_text(
+        PRESET.read_text(encoding="utf-8") + "\n公式编号格式：（{n}）\n",
+        encoding="utf-8",
+    )
+    path = tmp_path / "p.md"
+    path.write_text(
+        "---\ncrossref:\n  chapters: true\n---\n\n$$a$$ {#eq-pre}\n\n# 一\n",
+        encoding="utf-8",
+    )
+    from md_to_word.validator.check import validate_manuscript
+
+    report = validate_manuscript(path, spec_path=fmt)
+    assert report.valid, report.errors
+    assert "gate.equation.before_chapter" not in {d.code for d in report.diagnostics}

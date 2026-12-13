@@ -31,7 +31,7 @@ from md_to_word.csl.formatter.segments import (
     join_segments, merge_segments, replace_first, segments_text, slice_segments,
     strip_prefix, strip_suffix, to_segments,
 )
-from md_to_word.csl.features import CslFeatureError, check_style
+from md_to_word.csl.features import CslFeatureError, CslParseError, check_style
 from md_to_word.csl.source import Locator
 from md_to_word.csl.source.json import CiteProcJSON
 
@@ -83,6 +83,10 @@ class CitationEngine:
             raise CitationError(t("citations.empty_library", lang))
         try:
             check_style(csl_path)
+        except CslParseError as exc:
+            raise CitationError(t(
+                "citations.style_unparsable", lang, path=csl_path, err=exc.err,
+            )) from exc
         except CslFeatureError as exc:
             raise CitationError(t(
                 "citations.style_unsupported", lang,

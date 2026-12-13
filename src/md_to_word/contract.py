@@ -84,7 +84,8 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
         if path is None:
             continue
         default_for = [
-            code for code in ("zh", "en") if default_preset_name(code) == name
+            code for code in ("zh", "zh-tw", "en")
+            if default_preset_name(code) == name
         ]
         presets.append({
             "id": name,

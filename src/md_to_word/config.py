@@ -20,9 +20,10 @@ DEFAULT_PRESET_EN = "en-nature"
 def default_preset_name(lang: str) -> str:
     """按**稿件语言**取默认预设。消息语言（`--lang`）不参与这个判断。
 
-    只在完全没给格式时用。`zh` 与 `zh-tw` 都落简体默认：正文启发式判不出
-    繁简档（见 `looks_traditional` 的提醒）；繁体路径由显式
-    `--preset zh-tw-academic` 或格式文件声明 `zh-TW` 触发。
+    只在完全没给格式时用。`zh` 与 `zh-tw` 都落简体默认：正文启发式判不出繁简档
+    （见 `looks_traditional` 的提醒），预设选择又发生在格式文件解析之前。繁体版式
+    由显式 `--preset zh-tw-academic` 选择；格式文件的 `校对语言：zh-TW` 只决定默认
+    CSL 与写出器的语种分支，不改这里的预设。
     """
     return DEFAULT_PRESET_ZH if lang in ("zh", "zh-tw") else DEFAULT_PRESET_EN
 
@@ -105,8 +106,7 @@ def lang_from_proofing(value: Optional[str]) -> Optional[str]:
     格式文件一旦显式声明了语言，它就是这份文档的语言；稿件里夹一段中文引文或英文附录
     不该把它翻过去。没有声明时才按正文判定。繁体（zh-TW/zh-HK/zh-MO/zh-Hant）保留为
     `zh-tw` 一档：它只影响默认 CSL 的选择（见 `default_csl_path_for_lang`），
-    写出器的语种分支把 `zh-tw` 当中文处理（`docx_writer` 的 `doc_lang == "zh"`
-    判断须同步认 `zh-tw`，见 pipeline 传参处）。
+    写出器的语种分支把 `zh-tw` 当中文处理（`docx_writer` 以 `!= "en"` 判中文）。
     """
     if not value:
         return None

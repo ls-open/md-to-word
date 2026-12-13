@@ -66,14 +66,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Strip identifying document properties (author, company, custom properties, thumbnail; comments including their content) for blind review; names in the text are not anonymised",
     ),
     "cli.no_check": ("跳过导前语法与排版契约预检（不推荐）", "Skip the pre-flight check (not recommended)"),
-    "cli.pdf": (
-        "导出后再渲染一份 PDF 供核对（本机 Word 或 LibreOffice）",
-        "Also render a PDF for review (local Word or LibreOffice)",
-    ),
-    "cli.renderer": (
-        "PDF 渲染器：auto=按可用性选择，word=仅 Word，libreoffice=仅 LibreOffice，none=跳过",
-        "PDF renderer: auto=first available, word=Word only, libreoffice=LibreOffice only, none=skip",
-    ),
+    "cli.pdf": ("导出后再渲染一份 PDF 供核对（macOS + 本机 Word）", "Also render a PDF for review (macOS + local Word)"),
     "cli.brief": (
         "md-to-word {version} — 把 Markdown 编译成符合声明格式的 Word（.docx）\n\n"
         "  md-to-word init                            生成一份格式声明与可直接导出的样例稿件\n"
@@ -116,7 +109,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "init.preset_missing": (
         "未找到预设: {name}\n  内置预设是 zh-academic、zh-thesis、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student；也可以直接给一份自定义格式文件。",
-        "Preset not found: {name}\n  Built-in presets are zh-academic, zh-tw-academic, zh-report, zh-gb9704, en-nature, and en-apa-student.",
+        "Preset not found: {name}\n  Built-in presets are zh-academic, zh-thesis, zh-tw-academic, zh-report, zh-gb9704, en-nature, and en-apa-student.",
     ),
     "init.exists": (
         "未覆盖已存在的文件：{paths}（要覆盖加 --force）",
@@ -521,41 +514,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "pipeline.pdf_skipped": (
         "docx 已生成；PDF 核对版未做——{hint}",
         "docx written; no review PDF — {hint}",
-    ),
-    "pipeline.pdf_libreoffice": (
-        "PDF 由 LibreOffice 渲染：目录与页码已展开，分页为近似值，交付前请用 Word 核对。",
-        "Review PDF rendered by LibreOffice: TOC and page fields are expanded, but pagination "
-        "is approximate. Check with Word before delivery.",
-    ),
-    "renderer.disabled": (
-        "已按要求跳过 PDF 渲染（--renderer none）。",
-        "PDF rendering skipped as requested (--renderer none).",
-    ),
-    "renderer.libreoffice.no_soffice": (
-        "本机没有找到 LibreOffice（需要 soffice 命令）。docx 没问题；装好后会自动启用 PDF 核对。",
-        "LibreOffice was not found (the soffice command is required). The docx is fine; "
-        "install it to enable review PDFs.",
-    ),
-    "renderer.libreoffice.no_uno": (
-        "LibreOffice 的 Python UNO 绑定不可用（需要 python3-uno）。docx 没问题；"
-        "装好后会自动启用 PDF 核对。",
-        "LibreOffice's Python UNO bindings are unavailable (python3-uno is required). "
-        "The docx is fine; install them to enable review PDFs.",
-    ),
-    "renderer.libreoffice.no_script": (
-        "包里缺 LibreOffice 渲染脚本（安装不完整），重装一次 md-to-word。",
-        "The LibreOffice render script is missing from the package (incomplete install); "
-        "reinstall md-to-word.",
-    ),
-    "renderer.libreoffice.timeout": (
-        "LibreOffice 超过 5 分钟没有响应。docx 没问题；可手动转 PDF 核对。",
-        "LibreOffice did not respond within five minutes. The docx is fine; "
-        "render the PDF manually if needed.",
-    ),
-    "renderer.libreoffice.error": (
-        "LibreOffice 渲染 PDF 失败；docx 本身没问题。详细原因见 stderr 日志",
-        "LibreOffice failed to render the PDF; the docx itself is fine. "
-        "See the stderr log for details",
     ),
     "word_pdf.not_darwin": (
         "需要 macOS 上的 Microsoft Word。docx 没问题：用 Word 打开另存 PDF 即可。",
@@ -1530,6 +1488,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "或去掉该构造；不会静默少印内容。",
         "the CSL style uses a construct this tool does not implement: {feature} ({path}). "
         "Use a supported style or remove that construct; the export will not silently drop content.",
+    ),
+    "gate.csl.parse_failed": (
+        "CSL 样式文件无法解析：{err}（{path}）。请检查文件是否完整、编码是否正确。",
+        "the CSL style could not be parsed: {err} ({path}). "
+        "Check that the file is complete and correctly encoded.",
     ),
     # YAML 里写了内容性字段：引擎只认正文的样式行，位置由作者定
     "gate.yaml.key_unused": (

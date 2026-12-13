@@ -36,7 +36,7 @@ GitHub Pages 的源是 **`main` 分支的 `/docs` 目录**（仓库 Settings →
 
 导出本身只要包本体。**PDF 与首页图需要两样额外的东西**：
 
-- **Microsoft Word（macOS）**：`--pdf` 显式走 `--renderer word` 本机 Word 渲染（页面标注恒为 Word 渲染），目录、`STYLEREF` 页眉章名、页码这些
+- **Microsoft Word（macOS）**：`--pdf` 走本机 Word 渲染，目录、`STYLEREF` 页眉章名、页码这些
   域只有 Word 会真正展开。没有 Word 时 docx 照样生成，PDF 与预览图跳过，脚本会在末尾告诉你。
 - **`pdftoppm`（poppler）**：PDF 转首页图。`brew install poppler`。
 

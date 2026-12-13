@@ -270,3 +270,32 @@ def test_undecodable_part_is_a_hard_failure_not_a_pass(tmp_path):
         z.writestr("word/document.xml", b"\xff\xfe\x80")
     with pytest.raises(ValueError, match="not valid UTF-8"):
         verify_chinese_integrity(md, bad)
+
+
+def test_pipeline_turns_an_undecodable_part_into_a_structured_failure(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """pipeline 要把解码失败转成 `pipeline.postflight_unreadable`，而不是 traceback 或假通过。"""
+    import md_to_word.pipeline as pipeline
+    from md_to_word.audit.postflight import DocxPartDecodeError
+
+    def boom(*_args, **_kwargs):
+        raise DocxPartDecodeError(
+            "word/document.xml",
+            UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
+        )
+
+    monkeypatch.setattr(pipeline, "verify_chinese_integrity", boom)
+    manuscript = tmp_path / "m.md"
+    manuscript.write_text("# 一\n\n正文中文。\n", encoding="utf-8")
+    out = tmp_path / "m.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=out, preset="zh-academic",
+    ))
+
+    assert result.returncode == 1
+    codes = {d.code for d in result.diagnostics}
+    assert "pipeline.postflight_unreadable" in codes, result.errors
+    message = next(d.message for d in result.diagnostics
+                   if d.code == "pipeline.postflight_unreadable")
+    assert "word/document.xml" in message

@@ -793,3 +793,19 @@ def test_pua_escape_placeholder_never_eats_literal_pua(template: Path, tmp_path:
     out = write_docx(model, template, tmp_path / "pua.docx")
     _, text = _facts(out)
     assert "甲*乙丙丁" in text, text
+
+
+@pytest.mark.parametrize("style_line", ["代码", "SourceCode"])
+def test_code_style_line_resolves_the_source_code_style(
+    template: Path, tmp_path: Path, style_line: str
+) -> None:
+    """`%% 代码` / `%% SourceCode` 必须落到实际样式名 `Source Code`。
+
+    格式词表的正典名是 `SourceCode`，底模样式名是 `Source Code`、styleId 才是
+    `SourceCode`。只按样式名查会把存在的样式判成缺失，硬失败误伤合法稿件。
+    """
+    model = read_markdown(f"# 一\n\n正文。\n\n%% {style_line} print(1)\n")
+    out = write_docx(model, template, tmp_path / "code-style.docx")
+    styles, text = _facts(out)
+    assert "SourceCode" in styles, styles
+    assert "print(1)" in text, text

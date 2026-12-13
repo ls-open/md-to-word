@@ -675,10 +675,6 @@ md-to-word manuscript.md -o out.docx --pdf
 
 Check four places: first page / widest table page / equation-heavy page / references page.
 
-The renderer defaults to `--renderer auto`: a supported Word renderer first, then LibreOffice; force one with
-`--renderer word|libreoffice|none`. When neither is available, rendering is skipped and the
-`.docx` is still written (exit code `3`). See §6 for the pagination caveat.
-
 ### 5.4 Theses
 
 Cover, front matter, section and page numbering, chapter-based equation numbers and double-ruled
@@ -696,9 +692,7 @@ for GB/T 9704 titles). When a font is missing, Word substitutes it and paginatio
 declaration inside the file does not change. Check the delivered file on the target machine or with
 `--pdf` before formal delivery. **Microsoft Word is the acceptance target**: WPS opens the `.docx`,
 but does not expand the table of contents and may show `Error! The style is not specified.` in a
-chapter header; if the recipient uses WPS, check the file there too. A `--pdf` rendered by
-LibreOffice is for checking layout (line breaks, table pagination, equation height); pagination
-still defers to Word.
+chapter header; if the recipient uses WPS, check the file there too.
 
 **Supported**: every paragraph property a style line can declare (font, size, bold and italic,
 style-level colour, alignment, indentation, line spacing, paragraph spacing, borders and table rule

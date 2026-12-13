@@ -56,8 +56,8 @@ def rewrite_zip_parts(path: Path | str, transform) -> None:
     """就地重写压缩包：transform(filename, bytes) -> bytes | None（None=丢条目）。
 
     写临时文件（条目顺序、时间戳与权限与 normalize_zip 同一套规则）、成功后原子替换；
-    transform 抛错时原文件不动。三处重打（generator 清主题、metadata 盲审 scrub、
-    base_inject 注后归一）都走这一条。
+    transform 抛错时原文件不动。需要逐条目改内容的 generator 清主题与 metadata 盲审
+    scrub 走这一条；base_inject 注后归一用同一套规则的 normalize_zip。
     """
     path = Path(path)
     tmp = path.with_name(path.name + ".rewrite")
