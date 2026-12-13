@@ -483,3 +483,61 @@ def test_cleaner_placeholder_never_collides_with_literal_text() -> None:
     out = strip_html_comments(text)
     assert "前文 __MD2WORD_CODE_BLOCK_0__ 后文" in out, out
     assert "code0" in out
+
+
+def test_html_comment_inside_a_quoted_fence_is_code(tmp_path: Path) -> None:
+    """引用块里的围栏同样是代码：`<!-- … -->` 是内容，不是要删的注释。"""
+    from md_to_word.preprocessor.cleaner import strip_html_comments
+
+    text = "> ```\n> <!-- keep -->\n> code line\n> ```\n"
+    out = strip_html_comments(text)
+    assert "<!-- keep -->" in out, out
+    assert "code line" in out, out
+
+
+def test_quoted_fence_contents_are_masked_for_preflight() -> None:
+    """围栏判定要把引用前缀算进去：引用块代码里的示例不能参与预检。"""
+    from md_to_word.utils.masking import mask_code_fences, unclosed_code_fence_line
+
+    masked = mask_code_fences("> ```\n> [@not-a-citation]\n> ```\n")
+    assert "not-a-citation" not in masked, masked
+    assert unclosed_code_fence_line("> ```\n> code\n") == 1
+
+
+def test_a_quote_line_does_not_close_a_plain_fence() -> None:
+    """未加引用的代码块里写一行 `> ``` `，它是代码，不是外层围栏的收尾。"""
+    from md_to_word.model.reader import read_markdown
+
+    doc = read_markdown("# 一\n\n```\n> ```\nstill code\n```\n")
+    code = next(block for block in doc.blocks if getattr(block, "value", None) is not None)
+    assert code.value == "> ```\nstill code", code.value
+
+
+def test_citation_key_inside_a_quoted_fence_is_not_counted(tmp_path: Path) -> None:
+    """引用块代码里的 `[@nope]` 是示例，不应报「文献库没有这个 key」。"""
+    from md_to_word.validator.check import validate_manuscript
+
+    (tmp_path / "refs.bib").write_text(
+        "@article{alpha, author={Alpha, Ann}, title={T}, year={2020}}\n",
+        encoding="utf-8",
+    )
+    path = _manuscript(
+        tmp_path,
+        "---\nbibliography: refs.bib\n---\n\n# 一\n\n正文 [@alpha]。\n\n"
+        "> ```\n> 示例 [@nope]\n> ```\n",
+    )
+    report = validate_manuscript(
+        path, spec_path=Path(__file__).resolve().parents[1]
+        / "src/md_to_word/presets/zh-academic.txt"
+    )
+    assert not any(d.code == "gate.citation.key" for d in report.diagnostics), report.errors
+
+
+@pytest.mark.parametrize("flag", ["--no-postflight", "--no-audit"])
+def test_removed_escape_hatches_are_rejected(flag: str, capsys) -> None:
+    """5.0 删除的历史逃生舱：CLI 必须明确拒绝，不能静默兼容。"""
+    with pytest.raises(SystemExit) as exc:
+        main([flag])
+
+    assert exc.value.code == 2
+    assert "unrecognized arguments" in capsys.readouterr().err

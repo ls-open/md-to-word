@@ -27,7 +27,8 @@ from md_to_word.config import get_csl_dir
 from md_to_word.diagnostics import Diagnostic
 from md_to_word.i18n import style_name, t
 # 残符提醒与解析器共用同一条行内判据：预检另写一套，迟早对不上。
-from md_to_word.model.reader import inline_residue
+from md_to_word.model.document import inline_plain_text
+from md_to_word.model.reader import inline_residue, parse_inlines
 from md_to_word.spec.constants import (
     ROW_NAME_EN, YAML_KEYS, is_bibliography_title, page_size_cm,
 )
@@ -545,11 +546,23 @@ def validate_manuscript(
                     t("gate.csl.missing", lang, path=fm_data["csl"]),
                     line=None,
                 )
-            else:
-                from md_to_word.csl.features import CslFeatureError, check_style
+            elif fm_data.get("bibliography"):
+                # 有文献库才会建 CitationEngine，样式才会真的被用到；只写 csl: 而没有
+                # bibliography 时它不参与排版，不该因为「未实现的构造」拦住整份稿件。
+                from md_to_word.csl.features import (
+                    CslFeatureError, CslParseError, check_style,
+                )
 
                 try:
                     check_style(csl_path)
+                except CslParseError as exc:
+                    report.valid = False
+                    report.error(
+                        "gate.csl.parse_failed",
+                        t("gate.csl.parse_failed", lang,
+                          err=exc.err, path=fm_data["csl"]),
+                        line=None,
+                    )
                 except CslFeatureError as exc:
                     report.valid = False
                     report.error(
@@ -612,20 +625,28 @@ def validate_manuscript(
                 line=None,
             )
 
-        # YAML 布尔开关写成字符串（"false"）时，引号会把它变成真值、误开按章
-        # 编号或链式引用。reader 已按字面理解；这里给带行号的硬错误，让作者
-        # 改成不带引号的 true/false，而不是无声地印出错误开关的产物。
-        _bool_keys = {"link-citations": fm_data.get("link-citations") if isinstance(fm_data, dict) else None}
-        _cr = fm_data.get("crossref") if isinstance(fm_data, dict) else None
+        # YAML 布尔开关写成字符串（"false"）：reader 已按字面理解，但布尔开关只接受
+        # YAML 真布尔——引号写法在不同工具里解释不一，这里按带行号的硬错误拦下，
+        # 让作者改成不带引号的 true/false。
+        _bool_keys = {"link-citations": fm_data.get("link-citations")}
+        _cr = fm_data.get("crossref")
         if isinstance(_cr, dict):
             _bool_keys["crossref.chapters"] = _cr.get("chapters")
         for _k, _v in _bool_keys.items():
             if isinstance(_v, str) and _v.strip().lower() in ("true", "false"):
+                line = None
+                if fm_raw:
+                    leaf = _k.rsplit(".", 1)[-1]
+                    for offset, raw_line in enumerate(fm_raw.splitlines(), start=2):
+                        m = re.match(rf"^\s*{re.escape(leaf)}\s*:", raw_line)
+                        if m:
+                            line = offset
+                            break
                 report.valid = False
                 report.error(
                     "gate.yaml.bool_string",
                     t("gate.yaml.bool_string", lang, key=_k, value=_v),
-                    line=None,
+                    line=line,
                 )
 
         # 1d. 正文引用的 key 是否在文献库里
@@ -1018,19 +1039,29 @@ def validate_manuscript(
     # 10c. 按章编号时，第一个一级标题之前的公式会编成「0-1」
     crossref = fm_data.get("crossref") if isinstance(fm_data, dict) else None
     if isinstance(crossref, dict) and crossref.get("chapters"):
-        seen_heading = False
-        for i, line in enumerate(md_text.split("\n"), 1):
-            if re.match(r"^#\s+", line):
-                seen_heading = True
-            elif not seen_heading and re.search(r"\$\$.*\{#(eq-[\w:.\-]+)\}", line):
-                # 首标题前的公式与第一章首公式会同号（prefix 初始 "1"），
-                # 是静默错编号，按 error 拦（与 duplicate_label 同级）
-                report.valid = False
-                report.error(
-                    "gate.equation.before_chapter",
-                    t("gate.equation.before_chapter", lang, line=i),
-                    line=i,
-                )
+        # 与写出器同一条判据：是否按章由**生效的编号格式**里有没有 `{c}` 决定。
+        # `crossref.chapters: true` 只是默认格式的依据；格式文件显式写了连续编号
+        # （`公式编号格式：（{n}）`）时，写出器不会分章，预检也不能拿 YAML 的开关拦。
+        eq_format = getattr(spec, "equation_number_format", "") or ""
+        chaptered = ("{c}" in eq_format) if eq_format else True
+        if chaptered:
+            # 用掩码文本扫：围栏/行内代码里的 `$$…{#eq-…}` 是语法示例，不是公式；
+            # 代码里的 `# 标题` 也不能冒充一级标题。这里不能用 `visible`——它连
+            # 显示公式一起掩了，`$$` 消失后这条判据就永远不命中。
+            scan_text = mask_code(mask_html_comments(md_text))
+            seen_heading = False
+            for i, line in enumerate(scan_text.split("\n"), 1):
+                if re.match(r"^#\s+", line):
+                    seen_heading = True
+                elif not seen_heading and re.search(r"\$\$.*\{#(eq-[\w:.\-]+)\}", line):
+                    # 首标题前的公式与第一章首公式会同号（prefix 初始 "1"），
+                    # 是静默错编号，按 error 拦（与 duplicate_label 同级）
+                    report.valid = False
+                    report.error(
+                        "gate.equation.before_chapter",
+                        t("gate.equation.before_chapter", lang, line=i),
+                        line=i,
+                    )
 
     # 11. 图表题注邻近性：题注离表格/图片远了，样式仍会生效，只是位置不对，提醒即可
     _group_warn(report, "gate.caption.adjacency", t("gate.tag.caption_adjacency", lang),
@@ -1165,12 +1196,19 @@ def validate_manuscript(
         has_style_title = any(
             resolved == "References Title" for _, resolved in style_line_names(md_text)
         )
+        # 与读取器同一条判据：剥「不入目录」标记与 ATX 收尾 `#`，再按行内语法取纯文本。
+        # 直接比原始行会把 `# **参考文献**`、`# 参考文献 #` 判成没写抬头——写出器却
+        # 认得这两个标题、会插入文献表。只掩围栏、不掩行内代码：读取器的纯文本本来
+        # 就不取代码内容，行内代码两侧的文字仍会拼成标题。
+        scan_text = mask_code_fences(mask_html_comments(md_text))
         has_heading = any(
             is_bibliography_title(
-                UNLISTED_ATTR_RE.sub("", match.group(1)).strip()
+                inline_plain_text(parse_inlines(
+                    UNLISTED_ATTR_RE.sub("", match.group(1)).rstrip().rstrip("#").rstrip()
+                ))
             )
             for match in (
-                re.match(r"^#{1,6}\s*(.*)$", line) for line in md_text.splitlines()
+                re.match(r"^#{1,6}\s+(.*)$", line) for line in scan_text.splitlines()
             )
             if match
         )

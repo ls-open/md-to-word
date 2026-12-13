@@ -120,7 +120,7 @@ When you already hold a school or institutional `.docx` template, you can keep i
 
 - **Byte-identical scope**: Binaries are byte-identical on the same operating system platform; cross-platform builds differ in underlying zlib deflate compression streams.
 - **Unsupported layouts**: Markdown and the single-column document model do not support merged cells, diagonal table headers, multi-column mixing, or text-wrapped floating shapes.
-- **PDF rendering**: `--pdf` prefers the Word renderer when available (fields expanded, pagination matches the acceptance target), otherwise LibreOffice (fields expanded, pagination approximate); when neither is available the `.docx` is still produced and the PDF is skipped.
+- **PDF rendering**: The `--pdf` flag requires Word on macOS to expand Word fields; without Word, the `.docx` is produced and PDF is skipped.
 - **Fonts and office suites**: a `.docx` records font names, not the fonts themselves; if the opening machine lacks one, Word substitutes it and pagination can shift. WPS opens the file, but does not expand the TOC field and may show an error in a `STYLEREF` chapter header. Microsoft Word is the acceptance target.
 - **Citations**: citations and the bibliography are static text written at export time, not Word fields; re-export after editing, and use a Zotero plugin if you need live updates inside Word. CSL `class="note"` (footnote/ibid) styles and a few advanced constructs are refused with a clear error; Chinese author-date names sort by code point, not pinyin. See manual §4/§6 for details.
 

@@ -61,7 +61,7 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "name_en": "Traditional Chinese academic journal / thesis",
         "target": "台灣 / 香港 / 澳門繁體中文碩博士學位論文與學術期刊",
         "target_en": "Theses and journals in Taiwan, Hong Kong and Macau",
-        "description": "Default for Traditional Chinese academic manuscripts; APA citations unless csl: overrides.",
+        "description": "Traditional Chinese academic preset; APA citations unless csl: overrides.",
     },
     "zh-report": {
         "id": "zh-report",
@@ -98,7 +98,7 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
 }
 
 def _preset_view(meta: dict[str, Any], lang: str) -> dict[str, Any]:
-    """预设说明按消息语言取：中文名字、适用场景与排版摘要各一套。"""
+    """预设说明按消息语言取：名字与适用场景分中英，说明统一一行（英文）。"""
     en = lang == "en"
     return {
         "name": meta.get("name_en") if en else meta.get("name"),

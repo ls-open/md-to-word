@@ -526,10 +526,9 @@ def test_a_skipped_pdf_says_why_and_what_to_do(tmp_path: Path, capsys, monkeypat
     """
     from md_to_word.cli import main as cli_main
     import md_to_word.pipeline as pipeline_mod
-    from md_to_word.visual_qa.renderers import RenderReport
 
     monkeypatch.setattr(
-        pipeline_mod, "render_pdf", lambda *a, **k: RenderReport(reason="not-darwin")
+        pipeline_mod, "render_pdf_via_word", lambda *a, **k: (False, "not-darwin")
     )
 
     md = tmp_path / "m.md"

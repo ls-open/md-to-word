@@ -313,3 +313,21 @@ def test_every_preset_round_trips_through_serializer(name: str) -> None:
     assert path is not None, name
     spec = parse_format(path.read_text(encoding="utf-8"))
     assert parse_format(serialize_format(spec)) == spec
+
+
+def test_zh_thesis_matches_its_declared_layout(tmp_path: Path) -> None:
+    """zh-thesis 的三项承诺：22 行网格、章名双线页眉、点线目录。"""
+    spec, doc, styles, _settings = _built("zh-thesis", tmp_path)
+
+    assert spec.doc_grid_lines == 22
+    line_pitch = int(_attr(doc, "docGrid", "linePitch"))
+    assert line_pitch == 422  # 版心高度 ÷ 22 ÷ 1.5 倍行距
+    assert "<w:docGrid" in doc and 'w:type="lines"' in doc
+
+    header = _style(styles, "Header")
+    # 「双线」在契约里是学位论文页眉常见的上细下粗，落成 thinThickMediumGap；
+    # 等宽双线另有 `等宽双线`（OOXML double）。
+    assert "<w:bottom" in header and 'w:val="thinThickMediumGap"' in header
+
+    toc1 = _style(styles, "TOC1")
+    assert 'w:leader="dot"' in toc1, toc1

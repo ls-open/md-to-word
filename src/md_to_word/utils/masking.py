@@ -33,22 +33,17 @@ def mask_html_comments(text: str) -> str:
 def unclosed_code_fence_line(content: str) -> int | None:
     """未闭合围栏的起始行号（从 1 起）；全部闭合返回 None。
 
-    围栏判定与其它各处共用 `fence_marker`（同标记关闭规则只写一处）。
+    与 `mask_code_fences`、清理器共用 `FenceTracker`：同标记关闭，引用块里的围栏
+    也按同一套规则跟踪。
     """
-    in_fence = False
+    tracker = FenceTracker()
     opened_at = 0
-    marker = ""
     for i, line in enumerate((content or "").split("\n"), 1):
-        fence = fence_marker(line.strip())
-        if fence is None:
-            continue
-        if not in_fence:
-            in_fence = True
+        was_in_fence = tracker.in_fence
+        tracker.feed(line)
+        if tracker.in_fence and not was_in_fence:
             opened_at = i
-            marker = fence
-        elif fence == marker:
-            in_fence = False
-    return opened_at if in_fence else None
+    return opened_at if tracker.in_fence else None
 
 
 def fence_marker(stripped_line: str) -> str | None:
@@ -64,22 +59,63 @@ def fence_marker(stripped_line: str) -> str | None:
     return None
 
 
+# 块引用前缀：`> `、`>>`、`> > ` 都算，可有前导缩进。
+_BLOCKQUOTE_PREFIX_RE = re.compile(r"^[ \t]*(?:>[ \t]?)+")
+
+
+def _fence_marker_in_line(line: str) -> tuple[str | None, int]:
+    """一行 → (围栏标记, 块引用深度)。
+
+    引用块里的围栏行形如 `> ``` ，直接对整行调用 `fence_marker` 永远认不出来。
+    识别时剥掉引用前缀，深度用于区分「同一层引用里的围栏」与代码内容里恰好带 `>`
+    的另一行（例如未加引用的围栏里写 `> ``` `，它不能关闭外层围栏）。
+    """
+    match = _BLOCKQUOTE_PREFIX_RE.match(line)
+    if match is None:
+        return fence_marker(line.strip()), 0
+    depth = match.group(0).count(">")
+    return fence_marker(line[match.end():].strip()), depth
+
+
+class FenceTracker:
+    """逐行跟踪围栏代码块；引用块里的围栏按同层引用前缀开闭。
+
+    只有「同一深度 + 同一种标记」才算关闭。围栏内容里出现的异深度围栏行是代码，
+    不是收尾——否则未加引用的代码块里写一行 `> ``` ` 就会把后面整段吞掉。
+    """
+
+    def __init__(self) -> None:
+        self.marker: str | None = None
+        self.depth = 0
+
+    @property
+    def in_fence(self) -> bool:
+        return self.marker is not None
+
+    def feed(self, line: str) -> tuple[bool, bool]:
+        """喂一行，返回 (喂完后是否仍在围栏内, 这一行本身是否围栏行)。"""
+        marker, depth = _fence_marker_in_line(line)
+        if self.marker is None:
+            if marker is not None:
+                self.marker, self.depth = marker, depth
+                return True, True
+            return False, False
+        if marker == self.marker and depth == self.depth:
+            self.marker, self.depth = None, 0
+            return False, True
+        return True, False
+
+
 def mask_code_fences(content: str) -> str:
-    """围栏代码块（``` / ~~~）内各行掩码为 '.'，保留总行数与行号不变。同标记关闭。"""
+    """围栏代码块（``` / ~~~）内各行掩码为 '.'，保留总行数与行号不变。
+
+    同标记关闭；引用块里的围栏也掩码（预检不应把示例代码里的 key/公式当真）。
+    """
     out = []
-    marker: str | None = None
+    tracker = FenceTracker()
     for line in content.split("\n"):
-        fm = fence_marker(line.strip())
-        if marker is None:
-            if fm is not None:
-                marker = fm
-                out.append(".")
-                continue
-        elif fm == marker:
-            marker = None
-            out.append(".")
-            continue
-        out.append("." if marker is not None else line)
+        in_fence, is_fence = tracker.feed(line)
+        out.append("." if in_fence or is_fence else line)
     return "\n".join(out)
 
 

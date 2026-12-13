@@ -61,6 +61,17 @@ class CslFeatureError(ValueError):
         super().__init__("; ".join(errors))
 
 
+class CslParseError(CslFeatureError):
+    """样式文件本身读不了（截断、不是 XML、编码错误）。
+
+    与「使用了未实现的构造」分开：前者是文件坏了，后者是能力边界，修法完全不同。
+    """
+
+    def __init__(self, err: Exception):
+        super().__init__([f"style cannot be parsed: {err}"])
+        self.err = err
+
+
 def _ancestor(element, name: str) -> bool:
     return any(
         isinstance(node.tag, str)
@@ -75,7 +86,7 @@ def check_style(style) -> None:
     try:
         root = etree.parse(str(style)).getroot()
     except (OSError, etree.XMLSyntaxError) as exc:
-        raise CslFeatureError([f"style cannot be parsed: {exc}"]) from exc
+        raise CslParseError(exc) from exc
 
     errors: list[str] = []
     for element in root.iter():

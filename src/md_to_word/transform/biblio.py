@@ -87,7 +87,9 @@ def bibliography_problem(text: str, lang: str = "en") -> Optional[str]:
         key = str(entry.get("id") or "")
         if not key:
             continue
-        folded = key.casefold()
+        # 与引擎的键归一化保持一致：`CiteProcJSON` 用 `.lower()`，不是 casefold。
+        # casefold 会把 `Straße` 与 `STRASSE` 判成同一个键，而引擎里它们是两个。
+        folded = key.lower()
         if folded in seen and key not in duplicates:
             duplicates.append(key)
         seen.add(folded)
