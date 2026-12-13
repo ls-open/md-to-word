@@ -638,21 +638,30 @@ def _postflight_failure(
     （`out_p`）。原来两处各抄一遍，消息键与取样长度都得改两次——一处走样，同一个问题
     就会有两个措辞。
     """
-    all_kept, missing = verify_numeric_integrity(in_p, target, citation_keys)
-    if not all_kept:
-        return "pipeline.numeric_failed", t(
-            "pipeline.numeric_failed", res.lang,
-            count=len(missing), sample=", ".join(missing[:5]))
-    all_kept, missing = verify_chinese_integrity(in_p, target)
-    if not all_kept:
-        return "pipeline.chinese_failed", t(
-            "pipeline.chinese_failed", res.lang,
-            count=len(missing), sample="".join(missing[:12]))
-    all_kept, missing = verify_latin_integrity(in_p, target, citation_keys)
-    if not all_kept:
-        return "pipeline.latin_failed", t(
-            "pipeline.latin_failed", res.lang,
-            count=len(missing), sample=", ".join(missing[:8]))
+    try:
+        all_kept, missing = verify_numeric_integrity(in_p, target, citation_keys)
+        if not all_kept:
+            return "pipeline.numeric_failed", t(
+                "pipeline.numeric_failed", res.lang,
+                count=len(missing), sample=", ".join(missing[:5]))
+        all_kept, missing = verify_chinese_integrity(in_p, target)
+        if not all_kept:
+            return "pipeline.chinese_failed", t(
+                "pipeline.chinese_failed", res.lang,
+                count=len(missing), sample="".join(missing[:12]))
+        all_kept, missing = verify_latin_integrity(in_p, target, citation_keys)
+        if not all_kept:
+            return "pipeline.latin_failed", t(
+                "pipeline.latin_failed", res.lang,
+                count=len(missing), sample=", ".join(missing[:8]))
+    except ValueError as exc:
+        # docx_text 解码失败硬报错在此转结构化失败：读不出产物不等于通过。
+        import re as _re
+
+        m = _re.search(r"docx part (\S+) is not valid", str(exc))
+        return "pipeline.postflight_unreadable", t(
+            "pipeline.postflight_unreadable", res.lang,
+            part=m.group(1) if m else "?", err=exc)
     return None
 
 

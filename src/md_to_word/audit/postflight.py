@@ -60,7 +60,7 @@ def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tupl
     只比汉字：字母数字在公式、文献库、URL 里本来就该变形，比不出结论；汉字是纯内容。
     也是只查"少"不查"多"——目录、图题、编号都是引擎加上去的。
     """
-    wanted = Counter(_RE_CJK.findall(_source_for_chinese(md_path)))
+    wanted = Counter(_RE_CJK.findall(_source_content_text(md_path)))
     if not wanted:
         return True, []
     rendered = Counter(_RE_CJK.findall(docx_text(docx_path)))
@@ -69,13 +69,9 @@ def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tupl
 
 
 def _source_for_chinese(md_path: Path | str) -> str:
-    text = load_source_text(md_path)
-    for pattern, repl in ((_RE_SHORTCODE, " "), (_RE_LINK, r"\1"),
-                          (_RE_LABEL, " "), (_RE_CITE, " "),
-                          (_RE_STYLE_LINE, r"\1"), (_RE_UNLISTED_ATTR, r"\1"),
-                          (_RE_FENCE_INFO, "")):
-        text = pattern.sub(repl, text)
-    return text
+    # 保留此名供外部按名导入者用；口径已统一到 _source_content_text（模型路），
+    # 不再走正则剥离——两套源账是同一事实的两个真相源，迟早对不上。
+    return _source_content_text(md_path)
 
 
 def docx_text(docx_path: Path | str) -> str:
@@ -94,8 +90,11 @@ def docx_text(docx_path: Path | str) -> str:
             if name == "word/document.xml" or name.startswith(("word/footnotes", "word/endnotes")):
                 try:
                     xml = z.read(name).decode("utf-8")
-                except Exception:
-                    continue
+                except Exception as exc:
+                    # 解码失败不再跳过整 part：跳过会让 rendered 变空、missing
+                    # 全量，看着是「全丢了」实则只是读不进来——抛硬错误由
+                    # 调用方给出结构化失败，不许把读不出误报成丢字。
+                    raise ValueError(f"docx part {name} is not valid UTF-8: {exc}") from exc
                 for para in re.findall(r"<w:p[ >].*?</w:p>", xml, re.DOTALL):
                     # 换行/制表符要变成一个**能被下面的 w:t 提取看到**的空格；
                     # 只替换成裸空格会被丢掉，相邻两行就粘成一个词（`--no-audithttps`）。

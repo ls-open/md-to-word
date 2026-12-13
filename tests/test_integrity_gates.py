@@ -257,3 +257,16 @@ def test_html_comment_markers_inside_a_code_fence_are_content(tmp_path):
     assert result.returncode == 0, result.errors
     ok, missing = verify_numeric_integrity(md, out)
     assert ok, missing
+
+
+def test_undecodable_part_is_a_hard_failure_not_a_pass(tmp_path):
+    """产物某 part 解码失败时防丢检查硬报错，不许跳过后假过。"""
+    import pytest
+
+    md = tmp_path / "g.md"
+    md.write_text("# 一\n\n正文中文 12345。\n", encoding="utf-8")
+    bad = tmp_path / "bad.docx"
+    with zipfile.ZipFile(bad, "w") as z:
+        z.writestr("word/document.xml", b"\xff\xfe\x80")
+    with pytest.raises(ValueError, match="not valid UTF-8"):
+        verify_chinese_integrity(md, bad)
