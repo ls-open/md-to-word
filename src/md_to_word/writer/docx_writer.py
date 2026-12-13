@@ -8,7 +8,6 @@
 
 - 语种与编号默认：`doc_lang` 未传时看正文启发式（`_Writer.__init__`）、
   公式编号默认外观 `_default_eq_format`、交叉引用前缀；
-- 预计算计数：附录识别与公式编号预扫 `_collect_equation_numbers`；
 - 块序分流：标题后首段用 First Paragraph（`_paragraph` 的 `_after_heading` 状态机）；
 - 布局决策：题注 keepNext 补写、表注垫片与相邻表分隔、固定行距放松、
   末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片钳制）；
@@ -24,8 +23,7 @@
 样式」的契约默认，不是回退。
 
 遗留债务（不在此处偷偷做，见 design.md §2.35）：
-语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）；
-附录编号预计算入模型。
+语种兜底与默认外观上移（`doc_lang` 改必填、删 `_prose_text`）。
 """
 
 from __future__ import annotations
@@ -87,6 +85,7 @@ from md_to_word.model.document import (
     SectionBreak, Strikethrough,
     Strong, Subscript, Superscript, Table, Toc, Underline, Citation, CrossRef,
 )
+from md_to_word.model.numbering import EquationNumberingError, collect_equation_numbers
 
 # 列表缩进（twips，1 英寸 = 1440）：每层左缩进 0.5 英寸，编号悬挂 0.25 英寸。
 # 引用块里的列表整体再右移一个正文缩进，免得和引用正文左对齐、看不出从属关系。
@@ -170,33 +169,6 @@ def _bookmark_name(key: str) -> str:
     return f"_Ref_{safe or 'item'}"
 
 
-# 附录标题：`附录A`、`附錄A`、`附录2`、`Appendix B`、`Appendix IV` 都认；标识后面必须跟空白或标点，
-# 否则 `# 附录 一些补充` 里的「一」会被当成本附录的编号；英文单词（`Raw`/`One`/`in`）同理，
-# 只收 1 个大写字母或标准罗马数字（II–XIII），避免把未编号英文附录的标题首词抓成编号。
-_APPENDIX_TITLE_RE = re.compile(
-    r"^\s*(?:附录|附錄|(?i:appendix)(?![A-Za-z]))\s*"
-    r"(XIII|XII|XI|VIII|VII|VI|IX|IV|III|II|[A-Z]|\d{1,2}|[一二三四五六七八九十]{1,3})?",
-)
-
-
-def _appendix_label(title: str) -> str | None:
-    """一级标题 → 附录标识（`A` / `2` / `一`）；不是附录返回 None，是附录但没写标识返回 ""。"""
-    match = _APPENDIX_TITLE_RE.match(title)
-    if match is None:
-        return None
-    ident = match.group(1) or ""
-    rest = title[match.end():]
-    if ident and rest and not rest[0].isspace() and rest[0] not in "：:、.．，,（）()-—–":
-        return ""
-    return ident
-
-
-def _serial_label(serial: int) -> str:
-    """附录标题没写标识时按出现顺序给 A、B、C…；超过 Z 就退回数字，不编造字母组合。"""
-    if 1 <= serial <= 26:
-        return chr(ord("A") + serial - 1)
-    return str(serial)
-
 
 def _is_table_note(block: Block) -> bool:
     """表注是表格的一部分：`%% 表注 …` 那一段紧跟在表格下面，算表格的尾巴。"""
@@ -256,7 +228,7 @@ class _Writer:
         self._compact_style = self._style_name("Compact")
         self._footnote_ids: dict[str, int] = {}
         self._eq_numbers: dict[str, tuple[str, int, bool]] = {}  # 标签 → (章号/附录标识, 序号, 是否附录)
-        # 测宽类缓存：样式表在写出期间不变、编号预扫（_collect_equation_numbers）后不变；
+        # 测宽类缓存：样式表在写出期间不变、编号预扫后不变；
         # 每式重测最宽编号曾是 O(n²)（47c4fc6 引入），现只算一次。None 表示未算。
         self._widest_eq_em: float | None = None
         self._body_font_pt_cache: float | None = None
@@ -307,7 +279,16 @@ class _Writer:
             if not paragraph.text.strip():
                 body.remove(paragraph._element)
 
-        self._collect_equation_numbers()
+        try:
+            self._eq_numbers = collect_equation_numbers(
+                self.model.blocks,
+                chaptered="{c}" in self.eq_number_format,
+                appendix_chaptered="{c}" in self.appendix_eq_number_format,
+            )
+        except EquationNumberingError as exc:
+            raise UnsupportedFeature(t(
+                "writer.equation_before_first_heading", self.lang, label=exc.label,
+            )) from exc
         blocks = self.model.blocks
         for index, block in enumerate(blocks):
             self.block(block)
@@ -394,51 +375,6 @@ class _Writer:
         for text, fmt in segments:
             paragraph._p.append(self._run_element(paragraph._p, text, fmt))
         paragraph._p.append(parse_xml(f'<w:bookmarkEnd {nsdecls("w")} w:id="{bid}"/>'))
-
-    def _collect_equation_numbers(self) -> None:
-        """先扫一遍给带标签的公式编号：写正文时要用它解析 `@eq-x`。
-
-        编号规则：默认按出现顺序 (1)(2)…；开了 `chapters: true` 就按「章号, 序号」。
-
-        章号取自一级标题，但**要分清正文和附录**：`# 附录A …`、`# 附录2 …` 是附录章，
-        编号取标题里那个标识（A / 2），标题没写标识时按出现顺序给 A、B、C…；附录之内的
-        序号重新从 1 起——学校要求附录单独编号，接着正文往下编就成了（8-1）这种数。
-
-        **只有「按章编号」时才分章、才重置序号**（格式里有 `{c}`）。格式里没有 `{c}` 时
-        全文是一个连续序号，在每章开头把它清零只会让编号重复（（1）（2）（1））。
-        """
-        by_chapter = "{c}" in self.eq_number_format
-        appendix_by_chapter = "{c}" in self.appendix_eq_number_format
-        # 首个一级标题之前的按章公式会与第一章首条公式同号（prefix 初始 "1"）：
-        # 预检已按 error 拦截；这里是关预检（--no-check）时的同一道门，不许静默重号。
-        _seen_h1 = False
-        chapter = 0  # 正文章号：只数正文章，附录不占号
-        appendix_serial = 0  # 附录序号：标题没写标识时按它给 A、B、C…
-        prefix = "1"  # 当前公式的前缀：正文章号或附录标识
-        index = 0
-        in_appendix = False
-        for block in self.model.blocks:
-            if isinstance(block, Heading) and block.level == 1:
-                _seen_h1 = True
-                label = _appendix_label(_plain_text(block.inlines))
-                if label is None:
-                    chapter += 1
-                    in_appendix = False
-                    if by_chapter:
-                        prefix, index = str(chapter), 0
-                else:
-                    appendix_serial += 1
-                    in_appendix = True
-                    if appendix_by_chapter:
-                        prefix, index = label or _serial_label(appendix_serial), 0
-            elif isinstance(block, Equation) and block.label:
-                if by_chapter and not _seen_h1 and not in_appendix:
-                    raise UnsupportedFeature(t(
-                        "writer.equation_before_first_heading", self.lang,
-                        label=block.label,
-                    ))
-                index += 1
-                self._eq_numbers[block.label] = (prefix, index, in_appendix)
 
     def _content_width_twips(self) -> int:
         sect = self._body_sectpr()

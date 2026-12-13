@@ -24,6 +24,7 @@ from md_to_word.model.document import (
     MAX_LIST_LEVEL, PageBreak, Paragraph, Quote, SectionBreak, Strikethrough, Strong, Subscript,
     Superscript, Table, Text, Toc, Underline, inline_plain_text, trim_citation_gap,
 )
+from md_to_word.model.numbering import appendix_label
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
 from md_to_word.spec.constants import is_bibliography_title
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
@@ -593,14 +594,15 @@ class _Reader:
                     listed = False
                     raw_title = raw_title[:unlisted_m.start()]
                 inlines = self._inl(raw_title.rstrip().rstrip("#").rstrip())
+                level = len(heading.group(1))
+                title = inline_plain_text(inlines)
                 self._append(
                     Heading(
-                        level=len(heading.group(1)),
+                        level=level,
                         inlines=inlines,
                         listed=listed,
-                        bibliography=is_bibliography_title(
-                            inline_plain_text(inlines)
-                        ),
+                        bibliography=is_bibliography_title(title),
+                        appendix_label=appendix_label(title) if level == 1 else None,
                     )
                 )
                 i += 1
