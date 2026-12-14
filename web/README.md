@@ -37,14 +37,15 @@ GitHub Pages 的源是 **`main` 分支的 `/docs` 目录**（仓库 Settings →
 导出本身只要包本体。**PDF 需要额外安装 Microsoft Word（macOS）**：`--pdf` 走本机 Word 渲染，
 目录、`STYLEREF` 页眉章名、页码这些域只有 Word 会真正展开。没有 Word 时 docx 照样生成，PDF 与
 预览图跳过，脚本会在末尾告诉你。首页图由随包安装的 pypdfium2 渲染（与 `scripts/pdf_pages.py`
-同一渲染器），不需要另装 poppler。
+同一渲染器），不需要另装 poppler。发版调用 `python3 web/build.py --strict`：任一 PDF 或首页图未生成
+就返回非零，避免旧的 `docs/assets` 产物被当成这次构建结果提交。
 
 所以 `docs/assets/*.pdf` 与 `*.png` 是**提交进仓库的二进制**，CI 上不重建（Linux 没有 Word）。
 改了样张正文就要在 macOS 上重跑一次 `build.py`，把 docx/pdf/png 一起提交。
 
 ## 测试
 
-`tests/test_web_templates.py` 锁五件事，其中两条覆盖这一层最容易出错的环节：
+`tests/test_web_templates.py` 锁住这些事实，其中两条覆盖这一层最容易出错的环节：
 
 - **提交的 `.docx` 与现场以同一条命令重新导出的逐字节一致**——页面上写着「这不是效果图」，
   那就得能复核；改了样张却忘了重建产物，这条测试会失败。只重导出 docx，不渲染 PDF，所以不需要 Word。

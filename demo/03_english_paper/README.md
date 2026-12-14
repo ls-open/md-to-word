@@ -1,6 +1,6 @@
 # Demo 03 — English journal manuscript
 
-A short English paper compiled with the `en-nature` preset: numbered headings, a
+A short English paper compiled with the `en-nature` preset: headings, a
 three-line table with a caption and note, a captioned figure, a centred equation with a
 right-aligned number, an `@eq-model` cross-reference, and an APA bibliography generated
 from `refs.bib`. The `en-nature` preset is a generic single-column journal layout; APA is

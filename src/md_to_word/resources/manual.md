@@ -220,7 +220,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 
 **节名不是参数，是名字。** 格式文件里先写一行「分节：正文」声明它，再按需要写
 「正文页码：小写罗马 起始1」「正文页眉内容：…」「正文页脚内容：无」；稿件只负责说这是哪一节、
-从哪里开始。`zh-academic` 与 `zh-tw-academic` 预设已经声明了封面 / 前置 / 正文 / 附录，可以直接用；用了没声明的
+从哪里开始。`zh-academic`、`zh-thesis` 与 `zh-tw-academic` 预设已经声明了封面 / 前置 / 正文 / 附录，可以直接用；用了没声明的
 节名会在导前报错，并列出可用的节名。
 
 - **它命名的是「它下面那一节」**：要收尾前置件，就在目录之后、第一章之前写
@@ -300,8 +300,7 @@ csl: apa.csl
 ```
 
 > **YAML 里写 `title` / `subtitle` / `author` / `date` / `abstract` / `keywords` 会被预检拦下**，
-> 报错直接给出该写成哪一行。这不是兼容性缺口：标题被钉死在第一页、或一段摘要静默丢掉，
-> 都比报错难查得多。唯一例外是 `reference-section-title`，只提醒不拦。
+> 报错直接给出该写成哪一行。这不是兼容性缺口。唯一例外是 `reference-section-title`，只提醒不拦。
 
 ### 2.8 不支持的写法
 
@@ -385,9 +384,10 @@ Word 放不下的图片格式（`.svg`、`.webp`、`.eps`、`.emf`、`.wmf`，
 ### 3.2 几条容易写错的硬性规则
 
 - **单位分工**：字号用 `pt`，行距 / 段前 / 段后 / 边框粗 / 线宽用 `磅`。写反会报错并给出应写形式。
-- **缩进是每个样式行的必填字段**：不写会从 `Normal` 继承；图片段落、表内文字被顶右再叠加居中会**顶出右边界**。
+- **缩进是每个样式行的必填字段**：不写会在模板生成阶段报错，不会静默继承 `Normal`。
+- **行距数字不带单位是倍数，不是磅**：`行距20` 是 20 倍；固定行高写 `行距20磅`。
 - **`图` 与 `图片题注` 是两个样式**：`图` 是图片所在的段落（对齐由它的样式行控制），`图片题注`
-  是题注文字。`图` 不写缩进会被顶右，看上去像"图片没居中"。
+  是题注文字。`图：` 的对齐不是「居中」时，图片会靠左或靠右，看上去像"图片没居中"。
 - **`紧凑` 只管表格里的段落**；**列表项走 `正文`**，不跟着 `紧凑` 走（否则每一项会被逐行居中）。
 - **目录条目样式是生效的**：更新目录后字体缩进都保留；点线与页码由目录自己生成，`点线制表位` 对目录条目无效。
 - **首行缩进与悬挂缩进互斥**：一行里都写只有一个生效，生成器直接报错。
@@ -459,8 +459,7 @@ id 为历史命名，并非 Nature 期刊模板）、
   检查一遍；Zotero 导出的 `.bib` 一般没这个问题。
 - **手写文献列表不受支持**：只有手写条目时，先据此生成 `references.bib` 再引用。
 - `csl:` 写内置文件名（如 `apa.csl`）时自动在包内查找；也可写相对稿件目录的路径或绝对路径。
-  **自带 CSL 会自动规范化**：去掉 `<bibliography>` 上的 `hanging-indent` 与 `line-spacing` 并提示一行——
-  直接格式优先级高于样式，不剥掉的话换个 CSL 悬挂缩进和行距就变了。
+  **自带 CSL 会自动规范化**：去掉 `<bibliography>` 上的 `hanging-indent` 与 `line-spacing` 并提示一行。
 - **未实现的 CSL 构造会中止导出**：样式里出现本工具未实现的元素或属性时，预检会指出
   具体构造并报错，不会静默少印。当前硬边界包括 `class="note"`（脚注/ibid 类样式）、
   `institution`、`suppress-author`（样式级属性；正文的 `[-@key]` 不受影响）、
@@ -468,7 +467,7 @@ id 为历史命名，并非 Nature 期刊模板）、
   `givenname-disambiguation-rule="all-names"`，以及 `complete-all` 之外的
   `subsequent-author-substitute-rule`。内置 29 份样式均已通过这道检查。
 - **数字制的序号成一栏**：引擎在 `[1]` 后补一个制表符，`参考文献` 写了 `悬挂缩进` 时正文从缩进处开始。
-- **不写 `csl:` 时的默认**：中文稿按 GB/T 7714-2015 数字制，其他按 APA 7th（判据是 doc_lang：默认正文语种，格式文件可覆盖）。
+- **不写 `csl:` 时的默认**：简体中文稿（`doc_lang=zh`）按 GB/T 7714-2015 数字制；繁体中文（`zh-tw`）与英文稿按 APA 7th（判据是 doc_lang：默认正文语种，格式文件可覆盖）。
   默认样式只有一处定义，各入口结果一致。
 - **正文引用写法**：
 
@@ -636,10 +635,10 @@ zlib 与 Windows 上 CPython 自带那份打出来内容一致、字节不同。
 
 | 组 | 文件名（`csl:` 直接写这个） |
 |:--|:--|
-| 通用（先看这组） | `apa.csl`（英文稿默认）、`chicago-author-date.csl`、`modern-language-association.csl`、`harvard-cite-them-right.csl`、`ieee.csl`、`acm-sig-proceedings.csl`、`nature.csl`、`science.csl`、`cell.csl` |
+| 通用（先看这组） | `apa.csl`（英文稿与繁体中文稿默认）、`chicago-author-date.csl`、`modern-language-association.csl`、`harvard-cite-them-right.csl`、`ieee.csl`、`acm-sig-proceedings.csl`、`nature.csl`、`science.csl`、`cell.csl` |
 | 医学与生命科学 | `american-medical-association.csl`、`bmj.csl`、`the-lancet.csl`、`elsevier-vancouver.csl`、`sage-vancouver.csl`、`springer-vancouver.csl`、`american-chemical-society.csl` |
 | 出版商通用 | `elsevier-with-titles.csl`、`elsevier-harvard.csl`、`emerald-harvard.csl`、`springer-basic-author-date.csl`、`springer-mathphys-brackets.csl`、`springer-lecture-notes-in-computer-science.csl`、`multidisciplinary-digital-publishing-institute.csl`、`frontiers.csl` |
-| 中文国标 | `chinese-gb7714-2015-numeric.csl`（中文稿默认）、`chinese-gb7714-2015-author-date.csl`、`china-national-standard-gb-t-7714-2025-numeric.csl` |
+| 中文国标 | `chinese-gb7714-2015-numeric.csl`（简体中文稿默认）、`chinese-gb7714-2015-author-date.csl`、`china-national-standard-gb-t-7714-2025-numeric.csl` |
 | 其他 | `iso690-author-date-en.csl`、`iso690-numeric-en.csl` |
 
 清单里没有的期刊：从 <https://www.zotero.org/styles> 下载 CSL，`csl:` 指向它即可，导出时会自动规范化。
@@ -657,11 +656,10 @@ al., 2024)`）、同首作者不同合作者补姓名（`(Bai, Sun, et al., 2024
 
 | 现象 | 原因与处置 |
 |:--|:--|
-| 图片没居中 | `图：` 样式行没写缩进，继承了正文的首行缩进 |
+| 图片没居中 | `图：` 样式行的对齐不是「居中」（图片段落的对齐由这一行控制） |
 | 中文全篇标红波浪线 | 格式文件没写 `校对语言：zh-CN`（或繁体中文 `校对语言：zh-TW`） |
-| 目录条目字体不对 | 目录条目样式没写成 Word 内置样式（`目录一/二/三级`），或写了 `点线制表位`（无效） |
+| 目录条目设了 `点线制表位` 却无效果 | 对目录条目无效；点线与页码由 Word 的目录域生成 |
 | 目录里没有参考文献 | 参考文献标题未写 `加入目录`（或写了 `不入目录`） |
-| 页眉显示「错误!未找到引用源」 | `{样式标题:X}` 里的 X 不是 Word 样式名（应写 `Heading 1`） |
 | 字体看起来对、Word 里却不是 | 参考模板的主题属性覆盖了显式字体；反推后由生成器剥离 `asciiTheme`/`eastAsiaTheme`/`themeColor`/`themeFill` 等 |
 | 表格设了居中却靠左 | 整表对齐由 `表格：` 那行决定；`紧凑：` 与分隔行冒号只管单元格文字 |
 | 行内公式把所在行撑高或压住 | 行内公式参与正文段落行距；固定行距（`行距20磅`）下超高部分会被裁切，改用 `行距最小值` 或加大行距 |
@@ -720,7 +718,7 @@ md-to-word 稿件.md -f format.txt --base-template 底模.docx --keep-until 作�
 
 - 封面单独一节时，在封面内容之后写 `{{< section 前置 >}}`，并让「前置」这一节不要页眉；
   封面不显示页码就用 `分节：封面` ＋「封面页脚内容：无」。
-- 节名在 `zh-academic` 与 `zh-tw-academic` 里已经声明好（封面 / 前置 / 正文 / 附录）；自己的格式文件里角色名随意取，
+- 节名在 `zh-academic`、`zh-thesis` 与 `zh-tw-academic` 里已经声明好（封面 / 前置 / 正文 / 附录）；自己的格式文件里角色名随意取，
   每个名字先写一行「分节：名字」。
 - 分节符自带「下一页」，**后面不要再写 `{{< pagebreak >}}`**，叠加会多顶出一页（预检会提醒）。
 

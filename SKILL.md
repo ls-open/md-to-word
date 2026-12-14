@@ -142,7 +142,7 @@ any filename works, `-f` takes it.
 exports) — the file content decides, not the extension. Citation style comes from `csl:` with a
 bundled name (manual §7) or a path to the user's own CSL. Without `csl:`, the document language
 (`doc_lang`; a `Proofing language:` row in the format file wins over the prose) picks GB/T 7714
-numeric for Chinese and APA 7th otherwise.
+numeric for Simplified Chinese and APA 7th for Traditional Chinese and other languages.
 
 Without `-f` the only file picked up is one named exactly `format.txt` beside the manuscript.
 When `format.txt` is absent, other `.txt` files there are ignored and named in a reminder. With no `format.txt`, the preset follows the
