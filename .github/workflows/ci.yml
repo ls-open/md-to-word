@@ -34,6 +34,22 @@ jobs:
       - run: pip install -e ".[test]"
       - run: pytest -q -m "not word and not localdata"
 
+  compat:
+    name: citeproc-js differential
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -e ".[test]"
+      - run: npm ci
+        working-directory: tools/citeproc-compat
+      - run: MD_TO_WORD_COMPAT=1 pytest -q -m compat
+
   lint:
     name: ruff（未使用导入/变量与未定义名字）
     runs-on: ubuntu-latest
@@ -43,7 +59,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install ruff
-      - run: ruff check src tests
+      - run: ruff check src tests tools
 
   end-to-end:
     name: end-to-end

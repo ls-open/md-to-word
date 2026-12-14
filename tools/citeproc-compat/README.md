@@ -1,0 +1,133 @@
+# citeproc-js compatibility harness
+
+用 citeproc-js 当 oracle，对同一份样式、文献库和引用序列做差分。它回答的是：
+
+> 我们**已经声明支持**的 CSL 行为，在固定用例上是否和业界参考实现一致？
+
+它不是 CSL 合规认证，也不追求 100% 覆盖。不可支持的构造仍由 `csl/features.py`
+的 gate 明确报错；这里只覆盖通过 gate 的 in-text 样式和特性。
+
+## 契约
+
+- 单条用例：要么输出完全一致，要么在 `known-differences.json` 里有一条带理由的
+  记录。  
+- 用例通过但 allowlist 里还留着记录：测试失败，提示删掉过期条目。  
+- 新增差异默认失败；不允许“差不多”悄悄放行。  
+- 不支持的特性不进入差分：gate 报错就是它的测试。
+
+## 目录
+
+```text
+tools/citeproc-compat/
+├── driver.py                 # 跑 Node、跑我们的引擎、归一化并比较
+├── runner.cjs                # citeproc-js 的 job JSON → stdout 适配器
+├── package.json              # citeproc 固定 2.5.0
+├── package-lock.json
+├── smoke.cjs                 # runner 的最小冒烟测试
+├── cases/                    # 每条用例一个 JSON
+└── known-differences.json    # 有意分歧，必须写理由
+```
+
+`node_modules/`、`smoke-job.json`、`smoke-out.json` 已在 `.gitignore` 里。
+
+## 安装
+
+```bash
+cd tools/citeproc-compat
+npm install
+```
+
+`package-lock.json` 必须提交；CI 用 `npm ci`。
+
+## 运行
+
+全部用例：
+
+```bash
+python tools/citeproc-compat/driver.py
+```
+
+单条：
+
+```bash
+python tools/citeproc-compat/driver.py tools/citeproc-compat/cases/apa-basic.json
+```
+
+通过 pytest（默认跳过）：
+
+```bash
+MD_TO_WORD_COMPAT=1 pytest -q -m compat
+```
+
+CI 的 `compat` job 会执行这三步：`npm ci`、`MD_TO_WORD_COMPAT=1 pytest -m compat`。
+
+## 用例格式
+
+```json
+{
+  "name": "apa-basic",
+  "style": "apa",
+  "locale": "en-US",
+  "items": [ { "id": "smith2020", "type": "book", "...": "..." } ],
+  "citations": [
+    { "items": [ { "id": "smith2020" } ] },
+    { "items": [ { "id": "smith2020", "locator": "12", "label": "page" } ] }
+  ]
+}
+```
+
+- `style`：内置样式名（`apa` → `src/md_to_word/resources/csl/apa.csl`），或相对
+  `tools/citeproc-compat/` 的 `.csl` 路径。
+- `locale`：必须是内置 locale，例如 `en-US`、`zh-CN`。
+- `items`：CSL-JSON 数组。
+- `citations`：按正文顺序排列的引用簇；每簇 `items` 里的字段会传给两边：
+  `id`、`locator`、`label`、`prefix`、`suppress-author`。
+- `narrative` 不参与差分：它是 md-to-word 的正文扩展，不是 CSL 行为，用单元测试锁。
+- `bibliography` 默认为 `true`；如果样式没有文献表，可以显式关掉。
+
+Node runner 会按引用首次出现顺序注册条目；citeproc-js 会把所有注册条目都放进
+文献表，而我们的引擎只放被引条目，所以不能把 `items` 全量注册。
+
+## 比较方式
+
+两边都归一化成 `(text, flags)` run：
+
+- flags：`bold`、`italic`、`superscript`、`subscript`；
+- HTML 标签和 `span[style]` 映射到同一组 flags；
+- 数字制文献表的 `[1]\t` 首字段分隔符会被去掉（citeproc-js 没有这个 tab）；
+- NFC、NBSP/窄 NBSP 折成普通空格，首尾空白去掉。
+
+暂不比较：
+
+- 版式：缩进、行距、分页、`display="indent"`；
+- Word 写出层：书签、域、TOC；
+- `small-caps`、`underline`：我们的 run 目前不表达这两种格式，属于已知写出层
+  限制，不能用“文本一致”掩盖；
+- 叙述式引用。
+
+## 有意分歧
+
+`known-differences.json` 是扁平 map，key 形如：
+
+```text
+gbt-author-date::order
+apa-basic::citation::0
+apa-basic::bibliography::smith2020
+```
+
+value 必须写清楚“为什么保留我们的行为”，最好指向手册或单元测试。只允许
+**已经确认**的分歧进入；不要用它吞掉未定位的差异。
+
+## 加用例的顺序
+
+1. 先写一个失败用例，确认差异真实存在；
+2. 判断是哪一边的问题：我们的 bug、citeproc-js 的怪癖、还是有意分歧；
+3. 我们的 bug → 改引擎，用例留着防回归；
+4. 有意分歧 → 加 allowlist 理由，并补一条单元测试锁住行为；
+5. citeproc-js 怪癖 → 记录理由，保留我们的行为，不要为了对齐而学它。
+
+## 版本
+
+- citeproc-js：`2.5.0`（`package.json` 精确固定）。
+- 只作为开发期工具，不进入 wheel，也不是运行时依赖；它的许可是
+  `CPAL-1.0 OR AGPL-1.0`，因此不随包分发。

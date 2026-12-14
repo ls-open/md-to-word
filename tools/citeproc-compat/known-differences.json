@@ -1,0 +1,3 @@
+{
+  "gbt-author-date::order": "GB/T author-date groups Chinese/Japanese/Western/Russian entries by language, then sorts by code point; citeproc-js uses locale collation (pinyin for Chinese). This is a documented first-party collation choice (manual: Chinese author-date bibliographies), not a missing CSL feature."
+}

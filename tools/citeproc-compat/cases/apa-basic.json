@@ -1,0 +1,47 @@
+{
+  "name": "apa-basic",
+  "style": "apa",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "smith2020",
+      "type": "book",
+      "title": "A book about testing",
+      "author": [{"family": "Smith", "given": "John"}],
+      "issued": {"date-parts": [[2020]]},
+      "publisher": "Example Press",
+      "publisher-place": "New York"
+    },
+    {
+      "id": "doe2019",
+      "type": "article-journal",
+      "title": "A study of citations",
+      "author": [{"family": "Doe", "given": "Jane"}],
+      "container-title": "Journal of Examples",
+      "volume": "12",
+      "issue": "3",
+      "page": "45-67",
+      "issued": {"date-parts": [[2019]]},
+      "DOI": "10.1000/example"
+    },
+    {
+      "id": "lee2021",
+      "type": "book",
+      "title": "Collaborative writing",
+      "author": [
+        {"family": "Lee", "given": "Ann"},
+        {"family": "Park", "given": "Min"}
+      ],
+      "issued": {"date-parts": [[2021]]},
+      "publisher": "Another Press"
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "smith2020"}]},
+    {"items": [{"id": "doe2019"}]},
+    {"items": [{"id": "smith2020"}, {"id": "doe2019"}]},
+    {"items": [{"id": "lee2021", "locator": "12", "label": "page"}]},
+    {"items": [{"id": "smith2020", "prefix": "see"}]},
+    {"items": [{"id": "smith2020", "suppress-author": true}]}
+  ]
+}

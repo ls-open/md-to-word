@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+"""Differential harness: md-to-word's CSL engine vs citeproc-js.
+
+Each case is a JSON file under `cases/`.  The same job (style, locale, CSL-JSON
+items, citation clusters) is rendered twice:
+
+* citeproc-js through `runner.cjs`;
+* md-to-word through `CitationEngine`.
+
+The outputs are normalized to runs (text + inline formatting) and compared.
+A mismatch is a failure unless `known-differences.json` has an entry for it
+with a reason.  A matching case with a stale allowlist entry is also a failure:
+the allowlist must describe real, current differences.
+
+Run all cases:
+
+    python tools/citeproc-compat/driver.py
+
+Run one case:
+
+    python tools/citeproc-compat/driver.py tools/citeproc-compat/cases/apa-basic.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Iterable, Sequence
+
+TOOL_DIR = Path(__file__).resolve().parent
+ROOT = TOOL_DIR.parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from md_to_word.transform.citations import CitationEngine  # noqa: E402
+
+CSL_DIR = SRC / "md_to_word" / "resources" / "csl"
+LOCALE_DIR = SRC / "md_to_word" / "csl" / "data" / "locales"
+RUNNER = TOOL_DIR / "runner.cjs"
+ALLOWLIST = TOOL_DIR / "known-differences.json"
+
+FLAGS = ("bold", "italic", "subscript", "superscript")
+Run = tuple[str, tuple[str, ...]]
+
+
+def _normalize_text(text: str) -> str:
+    # Word/citeproc-js disagree on the flavour of space in a few places; keep
+    # word spaces intact, but fold no-break spaces so a typographic choice does
+    # not look like a content difference.
+    text = text.replace("\u00a0", " ").replace("\u202f", " ")
+    return unicodedata.normalize("NFC", text)
+
+
+def _flags(fmt: dict) -> tuple[str, ...]:
+    return tuple(flag for flag in FLAGS if fmt.get(flag))
+
+
+def _merge_runs(runs: Iterable[Run]) -> list[Run]:
+    merged: list[Run] = []
+    for text, flags in runs:
+        text = _normalize_text(text)
+        if not text:
+            continue
+        flags = tuple(sorted(flags))
+        if merged and merged[-1][1] == flags:
+            merged[-1] = (merged[-1][0] + text, flags)
+        else:
+            merged.append((text, flags))
+    return merged
+
+
+def _trim_runs(runs: list[Run]) -> list[Run]:
+    runs = list(runs)
+    if runs and runs[0][0]:
+        runs[0] = (runs[0][0].lstrip(), runs[0][1])
+        if not runs[0][0]:
+            runs.pop(0)
+    if runs and runs[-1][0]:
+        runs[-1] = (runs[-1][0].rstrip(), runs[-1][1])
+        if not runs[-1][0]:
+            runs.pop()
+    return runs
+
+
+def _segments_to_runs(segments: Sequence[tuple[str, dict]]) -> list[Run]:
+    return _trim_runs(_merge_runs((text, _flags(fmt)) for text, fmt in segments))
+
+
+_FIRST_FIELD_TAB = re.compile(r"^(\[[^\]]+\]|\d+\.)\t")
+
+
+def _strip_first_field_tab(runs: list[Run]) -> list[Run]:
+    """Our numeric bibliography writes `[1]\\tEntry`; citeproc-js has no tab."""
+    if runs and _FIRST_FIELD_TAB.match(runs[0][0]):
+        text, flags = runs[0]
+        runs[0] = (_FIRST_FIELD_TAB.sub(r"\1", text, count=1), flags)
+    return runs
+
+
+_VOID_TAGS = {"br", "hr", "img", "meta", "link", "input"}
+
+
+class _HTMLRuns(HTMLParser):
+    """Turn citeproc-js HTML into the same run shape as our segments."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._stack: list[tuple[str, ...]] = []
+        self.runs: list[Run] = []
+
+    def _current(self) -> tuple[str, ...]:
+        return self._stack[-1] if self._stack else ()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        if tag in _VOID_TAGS:
+            return
+        flags = set(self._current())
+        if tag in ("i", "em"):
+            flags.add("italic")
+        elif tag in ("b", "strong"):
+            flags.add("bold")
+        elif tag == "sup":
+            flags.add("superscript")
+        elif tag == "sub":
+            flags.add("subscript")
+        elif tag == "span":
+            style = dict(attrs).get("style", "") or ""
+            style = style.lower().replace(" ", "")
+            if "font-style:italic" in style:
+                flags.add("italic")
+            if "font-weight:bold" in style:
+                flags.add("bold")
+            if "vertical-align:super" in style:
+                flags.add("superscript")
+            if "vertical-align:sub" in style:
+                flags.add("subscript")
+        self._stack.append(tuple(sorted(flags)))
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+        if tag.lower() not in _VOID_TAGS:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._stack:
+            self._stack.pop()
+
+    def handle_data(self, data: str) -> None:
+        if data:
+            self.runs.append((html.unescape(data), self._current()))
+
+
+def _html_to_runs(value: str) -> list[Run]:
+    parser = _HTMLRuns()
+    parser.feed(value)
+    parser.close()
+    return _trim_runs(_merge_runs(parser.runs))
+
+
+def _fmt_runs(value: object) -> str:
+    return repr(value)
+
+
+def _resolve_style(value: str) -> Path:
+    path = Path(value)
+    if path.suffix == ".csl" or "/" in value:
+        return path if path.is_absolute() else (TOOL_DIR / path).resolve()
+    return CSL_DIR / f"{value}.csl"
+
+
+def _load_allowlist() -> dict[str, str]:
+    if not ALLOWLIST.exists():
+        return {}
+    data = json.loads(ALLOWLIST.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise RuntimeError(f"{ALLOWLIST} must contain a JSON object")
+    return {str(key): str(value) for key, value in data.items()}
+
+
+def _run_node(job: dict) -> dict:
+    node = shutil.which("node")
+    if node is None:
+        raise RuntimeError("node not found on PATH")
+    if not RUNNER.exists():
+        raise RuntimeError(f"missing {RUNNER}")
+    with tempfile.TemporaryDirectory(prefix="md-to-word-citeproc-") as tmp:
+        job_path = Path(tmp) / "job.json"
+        job_path.write_text(
+            json.dumps(job, ensure_ascii=False), encoding="utf-8")
+        proc = subprocess.run(
+            [node, str(RUNNER), str(job_path)],
+            capture_output=True, text=True, timeout=120,
+        )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip()
+        raise RuntimeError(f"citeproc-js failed: {detail}")
+    try:
+        result = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(
+            f"citeproc-js returned non-JSON output: {proc.stdout!r}") from exc
+    if "error" in result:
+        raise RuntimeError(f"citeproc-js error: {result['error']}")
+    return result
+
+
+def _citation_pairs(cluster: dict) -> list[tuple]:
+    pairs = []
+    for item in cluster.get("items", []):
+        if "id" not in item:
+            raise RuntimeError(f"citation item without id: {item!r}")
+        pairs.append((
+            item["id"],
+            item.get("locator", ""),
+            item.get("prefix", ""),
+            item.get("label", "page"),
+            bool(item.get("suppress-author")),
+        ))
+    return pairs
+
+
+def _compare(
+    actual, expected, key: str, allowlist: dict[str, str], problems: list[str],
+) -> None:
+    if actual == expected:
+        if key in allowlist:
+            problems.append(
+                f"{key}: stale allowlist entry (outputs now match; remove it)")
+        return
+    reason = allowlist.get(key)
+    if reason:
+        print(f"  ALLOW {key}: {reason}")
+        return
+    problems.append(
+        f"{key} mismatch\n"
+        f"    citeproc-js: {_fmt_runs(expected)}\n"
+        f"    md-to-word:  {_fmt_runs(actual)}")
+
+
+def _run_case(case_path: Path, allowlist: dict[str, str]) -> tuple[int, int, list[str]]:
+    case = json.loads(case_path.read_text(encoding="utf-8"))
+    name = case.get("name") or case_path.stem
+    style = _resolve_style(case["style"])
+    if not style.exists():
+        raise RuntimeError(f"{name}: style not found: {style}")
+    locale = case.get("locale", "en-US")
+    locale_path = LOCALE_DIR / f"locales-{locale}.xml"
+    if not locale_path.exists():
+        raise RuntimeError(f"{name}: locale not found: {locale_path}")
+
+    items = case.get("items", [])
+    citations = case.get("citations", [])
+    if not isinstance(items, list) or not isinstance(citations, list):
+        raise RuntimeError(f"{name}: items and citations must be arrays")
+
+    cited: list[str] = []
+    for cluster in citations:
+        for item in cluster.get("items", []):
+            key = item.get("id")
+            if key and key not in cited:
+                cited.append(key)
+    registered = cited or [item["id"] for item in items]
+
+    expected = _run_node({
+        "stylePath": str(style),
+        "localePath": str(locale_path),
+        "locale": locale,
+        "items": items,
+        "citations": citations,
+    })
+
+    engine = CitationEngine(
+        json.dumps(items, ensure_ascii=False), style,
+        lang=case.get("lang", "en"),
+        citation_lang=locale.split("-")[0],
+    )
+    engine.reserve(registered)
+
+    actual_citations = []
+    for cluster in citations:
+        if cluster.get("narrative"):
+            raise RuntimeError(
+                f"{name}: narrative citations are a md-to-word extension, "
+                "not CSL; compare them with a focused unit test instead")
+        actual_citations.append(
+            _segments_to_runs(engine.cite(_citation_pairs(cluster))))
+
+    expected_citations = [_html_to_runs(value) for value in expected.get("citations", [])]
+    problems: list[str] = []
+    if len(actual_citations) != len(expected_citations):
+        problems.append(
+            f"{name}: citation count {len(actual_citations)} != "
+            f"{len(expected_citations)}")
+    for index, (actual, want) in enumerate(zip(actual_citations, expected_citations)):
+        _compare(actual, want, f"{name}::citation::{index}", allowlist, problems)
+
+    comparisons = len(actual_citations)
+    if case.get("bibliography", True) and citations:
+        actual_bib = engine.bibliography_segments()
+        actual_ids = [key for key, _segments in actual_bib]
+        expected_bib = expected.get("bibliography")
+        if expected_bib is None:
+            if actual_bib:
+                problems.append(
+                    f"{name}::bibliography: citeproc-js rendered none, "
+                    f"md-to-word rendered {len(actual_bib)}")
+        else:
+            expected_ids = [key for group in expected_bib.get("ids", []) for key in group]
+            _compare(actual_ids, expected_ids, f"{name}::order", allowlist, problems)
+            expected_entries = expected_bib.get("entries", [])
+            for key, actual_segments in actual_bib:
+                try:
+                    index = expected_ids.index(key)
+                except ValueError:
+                    problems.append(f"{name}::bibliography::{key}: missing in citeproc-js")
+                    continue
+                if index >= len(expected_entries):
+                    problems.append(f"{name}::bibliography::{key}: no citeproc-js entry")
+                    continue
+                actual_runs = _strip_first_field_tab(_segments_to_runs(actual_segments))
+                expected_runs = _strip_first_field_tab(
+                    _html_to_runs(expected_entries[index]))
+                comparisons += 1
+                _compare(
+                    actual_runs, expected_runs,
+                    f"{name}::bibliography::{key}", allowlist, problems)
+
+    return comparisons, len(problems), problems
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cases", nargs="*", help="case JSON files (default: all)")
+    parser.add_argument("--quiet", action="store_true", help="only print failures")
+    args = parser.parse_args(argv)
+
+    if shutil.which("node") is None:
+        print("node not found on PATH", file=sys.stderr)
+        return 2
+    paths = [Path(value) for value in args.cases] or sorted(
+        (TOOL_DIR / "cases").glob("*.json"))
+    if not paths:
+        print(f"no cases under {TOOL_DIR / 'cases'}", file=sys.stderr)
+        return 2
+
+    allowlist = _load_allowlist()
+    total_comparisons = 0
+    failures = 0
+    for path in paths:
+        try:
+            comparisons, count, problems = _run_case(path, allowlist)
+        except Exception as exc:  # keep going: one broken case shouldn't hide others
+            failures += 1
+            print(f"FAIL {path.name}: {exc}")
+            continue
+        total_comparisons += comparisons
+        if count:
+            failures += 1
+            print(f"FAIL {path.name}")
+            for problem in problems:
+                print(f"  {problem}")
+        elif not args.quiet:
+            print(f"ok   {path.name} ({comparisons} outputs)")
+
+    if failures:
+        print(f"\n{failures} case(s) failed; {total_comparisons} outputs compared")
+        return 1
+    print(f"\nall {len(paths)} case(s) passed; {total_comparisons} outputs compared")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -8,4 +8,5 @@ prune tests
 prune demo
 prune scripts
 prune references
+prune tools
 global-exclude __pycache__ *.py[cod] .DS_Store
