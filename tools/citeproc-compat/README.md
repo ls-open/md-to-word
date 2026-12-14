@@ -61,6 +61,13 @@ MD_TO_WORD_COMPAT=1 pytest -q -m compat
 
 CI 的 `compat` job 会执行这三步：`npm ci`、`MD_TO_WORD_COMPAT=1 pytest -m compat`。
 
+## 覆盖范围
+
+`cases/all-styles.json` 用同一组英文条目覆盖全部 29 个内置 in-text 样式（引用簇 +
+文献表，共 435 个输出）。逐条目语言（中文条目的 `等` / 英文条目的 `et al.`）和 CJK
+排版是有意的第一方行为，放在 `apa-chinese-et-al`、`gbt-author-date`、
+`springer-chinese-et-al` 里单独比较，不混进样式基线。
+
 ## 用例格式
 
 ```json
@@ -78,6 +85,9 @@ CI 的 `compat` job 会执行这三步：`npm ci`、`MD_TO_WORD_COMPAT=1 pytest 
 
 - `style`：内置样式名（`apa` → `src/md_to_word/resources/csl/apa.csl`），或相对
   `tools/citeproc-compat/` 的 `.csl` 路径。
+- `styles`：可选。一个共用条目集要跑多个样式时，用数组代替 `style`：
+  `["apa", {"style": "chinese-gb7714-2015-author-date", "locale": "zh-CN", "lang": "zh"}]`。
+  每个样式单独比较，pytest 也按样式逐个报告；命令行走 `--only-style <名字>`。
 - `locale`：必须是内置 locale，例如 `en-US`、`zh-CN`。
 - `items`：CSL-JSON 数组。
 - `citations`：按正文顺序排列的引用簇；每簇 `items` 里的字段会传给两边：
