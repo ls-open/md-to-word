@@ -768,6 +768,8 @@ bibliography. The language comes from the entry's `language` / `langid` field (C
 `language`); when absent it is inferred from the title (then the names): Han characters mean
 Chinese, kana Japanese, Cyrillic Russian, Latin is treated as English. Chinese journals often give
 an English title — add `language = {chinese}` to those entries or they will be treated as Western.
+The same language selects the entry's label and quotation terms (Chinese 卷/期/页 and 《》,
+Western vol./no./pp. and quotation marks); punctuation a style hard-codes is unaffected.
 
 **What "byte-identical" means**: on the same platform, re-exporting the same source gives the same
 bytes — timestamps, permissions, entry order and the zip platform identifier are all pinned. Across
