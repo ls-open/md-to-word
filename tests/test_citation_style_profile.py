@@ -59,3 +59,17 @@ def test_cite_request_coerces_the_historical_tuple_shape() -> None:
     assert CiteRequest.coerce(("smith2020", None, None, None)) == CiteRequest(
         key="smith2020")
     assert CiteRequest.coerce(request) is request
+
+
+def test_gbt_language_grouping_survives_a_localized_title(tmp_path) -> None:
+    """GB/T 的识别不能只看英文 title；本地化标题/store id 改了仍要分组。"""
+    path = CSL / "chinese-gb7714-2015-author-date.csl"
+    text = path.read_text(encoding="utf-8").replace(
+        "<title>China National Standard GB/T 7714-2015 (author-date, 中文)</title>",
+        "<title>文献著录规则</title>",
+    )
+    style_path = tmp_path / "localized.csl"
+    style_path.write_text(text, encoding="utf-8")
+    style = CitationStylesStyle(str(style_path))
+    profile = StyleProfile.read(style, text)
+    assert profile.gbt_language_groups is True

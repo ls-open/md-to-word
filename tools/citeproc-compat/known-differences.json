@@ -14,7 +14,7 @@
   "edge-cases/chinese-gb7714-2015-author-date::citation::2": "Per-entry language: an English entry under a Chinese GB/T style prints Anon rather than 佚名; citeproc-js uses the style locale only.",
   "edge-cases/chinese-gb7714-2015-author-date::citation::8": "Per-entry language (Anon rather than 佚名). Our editor substitution also keeps the editor-only book and the no-author webpage in separate author groups (`; `), while citeproc-js treats both as authorless and joins them with `, `.",
   "edge-cases/chinese-gb7714-2015-author-date::bibliography::anon2022": "Per-entry language: an English entry under a Chinese GB/T style prints Anon rather than 佚名; citeproc-js uses the style locale only.",
-  "edge-cases/harvard-cite-them-right::citation::0": "The style's citation sort key is `year-date`, which includes `year-suffix`; sorting `[b, a]` therefore gives a, b. citeproc-js sorts before assigning suffixes, so it keeps the input order.",
+  "edge-cases/harvard-cite-them-right::citation::0": "The style's citation sort key is `year-date`, which includes `year-suffix`; this engine sorts after suffixes are assigned, so reversed input `[b, a]` renders a, b. citeproc-js sorts before assigning suffixes and keeps b, a. Intentional behavior locked by tests/test_citation_details.py::test_harvard_same_year_suffix_sort_is_a_locked_difference.",
   "edge-cases/iso690-author-date-en::bibliography::anon2022": "citeproc-js emits a doubled period for a no-container entry ('. .'); the engine keeps the single period the CSL intends.",
   "edge-cases/emerald-harvard::bibliography::anon2022": "citeproc-js emits a doubled comma for a no-author entry ('(2022), ,'); the engine keeps the single separator the CSL intends."
 }

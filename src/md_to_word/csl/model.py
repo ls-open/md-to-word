@@ -782,25 +782,35 @@ def _is_cjk_text(text) -> bool:
 
 # Sorting elements
 
-_SORT_LEADING = ' \t ‘’“”"\'([{<'
+_SORT_PUNCT_RE = re.compile(r'[^\w\s]', re.UNICODE)
+_SORT_SPACE_RE = re.compile(r'\s+')
 
 
 def _sort_key_text(value) -> str:
     """Flatten a rendered macro to the text used for comparison.
 
     A macro renders to runs, not a string. Comparing those runs as a list
-    compares their reprs (and keeps a title's opening quote), which pushes
-    `“Guidance…”` past every letter. Sort on the visible text with leading
-    and trailing punctuation removed, as citeproc-js does.
+    compares their reprs, and stripping each run would glue words together
+    (`Smith, John, and Jane Doe` → `Smith, John,andJane Doe`). citeproc-js
+    compares sort keys with `ignorePunctuation: true`, so flatten first,
+    then drop punctuation and collapse whitespace.
     """
     if value is None:
         return ''
+    text = _flatten_key_text(value)
+    text = _SORT_PUNCT_RE.sub('', text)
+    return _SORT_SPACE_RE.sub(' ', text).strip()
+
+
+def _flatten_key_text(value) -> str:
+    if value is None:
+        return ''
     if isinstance(value, (list, tuple)):
-        return ''.join(_sort_key_text(part) for part in value)
+        return ''.join(_flatten_key_text(part) for part in value)
     inner = getattr(value, 'inner', None)
     if inner is not None:
-        return _sort_key_text(inner)
-    return str(value).strip(_SORT_LEADING)
+        return _flatten_key_text(inner)
+    return str(value)
 
 
 class Sort(CitationStylesElement):
@@ -2146,9 +2156,20 @@ class If(CitationStylesElement, Parent):
         return output
 
     re_numeric = re.compile(r'^([A-Z]*\d+[A-Z]*)$', re.I)
+    re_numeric_part = re.compile(r'^[A-Z]*\d+[A-Z]*$', re.I)
+    re_numeric_split = re.compile(r'\s*[-–—,;，；/、&]\s*')
+
+    @classmethod
+    def _numeric_value(cls, value) -> bool:
+        text = str(value).strip()
+        if not text:
+            return False
+        return all(
+            cls.re_numeric_part.fullmatch(part)
+            for part in cls.re_numeric_split.split(text)
+        )
 
     def _is_numeric(self, item):
-        numeric_match = self.re_numeric.match
         results = []
         for var in self.get('is-numeric').split():
             if var == 'locator':
@@ -2161,7 +2182,8 @@ class If(CitationStylesElement, Parent):
                     value = item.reference[var.replace('-', '_')]
                 except (KeyError, VariableError):
                     value = None
-            results.append(value is not None and bool(numeric_match(str(value))))
+            results.append(
+                value is not None and self._numeric_value(value))
         return results
 
     def _is_uncertain_date(self, item):
