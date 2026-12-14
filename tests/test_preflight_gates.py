@@ -149,6 +149,22 @@ def test_bibliography_without_title_is_an_error_when_cited(tmp_path: Path) -> No
     assert any(d.code == "gate.bib.title_missing" for d in report.diagnostics), report.errors
 
 
+def test_missing_reference_title_without_citations_is_not_reported(tmp_path: Path) -> None:
+    """声明了 bibliography 但一条引文都没有：没有条目要落位，不必提醒缺标题。"""
+    (tmp_path / "refs.bib").write_text(
+        "@article{smith2024, author={Smith, J.}, title={T}, year={2024}, journal={J}}\n",
+        encoding="utf-8",
+    )
+    manuscript = tmp_path / "m.md"
+    manuscript.write_text(
+        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# 一 引言\n\n正文。\n",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(manuscript)
+    assert report.valid, report.errors
+    assert not any(d.code == "gate.bib.title_missing" for d in report.diagnostics)
+
+
 def test_reference_section_title_in_yaml_only_warns(tmp_path: Path) -> None:
     """YAML 的 reference-section-title 不是契约键：只提醒，不当作文献插点。"""
     bib = tmp_path / "refs.bib"
@@ -561,6 +577,10 @@ def test_year_only_citation_is_accepted_in_any_group(
     ("body", "why"),
     [
         ("正文里写 `![图](figures/不存在.png)` 应当原样印出。", "行内代码里的图片语法"),
+        ("正文里写 `![图 1](x.png)` 的题注写法。", "行内代码里的题注语法"),
+        ("正文里写 `[[wiki]]` 的写法。", "行内代码里的 WikiLink"),
+        ("正文里写 `\\newpage` 的写法。", "行内代码里的 LaTeX 分页"),
+        ("正文里写 `\\tag{1}` 的编号写法。", "行内代码里的 \\tag 示例"),
         ("```markdown\n$$a=b$$ {#eq-dup}\n$$c=d$$ {#eq-dup}\n```", "围栏里重复的公式标签"),
         ("```latex\n%% 这是 LaTeX 注释\n```", "围栏里没有空格的百分号"),
         ("```text\n| 参数 | 含义\n| a | b\n```", "围栏里没写行尾竖线的表格行"),
