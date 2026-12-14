@@ -910,7 +910,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
 
                 problem = bibliography_problem(bib_text, res.lang)
                 if problem:
-                    _fail(res, "gate.bib.json", problem, file=bib_path)
+                    _fail(res, "gate.bib.invalid", problem, file=bib_path)
                     return res
                 from md_to_word.transform.biblio import bibliography_keys
 
