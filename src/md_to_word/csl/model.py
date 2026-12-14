@@ -854,7 +854,11 @@ class Key(CitationStylesElement):
         elif 'macro' in self.attrib:
             layout = context.get_layout()
             # override name options
-            sort_options = {'name-as-sort-order': 'all'}
+            # 排序键不能继承正文的 and 连接词与 et-al 截断：前者会把 "and" 拼进
+            # 排序字符串，后者让第 4 位以后的作者不参与比较。显式写 names-min /
+            # names-use-first 的 key 仍在下面覆盖。
+            sort_options = {'name-as-sort-order': 'all', 'and': None,
+                            'et-al-min': '999'}
             for option in ('names-min', 'names-use-first', 'names-use-last'):
                 if option in self.attrib:
                     name = option.replace('names', 'et-al')

@@ -383,6 +383,24 @@ def test_sort_keys_named_by_a_macro_are_evaluated() -> None:
     assert [key for key, _ in engine.bibliography_segments()] == ["doe", "smith"]
 
 
+def test_macro_sort_key_uses_all_authors_despite_et_al_display() -> None:
+    """正文把作者截成 et al.，排序键仍要用全部作者。
+
+    两条文献前三位作者相同、第 4 位不同（Adams / Brown），年份也相同。排序键
+    若继承文献表的 `et-al-min=4, et-al-use-first=3`，两个键完全相同，顺序就退回
+    引用顺序；按 CSL，排序键不能被 et-al 截断，Adams 必须排在 Brown 前。
+    """
+    bib = """
+@article{brown, author={Smith, Alice and Jones, Bob and Lee, Carol and Brown, Dave}, title={Zeta study}, journal={J}, year={2020}}
+@article{adams, author={Smith, Alice and Jones, Bob and Lee, Carol and Adams, Eve}, title={Alpha study}, journal={J}, year={2020}}
+"""
+    engine = CitationEngine(bib, CSL / "chinese-gb7714-2015-author-date.csl", lang="zh")
+    engine.reserve(["brown", "adams"])
+    for key in ("brown", "adams"):
+        engine.cite([(key, "")])
+    assert [key for key, _ in engine.bibliography_segments()] == ["adams", "brown"]
+
+
 def test_repeated_author_is_replaced_in_mla_bibliography() -> None:
     """MLA 的 `subsequent-author-substitute`：相邻同作者的第二条换成 `———`。
 
@@ -1131,8 +1149,12 @@ def test_sort_keys_ignore_names_labels(tmp_path: Path) -> None:
     assert _sorted_titles(tmp_path, body, items, ["b", "a"]) == ["B", "A"]
 
 
-def test_sort_keys_ignore_the_et_al_term(tmp_path: Path) -> None:
-    """截断后的 `et al.` 不写进排序键：两个键都是 `Smith, A`，按引用顺序。"""
+def test_sort_keys_are_not_truncated_by_et_al(tmp_path: Path) -> None:
+    """et-al 只影响显示，不影响排序键：第二位作者仍参与比较。
+
+    `a` 是 Smith + Zeta，`b` 只有 Smith；`b` 的键是 `a` 的前缀，排在前。
+    以前排序键继承了 `et-al-min=2`，两个键都截成 `Smith, A`，顺序退回引用顺序。
+    """
     items = [
         {"id": "a", "type": "book", "title": "A",
          "author": [{"family": "Smith", "given": "A"},
@@ -1142,7 +1164,7 @@ def test_sort_keys_ignore_the_et_al_term(tmp_path: Path) -> None:
     ]
     body = ('<names variable="author">'
             '<name et-al-min="2" et-al-use-first="1"/></names>')
-    assert _sorted_titles(tmp_path, body, items, ["a", "b"]) == ["A", "B"]
+    assert _sorted_titles(tmp_path, body, items, ["a", "b"]) == ["B", "A"]
 
 
 def test_name_form_count_respects_the_et_al_threshold(tmp_path: Path) -> None:
