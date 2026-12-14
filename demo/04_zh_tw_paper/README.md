@@ -38,7 +38,7 @@ bash scripts/export.sh demo/04_zh_tw_paper/paper_zh_tw.md -o /tmp/paper.docx
 
   ```bash
   md-to-word paper_zh_tw.md -o paper_zh_tw.docx --pdf
-  pdftoppm -png -r 110 paper_zh_tw.pdf page
+  python3 ../../scripts/pdf_pages.py paper_zh_tw.pdf --output-dir . --dpi 110
   ```
 
 - `format.txt` 是 `zh-tw-academic` 預設的副本，改這裡不會影響預設；

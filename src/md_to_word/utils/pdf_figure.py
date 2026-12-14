@@ -59,13 +59,14 @@ def page_count(path: Path | str) -> int:
 
 def render_pages(
     path: Path | str, out_dir: Path | str, prefix: str = "page",
-    dpi: int = DEFAULT_DPI,
+    dpi: int = DEFAULT_DPI, max_pages: int | None = None,
 ) -> list[Path]:
-    """Render every page to `<prefix>-1.png`, `<prefix>-2.png`, ….
+    """Render every page (or the first `max_pages`) to `<prefix>-1.png`, ….
 
-    Used by the release script for the sample page images. pypdfium2 is already
-    a runtime dependency, so this replaces the external `pdftoppm` (poppler)
-    and keeps the output deterministic: `_png_bytes` writes no timestamp.
+    Used by the release script for the sample page images and by the web
+    showcase for its preview image. pypdfium2 is already a runtime dependency,
+    so this replaces the external `pdftoppm` (poppler) and keeps the output
+    deterministic: `_png_bytes` writes no timestamp.
     """
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -75,6 +76,8 @@ def render_pages(
             raise PdfFigureError("the document has no pages")
         pages = []
         for index, page in enumerate(pdf, start=1):
+            if max_pages is not None and index > max_pages:
+                break
             png = _page_png(page, dpi / 72.0, dpi)
             target = out / f"{prefix}-{index}.png"
             target.write_bytes(png)

@@ -122,6 +122,13 @@ def test_render_pages_writes_every_page_deterministically(tmp_path: Path) -> Non
     assert height == round(100 * 110 / 72)
 
 
+def test_render_pages_can_stop_after_the_first_page(tmp_path: Path) -> None:
+    """The web showcase needs only the preview page, not the whole PDF."""
+    pdf = _make_pdf(tmp_path / "two.pdf", pages=2, width=200, height=100)
+    pages = render_pages(pdf, tmp_path / "out", dpi=110, max_pages=1)
+    assert [path.name for path in pages] == ["page-1.png"]
+
+
 def test_a_broken_pdf_says_why(tmp_path: Path) -> None:
     broken = tmp_path / "broken.pdf"
     broken.write_bytes(b"not a pdf at all")

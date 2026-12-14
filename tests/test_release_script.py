@@ -14,6 +14,7 @@ from md_to_word.config import get_presets_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RELEASE = (REPO_ROOT / "scripts" / "release.sh").read_text(encoding="utf-8")
+WEB_BUILD = (REPO_ROOT / "web" / "build.py").read_text(encoding="utf-8")
 
 
 def _demo_rows() -> list[tuple[str, str, str, str]]:
@@ -33,6 +34,12 @@ def test_release_uses_the_packaged_page_renderer() -> None:
     """页图由 pypdfium2 渲染，不再要求装 poppler 的 pdftoppm。"""
     assert "pdftoppm" not in RELEASE
     assert "scripts/pdf_pages.py" in RELEASE
+
+
+def test_web_preview_uses_the_packaged_page_renderer() -> None:
+    """release.sh 第 4 步会跑 web/build.py；首页图不能从侧门再要求 poppler。"""
+    assert "pdftoppm" not in WEB_BUILD
+    assert "render_pages" in WEB_BUILD
 
 
 def test_release_demos_exist_and_name_a_real_source() -> None:

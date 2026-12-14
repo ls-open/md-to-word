@@ -209,6 +209,13 @@ def test_committed_docx_matches_a_fresh_export(catalog, build, tpl_id: str, tmp_
     )
 
 
+def test_preview_image_uses_the_packaged_renderer(build, tmp_path: Path) -> None:
+    """首页图与发版页图走同一条 pypdfium2 路径，输出是合法 PNG。"""
+    out = tmp_path / "preview.png"
+    assert build._pdf_to_png(ASSETS / "zh-journal.pdf", out)
+    assert out.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
 def test_page_is_up_to_date(catalog, build) -> None:
     """页面是生成的：改了 `catalog.py` 或 `page.html` 而没重建，用户看到的就是旧页面。"""
     templates = catalog.TEMPLATES

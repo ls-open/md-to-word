@@ -9,6 +9,8 @@
 | `export.sh` | 导出。先用仓库里的 `src/`，没有源码时退回已安装的 `md-to-word` | `md-to-word` / `python3 -m md_to_word` |
 | `acceptance.sh` | **发版前的安装验收**：建 wheel → 干净 venv 安装 → 跑 --version/--contract/--guide/init/导出/--json/--pdf/反推 | —（这一步只有安装后才成立） |
 | `release.sh` | **发版一条命令**：升版本号 → 重出七份样例 → 重建样张页 → 跑门禁 → 提交并打 tag。推远端/发 PyPI/建 GitHub Release 要显式加 `--push` / `--publish` / `--release`；发布说明用 `--notes-file` 给，不给则按提交标题自动生成 | —（编排上面这些步骤） |
+| `pdf_pages.py` | PDF 逐页转 PNG（pypdfium2，确定性写出），供发版与样例页图使用 | —（与导出时 PDF 图栅格化同一渲染器） |
+| `coverage.sh` | 本地覆盖率诊断：跑默认测试集并输出包内各模块的 term-missing 报告，不设阈值 | —（诊断工具，不是门禁） |
 | `read_reference_docx.py` | 从参考 `.docx` 反推 `format.txt` 草稿 | `md-to-word-template` |
 | `generate_template.py` | 只按要求文件生成样式模板，用来看产物长什么样 | —（导出时会临时生成） |
 | `check_md.py` | 单独跑导前预检 | —（每次导出都会跑） |
@@ -43,5 +45,5 @@
 
 **为什么必须用 Word**：目录、页眉章名、页码都是域，只有 Word 会把它们真正展开；LibreOffice 能转
 PDF 但不展开域，核对这些内容时不能用。Word for Mac 是沙箱应用，脚本先把文件拷进它的容器目录再渲染，
-避免逐次弹窗；中转文件带进程号并在退出时清理。抽查页面转图用 `pdftoppm`（poppler），不要用 PyMuPDF
-——内嵌字体容易报乱码。
+避免逐次弹窗；中转文件带进程号并在退出时清理。抽查页面转图用 `scripts/pdf_pages.py`（pypdfium2，
+确定性 PNG 写出），不要用 PyMuPDF——内嵌字体容易报乱码。

@@ -34,11 +34,10 @@ GitHub Pages 的源是 **`main` 分支的 `/docs` 目录**（仓库 Settings →
 
 ## 依赖
 
-导出本身只要包本体。**PDF 与首页图需要两样额外的东西**：
-
-- **Microsoft Word（macOS）**：`--pdf` 走本机 Word 渲染，目录、`STYLEREF` 页眉章名、页码这些
-  域只有 Word 会真正展开。没有 Word 时 docx 照样生成，PDF 与预览图跳过，脚本会在末尾告诉你。
-- **`pdftoppm`（poppler）**：PDF 转首页图。`brew install poppler`。
+导出本身只要包本体。**PDF 需要额外安装 Microsoft Word（macOS）**：`--pdf` 走本机 Word 渲染，
+目录、`STYLEREF` 页眉章名、页码这些域只有 Word 会真正展开。没有 Word 时 docx 照样生成，PDF 与
+预览图跳过，脚本会在末尾告诉你。首页图由随包安装的 pypdfium2 渲染（与 `scripts/pdf_pages.py`
+同一渲染器），不需要另装 poppler。
 
 所以 `docs/assets/*.pdf` 与 `*.png` 是**提交进仓库的二进制**，CI 上不重建（Linux 没有 Word）。
 改了样张正文就要在 macOS 上重跑一次 `build.py`，把 docx/pdf/png 一起提交。
