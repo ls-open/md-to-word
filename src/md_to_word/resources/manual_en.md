@@ -261,8 +261,8 @@ Only three are recognised, **each on its own line** and separated from body text
 
 **A section name is a name, not a parameter.** Declare it once in the format file (`Section: body`),
 then add `body page-number: lowerRoman start 1`, `body header: none`, `body footer: {page}` as
-needed; the manuscript only says which section starts where. The `zh-academic` and
-`zh-tw-academic` presets declare 封面 / 前置 / 正文 / 附录 out of the box. A name that was never
+needed; the manuscript only says which section starts where. The `zh-academic`, `zh-thesis` and `zh-tw-academic` presets declare 封面 / 前置 / 正文 / 附录
+out of the box. A name that was never
 declared stops the export and lists the declared ones.
 
 - **It names the section below it**: to close the front matter, write `{{< section 正文 >}}` after
@@ -304,7 +304,8 @@ declared stops the export and lists the declared ones.
 - **Code blocks**: a ``` fence lands in `SourceCode`; the base template already gives it a
   monospace font, zero indentation, single line spacing and left alignment, so **it works without a
   `Code:` line**; write one only to change size or colour. Inline `` `code` `` uses
-  `VerbatimChar`.
+  `VerbatimChar`; its font is fixed in the base template as Consolas/宋体 and is **not in the
+  format file** — change that character style in Word to alter it.
 - **Footnotes**: write `[^1]` in the body plus `[^1]: the note text`; **nothing has to be declared
   in the format file** (without it the style is inferred from the body: same font and
   alignment as the body, one size smaller, single line spacing, superscript number). Inline
@@ -366,8 +367,7 @@ csl: apa.csl
 
 > **`title` / `subtitle` / `author` / `date` / `abstract` / `keywords` in YAML are rejected by the
 > pre-flight check**, and the error names the exact line to write instead. This is not a
-> compatibility gap: a title nailed to page 1, or an abstract silently dropped, is far harder to
-> find than an error. The only exception is `reference-section-title`, which only warns.
+> compatibility gap. The only exception is `reference-section-title`, which only warns.
 
 ### 2.8 Unsupported syntax
 
@@ -479,11 +479,12 @@ in print preview.
   widths also take `pt` in English input (`磅` in Chinese input). A font size written as `12磅` is
   an error with the expected form. Note that a bare number after `line-spacing` is a multiple:
   `line-spacing 20` means 20×, not 20 pt — write `line-spacing 20pt` for an exact height.
-- **Indent is a required field on every style line**: omitting it inherits `Normal`; image paragraphs and table text pushed right and then centred **push past the right edge**.
+- **Indent is a required field on every style line**: omitting it fails at template generation; it
+  does not silently inherit `Normal`.
 - **`Figure` and `Image Caption` are two different styles**: `Figure` is the paragraph holding the
   image (its alignment is controlled by its style line); `Image Caption` is the caption text.
-  Without an indent on `Figure`, the paragraph is pushed right and looks like "the image is not
-  centred".
+  When the alignment of `Figure:` is not `center`, the image sits left or right and looks like
+  "the image is not centred".
 - **`Compact` governs table paragraphs only**; **list items go through `Body Text`** and do not
   follow `Compact` (otherwise every item would be centred line by line).
 - **TOC entry styles take effect**: font and indentation survive a TOC update; the dot leader and
@@ -587,7 +588,7 @@ compliant `.docx` first, then fine-tune from feedback.
 - When `csl:` names a built-in file (such as `apa.csl`), the package looks it up automatically; it
   also accepts a path relative to the manuscript's directory or an absolute path. **A CSL you bring
   is normalised automatically**: `hanging-indent` and `line-spacing` are removed from
-  `<bibliography>`, and one line says so — direct formatting outranks the style.
+  `<bibliography>`, and one line says so.
 - **Unsupported CSL constructs stop the export**: if a style uses an element or attribute this
   tool does not implement, pre-flight names the construct and stops; it will not silently drop
   content. Current hard boundaries are `class="note"` (note/ibid styles), `institution`,
@@ -598,9 +599,10 @@ compliant `.docx` first, then fine-tune from feedback.
   pass this check.
 - **Numeric styles**: the engine puts a tab after `[n]`, which lands on the `Bibliography`
   hanging indent and lines the entry text up in a column.
-- **Without `csl:`**: Chinese manuscripts default to GB/T 7714-2015 numeric, everything else to
-  APA 7th (the criterion is doc_lang: body language by default, overridden by a `Proofing language:` row in the format file). The default is defined in one place, so it cannot
-  produce two different reference lists through two entry points.
+- **Without `csl:`**: Simplified Chinese manuscripts (`doc_lang=zh`) default to GB/T 7714-2015
+  numeric; Traditional Chinese (`zh-tw`) and other languages default to APA 7th (the criterion is
+  doc_lang: body language by default, overridden by a `Proofing language:` row in the format
+  file). The default is defined in one place; all entry points agree.
 - **Citation syntax**:
 
   | Syntax | Rendered as |
@@ -788,10 +790,10 @@ different bytes. Compare unpacked content when checking across machines.
 
 | Group | File name (write this in `csl:`) |
 |:--|:--|
-| General (start here) | `apa.csl` (default for English manuscripts), `chicago-author-date.csl`, `modern-language-association.csl`, `harvard-cite-them-right.csl`, `ieee.csl`, `acm-sig-proceedings.csl`, `nature.csl`, `science.csl`, `cell.csl` |
+| General (start here) | `apa.csl` (default for English and Traditional Chinese manuscripts), `chicago-author-date.csl`, `modern-language-association.csl`, `harvard-cite-them-right.csl`, `ieee.csl`, `acm-sig-proceedings.csl`, `nature.csl`, `science.csl`, `cell.csl` |
 | Medicine and life sciences | `american-medical-association.csl`, `bmj.csl`, `the-lancet.csl`, `elsevier-vancouver.csl`, `sage-vancouver.csl`, `springer-vancouver.csl`, `american-chemical-society.csl` |
 | Publisher-generic | `elsevier-with-titles.csl`, `elsevier-harvard.csl`, `emerald-harvard.csl`, `springer-basic-author-date.csl`, `springer-mathphys-brackets.csl`, `springer-lecture-notes-in-computer-science.csl`, `multidisciplinary-digital-publishing-institute.csl`, `frontiers.csl` |
-| Chinese national standard | `chinese-gb7714-2015-numeric.csl` (default for Chinese manuscripts), `chinese-gb7714-2015-author-date.csl`, `china-national-standard-gb-t-7714-2025-numeric.csl` |
+| Chinese national standard | `chinese-gb7714-2015-numeric.csl` (default for Simplified Chinese manuscripts), `chinese-gb7714-2015-author-date.csl`, `china-national-standard-gb-t-7714-2025-numeric.csl` |
 | Other | `iso690-author-date-en.csl`, `iso690-numeric-en.csl` |
 
 If a journal is missing from the list, download its CSL from <https://www.zotero.org/styles> and
@@ -814,11 +816,10 @@ are the ones §5.3's manual check most often misses.
 
 | Symptom | Cause and fix |
 |:--|:--|
-| Image is not centred | The `Figure:` style line has no indent, so it inherits the body's first-line indent |
+| Image is not centred | The `Figure:` style line's alignment is not `center` (the figure paragraph's alignment comes from this row) |
 | A Chinese manuscript is underlined in red throughout | The format file has no `Proofing Language: zh-CN` (or `zh-TW` for Traditional Chinese) |
-| TOC entry font is wrong | The TOC entry styles were not written as Word's built-in styles (`TOC 1/2/3`), or `dot-leader-tab` was written on them (no effect) |
+| `dot-leader-tab` on a TOC entry has no effect | It is ignored on TOC entries; Word's TOC field generates dot leaders and page numbers |
 | References missing from the table of contents | `References Title` omitted `join-toc` (or declares `no-toc`) |
-| Header shows "Error! Reference source not found" | X in `{style-title:X}` is not a Word style name (write `Heading 1`) |
 | The font looks right but is wrong in Word | The reference template's theme attributes override the explicit font; the generator strips `asciiTheme` / `eastAsiaTheme` / `themeColor` / `themeFill` and the rest |
 | A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
 | Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
@@ -870,7 +871,7 @@ name's look. So "front matter in lower-case Roman" is declared as `front page-nu
 start 1` (`front header: none`, `front footer: {page}`), and the manuscript writes
 `{{< section body >}}` after the contents, before chapter one.
 
-- `zh-academic` and `zh-tw-academic` declare 封面 / 前置 / 正文 / 附录 for you; in your own format file, name the
+- `zh-academic`, `zh-thesis` and `zh-tw-academic` declare 封面 / 前置 / 正文 / 附录 for you; in your own format file, name the
   sections as you like (`front`, `body`, `appendix`) and declare each with a `Section:` row.
 - A marker at the very start names the first section without adding a blank page.
 - A section break already starts a new page: **do not add a `{{< pagebreak >}}` after it**, or you

@@ -59,7 +59,7 @@ python tools/citeproc-compat/driver.py tools/citeproc-compat/cases/apa-basic.jso
 MD_TO_WORD_COMPAT=1 pytest -q -m compat
 ```
 
-CI 的 `compat` job 会执行这三步：`npm ci`、`MD_TO_WORD_COMPAT=1 pytest -m compat`。
+CI 的 `compat` job 会安装 Python 测试依赖、执行 `npm ci`，再运行 `MD_TO_WORD_COMPAT=1 pytest -m compat`。
 
 ## 覆盖范围
 

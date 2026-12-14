@@ -24,7 +24,7 @@ Real documents exported by the compiler (rendered via PDF, not mockups; download
 |:--:|:--:|:--:|:--:|
 | **Minimal Quickstart**<br>One-page shortest path | **Chinese Thesis**<br>TOC field / Roman pages / Header rules | **Modern Technical Report**<br>Grid tables / Callouts / Heading colors | **English Journal Paper**<br>APA author-date / Cross-references |
 
-> 💡 Also includes Traditional Chinese journal, GB/T 9704 official-document body and APA 7 student-paper samples ([`demo/04_zh_tw_paper`](demo/04_zh_tw_paper), [`demo/05_gb9704`](demo/05_gb9704), [`demo/06_apa_student`](demo/06_apa_student)); see [demo/](demo/) for full source files and specs.
+> 💡 Also includes Traditional Chinese journal, GB/T 9704 official-document body and APA 7 student-paper samples ([`demo/04_zh_tw_paper`](demo/04_zh_tw_paper), [`demo/05_gb9704`](demo/05_gb9704), [`demo/06_apa_student`](demo/06_apa_student)); see [demo/](demo/) for the sources and built files (05 and 06 use built-in presets for their specs).
 
 ---
 
