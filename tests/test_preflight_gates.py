@@ -687,6 +687,63 @@ def test_a_too_narrow_table_column_is_reported(tmp_path: Path) -> None:
     assert any(d.code == "gate.table.column_narrow" for d in report.diagnostics)
 
 
+# ══════════════════════════════════════════════════════════════════════
+# 14d：文献插点与引文都只认正文
+#
+# 引文判据必须与流水线读模型同源：YAML 注释、display math、图片 alt 里的 `@`
+# 不是引文。另写一套整份原文的正则会把这些当成引文，把本来能成功的稿子拦下。
+# 插点同理：YAML block scalar 与围栏里的 `%% 参考文献标题` 不是样式行。
+# ══════════════════════════════════════════════════════════════════════
+
+def _bib_report(tmp_path: Path, body: str, yaml_extra: str = ""):
+    (tmp_path / "refs.bib").write_text(
+        "@article{alice, author={Alice, A.}, title={T}, year={2020}, journal={J}}\n"
+        "@article{alpha, author={Alpha, A.}, title={T}, year={2021}, journal={J}}\n"
+        "@article{smith2024, author={Smith, J.}, title={T}, year={2024}, journal={J}}\n",
+        encoding="utf-8",
+    )
+    manuscript = tmp_path / "m.md"
+    manuscript.write_text(
+        f"---\nbibliography: refs.bib\ncsl: apa.csl\n{yaml_extra}---\n\n{body}",
+        encoding="utf-8",
+    )
+    return validate_manuscript(manuscript)
+
+
+def test_citation_lookalikes_outside_prose_are_not_citations(tmp_path: Path) -> None:
+    """YAML 注释、display math、图片 alt 里的 `@` 都不是引文。"""
+    report = _bib_report(
+        tmp_path,
+        "# 一 引言\n\n$$\\text{联系 @alice}$$\n\n![见 @alpha 的模型](p.png)\n",
+        yaml_extra="# 备注：参考 @alice\n",
+    )
+    assert "gate.bib.title_missing" not in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_a_real_citation_still_needs_a_reference_title(tmp_path: Path) -> None:
+    report = _bib_report(tmp_path, "# 一 引言\n\n见 [@alice]。\n")
+    assert "gate.bib.title_missing" in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_fenced_reference_title_is_not_an_insertion_point(tmp_path: Path) -> None:
+    """围栏里的 `%% 参考文献标题` 是语法示例，不能算真插点。"""
+    report = _bib_report(
+        tmp_path,
+        "# 一 引言\n\n见 [@alice]。\n\n```markdown\n%% 参考文献标题 参考文献\n```\n",
+    )
+    assert "gate.bib.title_missing" in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_yaml_block_scalar_reference_title_is_not_an_insertion_point(tmp_path: Path) -> None:
+    """YAML block scalar 里的 `%% 参考文献标题` 不是正文样式行。"""
+    report = _bib_report(
+        tmp_path,
+        "# 一 引言\n\n见 [@alice]。\n",
+        yaml_extra="abstract: |\n  %% 参考文献标题 参考文献\n",
+    )
+    assert "gate.bib.title_missing" in {d.code for d in report.diagnostics}, report.errors
+
+
 def test_a_handwritten_reference_list_is_flagged(tmp_path: Path) -> None:
     """手写文献列表不排版，但必须在预检里说一声，不能静默按正文样式排出去。"""
     manuscript = tmp_path / "manuscript.md"

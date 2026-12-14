@@ -29,7 +29,9 @@ from md_to_word.i18n import style_name, t
 # 残符提醒与解析器共用同一条行内判据：预检另写一套，迟早对不上。
 from md_to_word.model.document import inline_plain_text
 from md_to_word.model.numbering import appendix_label, chapter_number_in_title
-from md_to_word.model.reader import inline_residue, parse_inlines
+from md_to_word.model.reader import (
+    MarkdownError, inline_residue, parse_inlines, read_markdown,
+)
 from md_to_word.spec.constants import (
     ROW_NAME_EN, YAML_KEYS, page_size_cm,
 )
@@ -516,6 +518,9 @@ def validate_manuscript(
             fm_data = {}
 
     if isinstance(fm_data, dict):
+        # 1d 里填；14d 判引文时要用同一份 key 集合读模型。
+        known_keys: set[str] = set()
+
         # 1a. bibliography 路径
         bib_value = fm_data.get("bibliography")
         if isinstance(bib_value, list) and len(bib_value) > 1:
@@ -1047,18 +1052,22 @@ def validate_manuscript(
         # （`公式编号格式：（{n}）`）时，写出器不会分章，预检也不能拿 YAML 的开关拦。
         eq_format = getattr(spec, "equation_number_format", "") or ""
         chaptered = ("{c}" in eq_format) if eq_format else True
+        # 用掩码文本扫：围栏/行内代码里的 `$$…{#eq-…}` 是语法示例，不是公式；
+        # 代码里的 `# 标题` 也不能冒充一级标题。这里不能用 `visible`——它连
+        # 显示公式一起掩了，`$$` 消失后这条判据就永远不命中。
+        # 只扫正文：YAML 注释里的 `# 第二章` / `# 附录 A` 不是标题。行号要加上
+        # frontmatter 占掉的行数，否则会把 YAML 行号报给作者。
+        scan_text = mask_code(body_text)
+        # 标题判据与读取器、heading_issues 一致：先 strip 再看 `# `，缩进标题也算。
+        heading_re = re.compile(r"^\s*#\s+(.*)$")
         if chaptered:
-            # 用掩码文本扫：围栏/行内代码里的 `$$…{#eq-…}` 是语法示例，不是公式；
-            # 代码里的 `# 标题` 也不能冒充一级标题。这里不能用 `visible`——它连
-            # 显示公式一起掩了，`$$` 消失后这条判据就永远不命中。
-            scan_text = mask_code(mask_html_comments(md_text))
             seen_heading = False
-            for i, line in enumerate(scan_text.split("\n"), 1):
-                if re.match(r"^#\s+", line):
+            for i, line in enumerate(scan_text.split("\n"), fm_offset + 1):
+                if heading_re.match(line):
                     seen_heading = True
                 elif not seen_heading and re.search(r"\$\$.*\{#(eq-[\w:.\-]+)\}", line):
-                    # 首标题前的公式与第一章首公式会同号（prefix 初始 "1"），
-                    # 是静默错编号，按 error 拦（与 duplicate_label 同级）
+                    # 按章编号时它前面还没有一级标题，拿不到章号；写出器会硬失败，
+                    # 预检按 error 拦（与 duplicate_label 同级）
                     report.valid = False
                     report.error(
                         "gate.equation.before_chapter",
@@ -1070,8 +1079,8 @@ def validate_manuscript(
             # 与写出器同一条判据——附录不占正文章号；其余每个一级标题都算一章。
             chapter_issues = []
             chapter = 0
-            for i, line in enumerate(scan_text.split("\n"), 1):
-                match = re.match(r"^#\s+(.*)$", line)
+            for i, line in enumerate(scan_text.split("\n"), fm_offset + 1):
+                match = heading_re.match(line)
                 if match is None:
                     continue
                 title = inline_plain_text(parse_inlines(
@@ -1090,30 +1099,36 @@ def validate_manuscript(
             _group_warn(report, "gate.heading.chapter_number",
                         t("gate.tag.heading", lang), chapter_issues, lang)
 
-            # 10e. 附录里有带标签的公式，标题却没写标识：`{c}` 不替作者补 A、B、C
-            appendix_fmt = getattr(spec, "appendix_equation_number_format", "") or ""
-            appendix_chaptered = ("{c}" in appendix_fmt) if appendix_fmt else True
-            if appendix_chaptered:
-                unlabelled_at: int | None = None
-                for i, line in enumerate(scan_text.split("\n"), 1):
-                    match = re.match(r"^#\s+(.*)$", line)
-                    if match is not None:
-                        title = inline_plain_text(parse_inlines(
-                            UNLISTED_ATTR_RE.sub("", match.group(1))
-                            .rstrip().rstrip("#").rstrip()
-                        ))
-                        unlabelled_at = i if appendix_label(title) == "" else None
-                        continue
-                    if unlabelled_at is not None and re.search(
-                        r"\{#eq-[\w:.\-]+\}", line
-                    ):
-                        report.valid = False
-                        report.error(
-                            "gate.appendix.label_missing",
-                            t("gate.appendix.label_missing", lang, line=unlabelled_at),
-                            line=unlabelled_at,
-                        )
-                        unlabelled_at = None
+        # 10e. 附录里有带标签的公式，标题却没写标识：`{c}` 不替作者补 A、B、C。
+        # 只看生效的附录编号格式：附录没单独写时沿用生效的正文格式（写出器同一条
+        # `appendix or body`），正文显式连续编号不该把这条判据一起关掉。
+        appendix_fmt = getattr(spec, "appendix_equation_number_format", "") or ""
+        appendix_chaptered = ("{c}" in appendix_fmt) if appendix_fmt else chaptered
+        if appendix_chaptered:
+            unlabelled_at: int | None = None
+            for i, line in enumerate(scan_text.split("\n"), fm_offset + 1):
+                match = heading_re.match(line)
+                if match is not None:
+                    title = inline_plain_text(parse_inlines(
+                        UNLISTED_ATTR_RE.sub("", match.group(1))
+                        .rstrip().rstrip("#").rstrip()
+                    ))
+                    unlabelled_at = i if appendix_label(title) == "" else None
+                    continue
+                # 写出器只给 Equation 块编号：同一行既有 `$$` 又有标签才算公式。
+                # 正文里演示 `{#eq-2}` 写法不是公式，不能据此拦稿。
+                if (
+                    unlabelled_at is not None
+                    and "$$" in line
+                    and re.search(r"\{#eq-[\w:.\-]+\}", line)
+                ):
+                    report.valid = False
+                    report.error(
+                        "gate.appendix.label_missing",
+                        t("gate.appendix.label_missing", lang, line=unlabelled_at),
+                        line=unlabelled_at,
+                    )
+                    unlabelled_at = None
 
     # 11. 图表题注邻近性：题注离表格/图片远了，样式仍会生效，只是位置不对，提醒即可
     _group_warn(report, "gate.caption.adjacency", t("gate.tag.caption_adjacency", lang),
@@ -1245,17 +1260,22 @@ def validate_manuscript(
     # 同一个样式。写成中文字面量正则，英文稿写了 `%% References Title …` 照样被提醒
     # 「没写抬头」——而让他补的正是他已经写了的那一行，按提示改也清不掉。
     if isinstance(fm_data, dict) and fm_data.get("bibliography"):
+        # 插点只在正文里算：YAML block scalar 里的 `%% 参考文献标题` 不是样式行。
         has_style_title = any(
-            resolved == "References Title" for _, resolved in style_line_names(md_text)
+            resolved == "References Title" for _, resolved in style_line_names(body_text)
         )
         if not has_style_title:
             # 有引文却没有插点，条目会无处安放——这是静默错输出，按阻断处理。
-            # 引文形态不只有 `[@a]`：`[-@a]`（抑制作者）、`[see @a]`、叙述式 `@a` 都算。
-            scan = mask_code(mask_html_comments(md_text))
-            cited = bool(
-                re.search(r"\[[^\]\n]*@[\w:.\-+/%&]+[^\]\n]*\]", scan)
-                or re.search(r"(?<![A-Za-z0-9_@])@(?!eq-)[\w:.\-+/%&]+", scan)
-            )
+            # 引文判据走解析后的模型，与流水线读模型是同一套：`[@a]`、`[-@a]`、
+            # 叙述式 `@a`、脚注都算；YAML 注释、display math、图片 alt 里的 `@`
+            # 不是引文。预检另写一套正则，迟早和读取器对不上。
+            from md_to_word.transform.citations import cited_keys
+
+            try:
+                cited = bool(cited_keys(read_markdown(body_text, citation_keys=known_keys)))
+            except MarkdownError:
+                # 稿子读不成模型时，流水线会按结构错误报；这里不抢答。
+                cited = False
             if cited:
                 # 没有引文时条目本来就是空的，标题写不写都不影响产物，不必提醒。
                 report.error("gate.bib.title_missing", t("gate.bib.title_missing", lang),

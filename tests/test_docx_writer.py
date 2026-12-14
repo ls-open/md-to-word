@@ -739,10 +739,10 @@ def test_footnote_cjk_citation_and_crossref_gaps_are_trimmed(template: Path, tmp
 
 
 def test_equation_before_first_heading_fails_loudly(template: Path, tmp_path: Path) -> None:
-    """首个一级标题前的公式会与第一章首公式同号——写出器层硬失败。
+    """首个一级标题前的公式没有章号可用——写出器层硬失败。
 
     预检已按 error 拦截；这里锁的是直接调 write_docx（关预检）的同一条路，
-    不许静默印出两个（1-1）。"""
+    不许静默印出 0-1。"""
     from md_to_word.writer.docx_writer import UnsupportedFeature
 
     model = read_markdown(
