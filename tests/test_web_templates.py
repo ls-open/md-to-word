@@ -4,7 +4,7 @@
 **第四份真相源**（CLI / MCP / 包里 / 展示页）——新增 `zh-tw-academic` 那一轮，CLI 与 MCP
 都跟上了，官网样张页还停在三个模板，没人报错，因为没有任何东西在检查它。
 
-这里锁五件事：
+这里锁六件事：
 1. 每个模板引用的预设真的存在（preset 名字写错时，导出会退回默认预设悄悄跑通）；
 2. 样张字段齐全（页面靠它们渲染，缺一个就是空白块）；
 3. 样张拼出来的 Markdown 自己能过预检——样张是给人抄的，它自己不合规就没有说服力；
@@ -223,3 +223,21 @@ def test_page_is_up_to_date(catalog, build) -> None:
     expected = build._render_page(templates, built)
     actual = (DOCS / "index.html").read_text(encoding="utf-8")
     assert actual == expected, "docs/index.html 落后了：跑 python3 web/build.py 重建"
+
+
+def test_strict_build_fails_when_a_pdf_is_missing(build, tmp_path: Path, monkeypatch) -> None:
+    """发版调用 web/build.py --strict：任一 PDF/首页图未生成就不能返回 0。"""
+    monkeypatch.setattr(build, "DOCS", tmp_path / "docs")
+    monkeypatch.setattr(build, "ASSETS", tmp_path / "docs" / "assets")
+    monkeypatch.setattr(build, "_templates", lambda: {"x": {"header_content": "H"}})
+    monkeypatch.setattr(build, "_assemble", lambda tpl: "# t")
+    monkeypatch.setattr(build, "_render_page", lambda templates, built: "<html>")
+
+    def fake_export(md, fmt, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"docx")
+        return True, False
+
+    monkeypatch.setattr(build, "_export", fake_export)
+    assert build.build(["x"], strict=True) == 1
+    assert build.build(["x"], strict=False) == 0

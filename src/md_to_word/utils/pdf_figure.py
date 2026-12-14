@@ -68,12 +68,18 @@ def render_pages(
     so this replaces the external `pdftoppm` (poppler) and keeps the output
     deterministic: `_png_bytes` writes no timestamp.
     """
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
+    if dpi <= 0:
+        raise ValueError("dpi must be positive")
+    if max_pages is not None and (
+        not isinstance(max_pages, int) or max_pages < 1
+    ):
+        raise ValueError("max_pages must be at least 1")
     pdf = _open(path)
     try:
         if len(pdf) == 0:
             raise PdfFigureError("the document has no pages")
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
         pages = []
         for index, page in enumerate(pdf, start=1):
             if max_pages is not None and index > max_pages:

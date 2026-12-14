@@ -188,16 +188,44 @@ def _check(pages: list[str], chapters: int) -> list[str]:
                 f"第 {chapter} 章目录页码 {listed}，正文实际 {actual}")
 
     body_pages = pages[body_start:]
-    header_ok = sum(
-        1 for text in body_pages
-        if text.splitlines() and (
-            re.match(r"第\s*\d+\s*章", text.splitlines()[0].strip())
-            or text.splitlines()[0].strip().startswith("参考文献")
-        )
+    chapter_pages = {
+        chapter: actual
+        for chapter in range(1, chapters + 1)
+        if (actual := next(
+            (index - body_start + 1
+             for index, text in enumerate(pages[body_start:], body_start)
+             if _chapter_pattern(chapter).search(text)),
+            None,
+        )) is not None
+    }
+    reference_start = next(
+        (offset for offset, text in enumerate(body_pages)
+         if any(line.strip() == "参考文献" for line in text.splitlines())),
+        None,
     )
-    if header_ok < len(body_pages) - 1:
+    bad_headers = []
+    for offset, text in enumerate(body_pages):
+        page_number = offset + 1
+        lines = text.splitlines()
+        header = lines[0].strip() if lines else ""
+        started = [chapter for chapter, page in chapter_pages.items()
+                   if page <= page_number]
+        if not started:
+            bad_headers.append((page_number, header or "（空）"))
+            continue
+        expected = max(started)
+        chapter_ok = bool(re.match(rf"第\s*{expected}\s*章", header))
+        reference_ok = (
+            reference_start is not None and offset >= reference_start
+            and header.startswith("参考文献")
+        )
+        if not (chapter_ok or reference_ok):
+            bad_headers.append((page_number, header or "（空）"))
+    if bad_headers:
+        detail = "、".join(f"第 {page} 页为「{header}」"
+                            for page, header in bad_headers[:5])
         problems.append(
-            f"页眉只匹配 {header_ok}/{len(body_pages)} 页，疑似页眉未延续")
+            f"页眉与当前章节不一致：{detail}")
 
     repeated = sum(1 for text in body_pages if "跨页表头列" in text)
     if repeated < 2:
@@ -218,6 +246,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--references", type=int, default=30)
     parser.add_argument("--keep", type=Path, help="copy the docx/pdf here for inspection")
     args = parser.parse_args(argv)
+    if args.chapters < 1:
+        parser.error("--chapters 必须 >= 1")
+    if args.paragraphs < 0:
+        parser.error("--paragraphs 必须 >= 0")
+    if args.references < 1:
+        parser.error("--references 必须 >= 1")
 
     with tempfile.TemporaryDirectory(prefix="md-to-word-long-") as tmp:
         root = Path(tmp)
@@ -244,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.keep.mkdir(parents=True, exist_ok=True)
                 (args.keep / "long.docx").write_bytes(
                     Path(result.output_docx).read_bytes())
-            return 0
+            return 3
 
         pages = _pdf_pages_text(Path(result.output_pdf))
         print(f"pdf: {result.output_pdf} ({len(pages)} pages)")

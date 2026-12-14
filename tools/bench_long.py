@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import resource
 import statistics
 import sys
 import tempfile
@@ -25,6 +24,11 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from md_to_word.pipeline import ExportOptions, run_export_pipeline  # noqa: E402
+
+try:
+    import resource
+except ImportError:  # Windows has no resource module
+    resource = None
 
 
 def _bib(count: int) -> str:
@@ -86,7 +90,10 @@ def _manuscript(chapters: int, paragraphs: int, equations: int,
     return "\n".join(lines), _bib(references)
 
 
-def _peak_rss_mb() -> float:
+def _peak_rss_mb() -> float | None:
+    """Process-wide peak RSS (reported by the OS; not reset per --repeat run)."""
+    if resource is None:
+        return None
     value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # macOS reports bytes; Linux reports KiB.
     return value / (1024 * 1024) if sys.platform == "darwin" else value / 1024
@@ -103,6 +110,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preset", default="en-nature")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    for name, value, minimum in (
+        ("--chapters", args.chapters, 1),
+        ("--paragraphs", args.paragraphs, 0),
+        ("--equations", args.equations, 0),
+        ("--tables", args.tables, 0),
+        ("--references", args.references, 1),
+        ("--repeat", args.repeat, 1),
+    ):
+        if value < minimum:
+            parser.error(f"{name} 必须 >= {minimum}，收到 {value}")
 
     text, bib = _manuscript(
         args.chapters, args.paragraphs, args.equations,
@@ -128,9 +145,10 @@ def main(argv: list[str] | None = None) -> int:
             from docx import Document
 
             document = Document(output)
+            peak = _peak_rss_mb()
             runs.append({
                 "seconds": round(elapsed, 3),
-                "peak_rss_mb": round(_peak_rss_mb(), 1),
+                "peak_rss_mb": round(peak, 1) if peak is not None else None,
                 "docx_bytes": output.stat().st_size,
                 "docx_paragraphs": len(document.paragraphs),
                 "docx_tables": len(document.tables),
@@ -144,7 +162,10 @@ def main(argv: list[str] | None = None) -> int:
         "references": args.references,
         "runs": runs,
         "median_seconds": round(statistics.median(r["seconds"] for r in runs), 3),
-        "max_peak_rss_mb": max(r["peak_rss_mb"] for r in runs),
+        "max_peak_rss_mb": max(
+            (r["peak_rss_mb"] for r in runs if r["peak_rss_mb"] is not None),
+            default=None,
+        ),
     }
     if args.json:
         print(json.dumps(summary, ensure_ascii=False))
@@ -155,9 +176,12 @@ def main(argv: list[str] | None = None) -> int:
             f"{summary['references']} references"
         )
         for index, run in enumerate(runs, start=1):
+            peak_text = (
+                f"peak {run['peak_rss_mb']:.0f} MB"
+                if run["peak_rss_mb"] is not None else "peak n/a"
+            )
             print(
-                f"  run {index}: {run['seconds']:.2f}s, "
-                f"peak {run['peak_rss_mb']:.0f} MB, "
+                f"  run {index}: {run['seconds']:.2f}s, {peak_text}, "
                 f"docx {run['docx_bytes'] / 1024:.0f} KB, "
                 f"{run['docx_paragraphs']} paragraphs, "
                 f"{run['docx_tables']} tables"

@@ -100,7 +100,7 @@ fi
 step "前置检查"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "版本号要写成 x.y.z，收到: $VERSION"
 [ "$(git rev-parse --abbrev-ref HEAD)" = "main" ] || die "当前不在 main 分支"
-git diff --quiet && git diff --cached --quiet || die "工作区不干净，先提交或 stash"
+[ -z "$(git status --porcelain)" ] || die "工作区不干净（含未跟踪文件），先提交或 stash"
 command -v "$PYTHON" >/dev/null 2>&1 || die "找不到 Python 解释器：$PYTHON"
 "$PYTHON" -c 'import docx, lxml, yaml, latex2mathml, pypdfium2, pytest' >/dev/null 2>&1 \
     || die "Python 缺少运行依赖：${PYTHON}；先给该解释器安装 pip install -e '.[test]'，或用 PYTHON=/path/to/python 指定"
@@ -125,11 +125,18 @@ if [ "$RELEASE" = 1 ]; then
     [ -n "$RELEASE_TITLE" ] || RELEASE_TITLE="v$VERSION"
 fi
 
+if [ "$PUBLISH" = 1 ]; then
+    command -v uv >/dev/null 2>&1 || die "构建产物需要 uv；没装 uv"
+    if [ "$PUBLISHER" = "twine" ]; then
+        command -v twine >/dev/null 2>&1 || die "PUBLISHER=twine 但没装 twine"
+    fi
+fi
+
 if [ "$DRY_RUN" = 1 ]; then
     step "dry-run：将要做的事"
     echo "  1. 改 src/md_to_word/__init__.py 与 .codebuddy-plugin/plugin.json 的版本号"
-    echo "  2. 重出 ${#DEMOS[@]} 份样例的 .docx/.pdf 与首页图（需要本机 Word）"
-    echo "  3. 重建样张页与 docs/assets"
+    echo "  2. 重出 ${#DEMOS[@]} 份样例的 .docx/.pdf 与 page-*.png 页图（需要本机 Word）"
+    echo "  3. 重建样张页与 docs/assets（含首页图）"
     if [ "$FULL" = 1 ]; then
         echo "  4. 跑 pytest 与 scripts/acceptance.sh"
     else
@@ -204,7 +211,7 @@ done
 
 # ── 4. 重建样张页 ──────────────────────────────────────────────────────────────
 step "重建样张页"
-"$PYTHON" web/build.py
+"$PYTHON" web/build.py --strict
 
 # ── 5. 门禁 ────────────────────────────────────────────────────────────────────
 step "门禁"
@@ -230,10 +237,6 @@ fi
 
 if [ "$PUBLISH" = 1 ]; then
     step "构建并上传 PyPI（${PUBLISHER}）"
-    command -v uv >/dev/null || die "构建产物需要 uv；没装 uv"
-    if [ "$PUBLISHER" = "twine" ]; then
-        command -v twine >/dev/null || die "PUBLISHER=twine 但没装 twine"
-    fi
     rm -rf dist
     uv build
     case "$PUBLISHER" in

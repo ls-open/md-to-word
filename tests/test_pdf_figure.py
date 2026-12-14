@@ -290,3 +290,40 @@ def test_rasterize_cache_is_capped_by_bytes(tmp_path: Path, monkeypatch) -> None
 
     assert len(pdf_figure._png_cache) == 1, "超过字节上限时最旧的一条要被换出去"
     assert pdf_figure._CACHE_BYTES == len(next(iter(pdf_figure._png_cache.values())))
+
+
+def test_render_pages_validates_arguments_before_side_effects(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(b"not a pdf")
+    out = tmp_path / "out"
+    with pytest.raises(PdfFigureError):
+        render_pages(bad, out)
+    assert not out.exists(), "坏 PDF 不应先创建输出目录"
+    pdf = _make_pdf(tmp_path / "one.pdf")
+    with pytest.raises(ValueError):
+        render_pages(pdf, out, dpi=0)
+    with pytest.raises(ValueError):
+        render_pages(pdf, out, max_pages=0)
+    with pytest.raises(ValueError):
+        render_pages(pdf, out, max_pages=-1)
+    assert not out.exists()
+
+
+def test_pdf_pages_cli_cleans_stale_pages_and_reports_errors(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_md2w_pdf_pages", REPO_ROOT / "scripts" / "pdf_pages.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "page-9.png").write_bytes(b"stale")
+    pdf = _make_pdf(tmp_path / "one.pdf")
+    assert module.main([str(pdf), "--output-dir", str(out)]) == 0
+    assert (out / "page-1.png").is_file()
+    assert not (out / "page-9.png").exists(), "页数变少后旧页图应被清掉"
+    assert module.main([
+        str(tmp_path / "missing.pdf"), "--output-dir", str(out)]) == 1
