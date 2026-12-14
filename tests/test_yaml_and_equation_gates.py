@@ -31,6 +31,44 @@ def test_yaml_bool_string_is_a_preflight_error(tmp_path: Path) -> None:
     assert "gate.yaml.bool_string" in {d.code for d in report.diagnostics}, report.errors
 
 
+def test_duplicate_appendix_labels_are_an_error(tmp_path: Path) -> None:
+    """两条 `# 附录 A` 都从 A-1 起编，公式编号会撞车，必须在预检拦下。"""
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n"
+        "# 附录 A 甲\n\n$$x$$ {#eq-a}\n\n# 附录 A 乙\n\n$$y$$ {#eq-b}\n",
+    )
+    assert not report.valid
+    assert any(d.code == "gate.appendix.duplicate_label" for d in report.diagnostics)
+
+
+def test_unlabelled_appendix_gets_the_next_letter(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n"
+        "# 附录 A 甲\n\n$$x$$ {#eq-a}\n\n# 附录 乙\n\n$$y$$ {#eq-b}\n",
+    )
+    assert report.valid, report.errors
+    assert not any(d.code == "gate.appendix.duplicate_label" for d in report.diagnostics)
+
+
+def test_unlabelled_appendix_then_explicit_a_collides(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n"
+        "# 附录 甲\n\n$$x$$ {#eq-a}\n\n# 附录 A 乙\n\n$$y$$ {#eq-b}\n",
+    )
+    assert not report.valid
+    assert any(d.code == "gate.appendix.duplicate_label" for d in report.diagnostics)
+
+
+def test_display_equation_inside_a_blockquote_says_why(tmp_path: Path) -> None:
+    """引用块不承载独立公式；提示要给真实原因，而不是让人把公式挪出引用块。"""
+    report = _validate(tmp_path, "# 一\n\n> $$x$$ {#eq-a}\n")
+    assert not report.valid
+    assert any("引用块里不支持独立公式" in e for e in report.errors), report.errors
+
+
 def test_link_citations_bool_string_is_a_preflight_error(tmp_path: Path) -> None:
     (tmp_path / "r.bib").write_text(
         "@article{a, author={A, B}, title={T}, year={2020}}\n", encoding="utf-8")

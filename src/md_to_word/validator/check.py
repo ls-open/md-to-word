@@ -28,7 +28,7 @@ from md_to_word.diagnostics import Diagnostic
 from md_to_word.i18n import style_name, t
 # 残符提醒与解析器共用同一条行内判据：预检另写一套，迟早对不上。
 from md_to_word.model.document import inline_plain_text
-from md_to_word.model.numbering import appendix_label, chapter_number_in_title
+from md_to_word.model.numbering import appendix_label, chapter_number_in_title, serial_label
 from md_to_word.model.reader import inline_residue, parse_inlines
 from md_to_word.spec.constants import (
     ROW_NAME_EN, YAML_KEYS, page_size_cm,
@@ -1087,6 +1087,32 @@ def validate_manuscript(
                     ))
             _group_warn(report, "gate.heading.chapter_number",
                         t("gate.tag.heading", lang), chapter_issues, lang)
+
+            # 10e. 附录标识重复：两个 `# 附录 A` 都从 A-1 开始，公式编号会撞车
+            appendix_serial = 0
+            seen_prefixes: dict[str, int] = {}
+            for i, line in enumerate(scan_text.split("\n"), 1):
+                match = re.match(r"^#\s+(.*)$", line)
+                if match is None:
+                    continue
+                title = inline_plain_text(parse_inlines(
+                    UNLISTED_ATTR_RE.sub("", match.group(1)).rstrip().rstrip("#").rstrip()
+                ))
+                label = appendix_label(title)
+                if label is None:
+                    continue
+                appendix_serial += 1
+                prefix = label or serial_label(appendix_serial)
+                if prefix in seen_prefixes:
+                    report.valid = False
+                    report.error(
+                        "gate.appendix.duplicate_label",
+                        t("gate.appendix.duplicate_label", lang,
+                          prefix=prefix, line=i, first=seen_prefixes[prefix]),
+                        line=i,
+                    )
+                else:
+                    seen_prefixes[prefix] = i
 
     # 11. 图表题注邻近性：题注离表格/图片远了，样式仍会生效，只是位置不对，提醒即可
     _group_warn(report, "gate.caption.adjacency", t("gate.tag.caption_adjacency", lang),
