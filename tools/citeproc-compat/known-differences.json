@@ -1,3 +1,4 @@
 {
-  "gbt-author-date::order": "GB/T author-date groups Chinese/Japanese/Western/Russian entries by language, then sorts by code point; citeproc-js uses locale collation (pinyin for Chinese). This is a documented first-party collation choice (manual: Chinese author-date bibliographies), not a missing CSL feature."
+  "gbt-author-date::order": "GB/T author-date groups Chinese/Japanese/Western/Russian entries by language, then sorts by code point; citeproc-js uses locale collation (pinyin for Chinese). This is a documented first-party collation choice (manual: Chinese author-date bibliographies), not a missing CSL feature.",
+  "apa-chinese-et-al::citation::0": "Per-item script/language inference chooses the Chinese term 等 for a Chinese title; citeproc-js always uses the style locale (et al.). The term choice is a documented first-party behavior. Citation 1 (English title) verifies that Chinese names still get a space before the English term."
 }
