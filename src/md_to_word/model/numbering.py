@@ -38,6 +38,52 @@ def serial_label(serial: int) -> str:
     return str(serial)
 
 
+_CN_DIGITS = {
+    "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+    "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+}
+_CN_UNITS = {"十": 10, "百": 100}
+
+# 一级标题开头常见的三种手写章号：`第一章`、`第 1 章`、`1.` / `1 `、`一、`。
+# 数字只收 1–3 位，避免把 `2024 年度报告` 这类标题当成第 202 章。
+_CHAPTER_CN_RE = re.compile(r"^\s*第\s*([0-9零〇一二三四五六七八九十百两]{1,6})\s*[章篇]")
+_CHAPTER_ARABIC_RE = re.compile(r"^\s*(\d{1,3})\s*(?:[.．、]|\s)")
+_CHAPTER_CN_ENUM_RE = re.compile(r"^\s*([一二三四五六七八九十]{1,3})\s*[、.．]")
+
+
+def _cn_to_int(text: str) -> int | None:
+    total = 0
+    current = 0
+    for ch in text:
+        if ch in _CN_DIGITS:
+            current = _CN_DIGITS[ch]
+        elif ch in _CN_UNITS:
+            total += (current or 1) * _CN_UNITS[ch]
+            current = 0
+        else:
+            return None
+    return total + current
+
+
+def chapter_number_in_title(title: str) -> int | None:
+    """一级标题开头手写的章号；读不出时返回 None（不猜）。
+
+    只给预检比对「手写章号 vs 标题序号」用。写出器的 `{c}` 取的是标题序号，
+    从不读这里的数字——两边不一致时，产物不会自己纠正，只能靠预检提醒。
+    """
+    for pattern in (_CHAPTER_CN_RE, _CHAPTER_ARABIC_RE, _CHAPTER_CN_ENUM_RE):
+        match = pattern.match(title)
+        if match is None:
+            continue
+        raw = match.group(1)
+        if raw.isdigit():
+            return int(raw)
+        value = _cn_to_int(raw)
+        if value is not None:
+            return value
+    return None
+
+
 class EquationNumberingError(ValueError):
     """按章编号时，一级标题之前出现了带标签的公式。"""
 

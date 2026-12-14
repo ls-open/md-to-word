@@ -233,7 +233,7 @@ def test_narrative_citation_locator_is_not_counted_as_body(tmp_path):
     md = tmp_path / "m.md"
     md.write_text(
         "---\nbibliography: refs.bib\ncsl: ieee.csl\n---\n"
-        "# Title\n\nAs @smith2024 [chap. 99] showed.\n",
+        "# Title\n\nAs @smith2024 [chap. 99] showed.\n\n%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     out = tmp_path / "m.docx"

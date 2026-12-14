@@ -110,7 +110,8 @@ def test_parameter_combinations_export(
         f"![图]({IMAGE}){width_attr}\n\n"
         "[^1]: 脚注引文 [@ref1]。\n\n"
         "## 1.1 小节\n\n"
-        "结尾。\n"
+        "结尾。\n\n"
+        "%% 参考文献标题 参考文献\n"
     )
     (tmp_path / "m.md").write_text(manuscript, encoding="utf-8")
 

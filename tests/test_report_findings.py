@@ -110,7 +110,7 @@ def test_crossref_is_reported_not_silently_dropped(tmp_path):
         "@proceedings{parent, title={Proc}, publisher={ACM}, year={2020}}\n",
         encoding="utf-8",
     )
-    body = "---\nbibliography: lit.bib\n---\n\n# 一 引言\n\n见 [@child]。\n"
+    body = "---\nbibliography: lit.bib\n---\n\n# 一 引言\n\n见 [@child]。\n\n%% 参考文献标题 参考文献\n"
     result = _export(tmp_path, body)
     assert result.returncode == 0, result.errors
     assert any("crossref" in w for w in result.warnings), result.warnings

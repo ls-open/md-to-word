@@ -131,8 +131,8 @@ def test_visible_issues_warn_instead_of_blocking(tmp_path: Path) -> None:
     assert any("题注" in w for w in report.warnings)
 
 
-def test_bibliography_without_title_warns(tmp_path: Path) -> None:
-    """文献列表是引擎生成的，抬头得稿子自己写——没写只提醒，内容没丢。"""
+def test_bibliography_without_title_is_an_error_when_cited(tmp_path: Path) -> None:
+    """有引文却没有 `%% 参考文献标题`：条目无处安放，必须阻断。"""
     bib = tmp_path / "refs.bib"
     bib.write_text(
         "@article{smith2024,\n  author={Smith, J.},\n  title={T},\n  year={2024},\n  journal={J}\n}\n",
@@ -145,12 +145,12 @@ def test_bibliography_without_title_warns(tmp_path: Path) -> None:
     )
 
     report = validate_manuscript(manuscript)
-    assert report.valid, report.errors
-    assert any("文献区标题" in w for w in report.warnings), report.warnings
+    assert not report.valid
+    assert any(d.code == "gate.bib.title_missing" for d in report.diagnostics), report.errors
 
 
 def test_reference_section_title_in_yaml_only_warns(tmp_path: Path) -> None:
-    """写 YAML 的 reference-section-title 不拦：抬头缺失只影响观感，内容没丢。"""
+    """YAML 的 reference-section-title 不是契约键：只提醒，不当作文献插点。"""
     bib = tmp_path / "refs.bib"
     bib.write_text(
         "@article{smith2024,\n  author={Smith, J.},\n  title={T},\n  year={2024},\n  journal={J}\n}\n",
@@ -159,7 +159,8 @@ def test_reference_section_title_in_yaml_only_warns(tmp_path: Path) -> None:
     manuscript = tmp_path / "m.md"
     manuscript.write_text(
         '---\nbibliography: refs.bib\ncsl: apa.csl\n'
-        'reference-section-title: 参考文献\n---\n\n# 一 引言\n\n见 [@smith2024]。\n',
+        'reference-section-title: 参考文献\n---\n\n# 一 引言\n\n见 [@smith2024]。\n\n'
+        '%% 参考文献标题 参考文献\n',
         encoding="utf-8",
     )
 
@@ -307,17 +308,16 @@ def test_reference_section_title_accepts_every_vocabulary_spelling(
 ) -> None:
     """词表里指向 `References Title` 的写法都算写了抬头——提醒不该对着已写的行喊。"""
     report = _reference_title_report(tmp_path, lang, title_line)
-    assert not any("文献区标题" in w or "reference-section title" in w for w in report.warnings), \
-        report.warnings
+    assert not any(d.code == "gate.bib.title_missing" for d in report.diagnostics), report.warnings
 
 
-@pytest.mark.parametrize("lang,missing", [("en", "reference-section title"), ("zh", "文献区标题")])
-def test_missing_reference_section_title_warns_in_the_right_language(
+@pytest.mark.parametrize("lang,missing", [("en", "References Title"), ("zh", "参考文献标题")])
+def test_missing_reference_section_title_errors_in_the_right_language(
     tmp_path: Path, lang: str, missing: str
 ) -> None:
     report = _reference_title_report(tmp_path, lang, None)
-    assert any(missing in w for w in report.warnings), report.warnings
-    assert report.valid, report.errors
+    assert not report.valid
+    assert any(missing in w for w in report.errors), report.errors
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -543,7 +543,8 @@ def test_year_only_citation_is_accepted_in_any_group(
     (tmp_path / "refs.bib").write_text(YEAR_ONLY_BIB, encoding="utf-8")
     manuscript = tmp_path / "manuscript.md"
     manuscript.write_text(
-        f"---\nbibliography: refs.bib\n---\n\n# 一 引言\n\n正文{citation} 结束。\n",
+        f"---\nbibliography: refs.bib\n---\n\n# 一 引言\n\n正文{citation} 结束。\n\n"
+        "%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     report = validate_manuscript(manuscript)
@@ -670,7 +671,7 @@ def test_a_handwritten_reference_list_is_flagged(tmp_path: Path) -> None:
     """手写文献列表不排版，但必须在预检里说一声，不能静默按正文样式排出去。"""
     manuscript = tmp_path / "manuscript.md"
     manuscript.write_text(
-        "# 一 引言\n\n正文。\n\n# 参考文献\n\n[1] 张三. 论文. 2020.\n[2] 李四. 另一篇. 2021.\n",
+        "# 一 引言\n\n正文。\n\n%% 参考文献标题 参考文献\n\n[1] 张三. 论文. 2020.\n[2] 李四. 另一篇. 2021.\n",
         encoding="utf-8",
     )
     report = validate_manuscript(manuscript)

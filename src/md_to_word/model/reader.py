@@ -27,7 +27,6 @@ from md_to_word.model.document import (
 from md_to_word.i18n import resolve_lang
 from md_to_word.model.numbering import appendix_label
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
-from md_to_word.spec.constants import is_bibliography_title
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
 from md_to_word.utils.text_syntax import LABEL_CHARS, UNLISTED_ATTR_RE
@@ -602,7 +601,6 @@ class _Reader:
                         level=level,
                         inlines=inlines,
                         listed=listed,
-                        bibliography=is_bibliography_title(title),
                         appendix_label=appendix_label(title) if level == 1 else None,
                     )
                 )
