@@ -177,9 +177,11 @@ class CitationEngine:
         # `year-suffix` 只省略重复年份（`2020a, b, c`）；把后缀折成区间是
         # `year-suffix-ranged` 的事，前者的 `a–c` 不符合规范。
         self._collapse_mode = profile.collapse
-        # `collapse="year"` 下同一作者的多条之间用 `after-collapse-delimiter`
-        # （ISO 690 声明为 `; `）；没声明才退回 year-suffix / cite-group / `, `。
+        # 同一作者组内部的年份分隔（`collapse="year"` 下默认 `, `；样式声明
+        # `after-collapse-delimiter` 时组内跟随 layout delimiter）与折叠组之后的
+        # 组间分隔分开记。
         self._collapse_delimiter = profile.collapse_delimiter
+        self._group_collapse_delimiter = profile.after_collapse_delimiter
         # 数字制的连续编号合并：方括号形态（GB/T、IEEE）与上标形态（Nature、AMA）
         self._numeric = profile.numeric
         self._expand_pages = profile.page_range_format == "expanded"
@@ -347,10 +349,12 @@ class CitationEngine:
             text = self._render(
                 request.key, self._variant(request.key),
                 request.locator, request.prefix, request.label,
-                # Numeric styles print no author, so there is nothing to
-                # suppress; forwarding the flag would take the manual group
+                # Citation-number styles print no author, so there is nothing
+                # to suppress; forwarding the flag would take the manual group
                 # path and lose the layout's superscript on the brackets.
-                suppress_author=request.suppress_author and not self._numeric,
+                suppress_author=(
+                    request.suppress_author and not self._renders_citation_number
+                ),
             )
             text = strip_prefix(text, prefix)
             text = strip_suffix(text, suffix)
@@ -384,7 +388,7 @@ class CitationEngine:
                         self._collapse_delimiter,
                     ), {})]
                 )
-        body = join_segments(body_pieces, delimiter)
+        body = join_segments(body_pieces, self._group_collapse_delimiter)
         return merge_segments([(prefix, {})] + body + [(suffix, {})])
 
     def _sort_pairs(self, requests: Sequence[CiteRequest]) -> list[CiteRequest]:
@@ -590,7 +594,7 @@ class CitationEngine:
                     for request in requests
                 )
                 or (
-                    not self._numeric
+                    not self._renders_citation_number
                     and any(request.suppress_author for request in requests)
                 )
             ):

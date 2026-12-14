@@ -164,11 +164,26 @@ def _collapse_numeric_mixed(segments: list[tuple[str, dict]]
                 else:
                     break
             numbers = [int(part) for part, _fmt in run[0::2]]
-            if (
-                len(numbers) >= 3
-                and numbers == list(range(numbers[0], numbers[0] + len(numbers)))
-            ):
-                output.extend([run[0], ("–", {}), run[-1]])
+            groups: list[tuple[int, int]] = []
+            start = 0
+            for position in range(1, len(numbers)):
+                if numbers[position] != numbers[position - 1] + 1:
+                    groups.append((start, position - 1))
+                    start = position
+            groups.append((start, len(numbers) - 1))
+            if any(last - first >= 2 for first, last in groups):
+                rebuilt: list[tuple[str, dict]] = []
+                for group_index, (first, last) in enumerate(groups):
+                    if last - first >= 2:
+                        rebuilt.extend([run[2 * first], ("–", {}), run[2 * last]])
+                    else:
+                        for position in range(first, last + 1):
+                            if position > first:
+                                rebuilt.append(run[2 * position - 1])
+                            rebuilt.append(run[2 * position])
+                    if group_index < len(groups) - 1:
+                        rebuilt.append(run[2 * last + 1])
+                output.extend(rebuilt)
                 index = end
                 continue
         output.append((text, fmt))

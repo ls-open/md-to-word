@@ -1532,3 +1532,112 @@ def test_empty_citation_does_not_leave_layout_affixes(tmp_path: Path) -> None:
                      "author": [{"family": "Doe"}]}]),
         style, lang="en")
     assert _text(engine, ("x", "")) == ""
+
+
+def test_sort_keys_keep_spaces_and_ignore_punctuation() -> None:
+    """Sort keys are compared like citeproc-js: spaces kept, punctuation ignored."""
+    gbt_bib = (
+        "@article{smith, author={Smith, John}, title={One}, journal={J}, year={2020}}\n"
+        "@article{jones, author={Smith-Jones, Mary}, title={Two}, journal={J}, year={2020}}\n"
+    )
+    engine = CitationEngine(
+        gbt_bib, CSL / "chinese-gb7714-2015-author-date.csl", lang="zh")
+    engine.cite([("smith", ""), ("jones", "")])
+    assert [key for key, _ in engine.bibliography_entries()] == ["smith", "jones"]
+
+    apa_bib = (
+        "@article{a, author={Doe, Jane}, title={Alpha Beta}, journal={J}, year={2020}}\n"
+        "@article{b, author={Doe, Jane}, title={Alpha.}, journal={J}, year={2020}}\n"
+        "@article{c, author={Doe, Jane}, title={Alpha Gamma}, journal={J}, year={2020}}\n"
+        "@article{d, author={Doe, Jane}, title={Alpha, Delta}, journal={J}, year={2020}}\n"
+    )
+    for style in ("apa.csl", "modern-language-association.csl",
+                  "chicago-author-date.csl"):
+        engine = CitationEngine(apa_bib, CSL / style, lang="en")
+        engine.cite([("a", ""), ("b", ""), ("c", ""), ("d", "")])
+        assert [key for key, _ in engine.bibliography_entries()] == [
+            "b", "a", "d", "c"
+        ], style
+
+
+def test_numeric_collapse_spans_split_format_runs_with_gaps() -> None:
+    """Science 的斜体编号：连续子段折叠，跳跃部分保留。"""
+    bib = "\n".join(
+        f"@article{{{name}, author={{{name}, X}}, title={{{name}}}, "
+        "journal={J}, year={2020}}"
+        for name in ("Alpha", "Beta", "Gamma", "Delta", "Epsilon")
+    )
+    engine = CitationEngine(bib, CSL / "science.csl", lang="en")
+    engine.cite([("Alpha", ""), ("Beta", ""), ("Gamma", "")])
+    engine.cite([("Delta", "")])
+    segments = engine.cite([
+        ("Alpha", ""), ("Beta", ""), ("Gamma", ""), ("Epsilon", ""),
+    ])
+    assert "".join(text for text, _ in segments) == "(1–3, 5)"
+    assert any(text == "1" and fmt.get("italic") for text, fmt in segments)
+    assert any(text == "3" and fmt.get("italic") for text, fmt in segments)
+    assert any(text == "5" and fmt.get("italic") for text, fmt in segments)
+
+
+def test_all_citation_number_styles_ignore_suppress_author() -> None:
+    """IEEE 印 citation-number 但不声明 collapse；[-@key] 仍不能让它重排编号。"""
+    bib = (
+        "@article{a, author={Alpha, Ann}, title={One}, journal={J}, year={2020}}\n"
+        "@article{b, author={Beta, Bob}, title={Two}, journal={J}, year={2021}}\n"
+        "@article{c, author={Gamma, Gus}, title={Three}, journal={J}, year={2022}}\n"
+    )
+    engine = CitationEngine(bib, CSL / "ieee.csl", lang="en")
+    assert _text(engine, ("a", ""), ("b", "", "", "page", True)) == (
+        "[1], [2]")
+    engine = CitationEngine(bib, CSL / "ieee.csl", lang="en")
+    assert _text(engine, ("b", "", "", "page", True), ("a", ""), ("c", "")) == (
+        "[1], [2], [3]")
+
+
+def test_numeric_locator_range_and_list_keep_labels() -> None:
+    bib = (
+        '[{"id":"smith","type":"book","title":"Book","publisher":"P",'
+        '"issued":{"date-parts":[[2020]]},'
+        '"author":[{"family":"Smith","given":"Ann"}]}]'
+    )
+    apa = CitationEngine(bib, CSL / "apa.csl", lang="en")
+    assert _text(apa, ("smith", "3-5", "", "chapter")) == (
+        "(Smith, 2020, Chapters 3–5)")
+    chicago = CitationEngine(
+        bib, CSL / "chicago-author-date.csl", lang="en")
+    assert _text(chicago, ("smith", "3, 4", "", "chapter")) == (
+        "(Smith 2020, chaps. 3, 4)")
+
+
+def test_after_collapse_delimiter_separates_groups_not_years(tmp_path: Path) -> None:
+    """layout delimiter 管同一作者组内，after-collapse-delimiter 管折叠组之后。"""
+    text = (CSL / "iso690-author-date-en.csl").read_text(encoding="utf-8")
+    custom = text.replace(
+        '<layout prefix="(" suffix=")" delimiter="; ">',
+        '<layout prefix="(" suffix=")" delimiter=", ">', 1)
+    style = tmp_path / "custom.csl"
+    style.write_text(custom, encoding="utf-8")
+    bib = (
+        "@article{a, author={Brown, Alex}, title={A}, journal={J}, year={2020}}\n"
+        "@article{b, author={Brown, Alex}, title={B}, journal={J}, year={2021}}\n"
+        "@article{c, author={Chen, Carol}, title={C}, journal={J}, year={2019}}\n"
+    )
+    engine = CitationEngine(bib, style, lang="en")
+    assert _text(engine, ("a", ""), ("b", ""), ("c", "")) == (
+        "(Brown 2020, 2021; Chen 2019)")
+
+
+def test_harvard_same_year_suffix_sort_is_a_locked_difference() -> None:
+    """Harvard 的 citation 排序键 `year-date` 含 year-suffix，本引擎在后缀分配后排序。
+
+    citeproc-js 先排序后分配后缀，所以反序输入给出 2020b, 2020a；这里有意的行为
+    是 2020a, 2020b，记在 compat allowlist 并在这里锁住。
+    """
+    bib = (
+        "@article{a, author={Brown, Alex}, title={A}, journal={J}, year={2020}}\n"
+        "@article{b, author={Brown, Alex}, title={B}, journal={J}, year={2020}}\n"
+    )
+    engine = CitationEngine(
+        bib, CSL / "harvard-cite-them-right.csl", lang="en")
+    engine.reserve(["b", "a"])
+    assert _text(engine, ("b", ""), ("a", "")) == "(Brown, 2020a, 2020b)"

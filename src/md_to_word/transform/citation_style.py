@@ -11,6 +11,7 @@ record: no rendering, no I/O, no engine state.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -40,6 +41,13 @@ def _title(root) -> str:
     return " ".join(str(node.text or "").split()) if node is not None else ""
 
 
+def _style_id(root) -> str:
+    node = root.find(
+        "{http://purl.org/net/xbiblio/csl}info/"
+        "{http://purl.org/net/xbiblio/csl}id")
+    return str(node.text or "").strip() if node is not None else ""
+
+
 def _number_tag(bibliography) -> Any | None:
     if bibliography is None:
         return None
@@ -61,6 +69,7 @@ class StyleProfile:
     citation_options: Mapping[str, str]
     collapse: str
     collapse_delimiter: str
+    after_collapse_delimiter: str
     numeric: bool
     year_suffix: bool
     add_names: bool
@@ -105,7 +114,10 @@ class StyleProfile:
         initialize_with = _first_attr(root, "initialize-with")
         initialize_hyphen = _first_attr(root, "initialize-with-hyphen")
         rule = options.get("givenname-disambiguation-rule", "by-cite")
-        title = _title(root).lower()
+        identity = re.sub(
+            r"[^a-z0-9]+", " ",
+            f"{_title(root)} {_style_id(root)}".lower(),
+        )
 
         return cls(
             citation=citation,
@@ -117,10 +129,16 @@ class StyleProfile:
             citation_options=options,
             collapse=mode,
             collapse_delimiter=(
+                layout_attrs.get("delimiter", "; ")
+                if options.get("after-collapse-delimiter") is not None
+                else options.get("year-suffix-delimiter")
+                if mode in ("year-suffix", "year-suffix-ranged")
+                and options.get("year-suffix-delimiter") is not None
+                else ", "
+            ),
+            after_collapse_delimiter=(
                 options.get("after-collapse-delimiter")
-                or options.get("year-suffix-delimiter")
-                or options.get("cite-group-delimiter")
-                or ", "
+                or layout_attrs.get("delimiter", "; ")
             ),
             numeric=numeric,
             year_suffix=options.get("disambiguate-add-year-suffix") == "true",
@@ -166,7 +184,7 @@ class StyleProfile:
             ),
             page_range_format=root.get("page-range-format"),
             gbt_language_groups=(
-                "author-date" in title and "gb/t 7714" in title),
+                "author date" in identity and "gb t 7714" in identity),
             layout=(
                 layout_attrs.get("prefix", ""),
                 layout_attrs.get("suffix", ""),
