@@ -394,20 +394,21 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "placeholder; rewrite those characters and export again",
     ),
     "writer.footnote_node": ("脚注里的 {type} 尚未支持", "{type} inside a footnote is not supported yet"),
-    # `{c}` 是公式编号格式里的语法字面量，经过 t() 的 format 要写成 `{{c}}`
+    # 写出器用 `t(key, lang)` 调用、不带 kwargs；`{c}` 是编号格式里的语法字面量，
+    # 按原样写即可（写成 `{{c}}` 会连同双花括号一起印给用户）
     "writer.appendix_label_missing": (
-        "附录里有带标签的公式，但附录标题没写标识（如 `# 附录 A`）：`{{c}}` 取不到前缀。"
-        "请在标题里补标识，或把「附录公式编号格式」改成不含 `{{c}}`",
+        "附录里有带标签的公式，但附录标题没写标识（如 `# 附录 A`）：`{c}` 取不到前缀。"
+        "请在标题里补标识，或把「附录公式编号格式」改成不含 `{c}`",
         "an appendix contains a labelled equation, but the appendix heading has no label "
-        "(such as `# Appendix A`): `{{c}}` has nothing to take. Add the label to the heading, "
-        "or use an appendix equation format without `{{c}}`",
+        "(such as `# Appendix A`): `{c}` has nothing to take. Add the label to the heading, "
+        "or use an appendix equation format without `{c}`",
     ),
     "writer.equation_before_first_heading": (
-        "公式 {label} 写在第一个一级标题之前，按章编号会让它与第一章首条公式重号；"
+        "公式 {label} 写在第一个一级标题之前，按章编号时它前面还没有一级标题，拿不到章号；"
         "请把它移到第一章之后，或关掉 YAML 里的 crossref: chapters",
-        "equation {label} comes before the first level-1 heading; chapter numbering would make "
-        "it collide with the first equation of chapter 1. Move it after the first chapter, or "
-        "drop crossref: chapters",
+        "equation {label} comes before the first level-1 heading; with chapter numbering there "
+        "is no level-1 heading before it, so it has no chapter number. Move it after the first "
+        "chapter, or drop crossref: chapters",
     ),
     "writer.equation_chapter_without_yaml": (
         "要求文件的「公式编号格式」用了 {c}（章号），但稿件 YAML 的 crossref 下没有 chapters: true",
@@ -1990,11 +1991,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "(`[^{label}]: …`); the export would print an empty mark and drop the note",
     ),
     "gate.equation.before_chapter": (
-        "行 {line}: 这条公式写在第一个一级标题之前，按章编号会让它与第一章首条公式重号"
-        "（都印成同一编号）。把它移到第一章之后，或关掉 YAML 里的 `crossref: chapters`",
-        "Line {line}: this equation comes before the first level-1 heading; chapter numbering "
-        "makes it collide with the first equation of chapter 1 (same number). Move it after "
-        "the first chapter, or drop `crossref: chapters`",
+        "行 {line}: 这条公式写在第一个一级标题之前，按章编号时它前面还没有一级标题，"
+        "拿不到章号。把它移到第一章之后，或关掉 YAML 里的 `crossref: chapters`",
+        "Line {line}: this equation comes before the first level-1 heading; with chapter "
+        "numbering there is no level-1 heading before it, so it has no chapter number. Move "
+        "it after the first chapter, or drop `crossref: chapters`",
     ),
     "gate.equation.duplicate_label": (
         "公式标签 `{{#{label}}}` 重复：第 {first} 行已有同名标签，两条公式会抢同一个编号，"
@@ -2247,9 +2248,9 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "`==highlight==` is not supported; drop the equals signs and let the body style carry emphasis",
     ),
     "gate.dialect.span_attr": (
-        "行内属性只支持 `[文字]{.underline}`；`{.{类名}}`、`{{#标识}}` 其余写法会连同花括号印出来，"
+        "行内属性只支持 `[文字]{.underline}`；`{.{类名}}`、`{#标识}` 其余写法会连同花括号印出来，"
         "要改样式请整段写成 `%% 样式名 内容`",
-        "the only inline attribute is `[text]{.underline}`; other `{.{class}}` or `{{#id}}` forms are "
+        "the only inline attribute is `[text]{.underline}`; other `{.{class}}` or `{#id}` forms are "
         "printed with their braces — for a different style write the paragraph as `%% Style content`",
     ),
     "gate.dialect.inline_math_paren": (

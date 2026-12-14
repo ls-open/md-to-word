@@ -339,7 +339,7 @@ def test_unlisted_heading_creates_unlisted_style_and_keeps_numbering(tmp_path: P
     ref_p = next(p for p, t in zip(paras, para_texts) if t == "参考文献")
     assert ack_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") == "UnlistedHeading1"
     assert sub_ack_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") == "UnlistedHeading2"
-    assert ref_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") in ("References Title", "Heading1")
+    assert ref_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") == "Heading1"
     # 文献条目（Bibliography 样式）确实跟在 `%% 参考文献标题` 后插入了
     bib_paras = [
         p for p in paras
