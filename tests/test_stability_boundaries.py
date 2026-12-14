@@ -5,8 +5,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -123,6 +125,41 @@ def test_pdf_is_staged_then_replaced(tmp_path: Path, monkeypatch) -> None:
 
 
 # ── 确定性与公开 API ───────────────────────────────────────────────────
+
+
+def test_exports_are_byte_identical_across_processes(tmp_path: Path) -> None:
+    """README 承诺同平台同输入的字节一致；同进程两次导出看不出哈希序差异。
+
+    子进程各给一个不同的 `PYTHONHASHSEED`：书签编号、zip 顺序或任何 set
+    遍历一旦漏出随机性，这里会红。
+    """
+    (tmp_path / "refs.bib").write_text(
+        "@article{a, author={Adams, Ann and Brown, Bob}, title={A study}, "
+        "journal={Journal of Tests}, year={2020}}\n"
+        "@article{b, author={Chen, Cat}, title={Second study}, "
+        "journal={Journal of Tests}, year={2021}}\n",
+        encoding="utf-8",
+    )
+    manuscript = _md(
+        tmp_path,
+        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n"
+        "# Introduction\n\nFirst [@a], second [@b].\n\n"
+        "$$E=mc^2$$ {#eq-energy}\n\nSee @eq-energy.\n\n"
+        "%% References Title References\n",
+    )
+    digests = []
+    for seed in ("0", "424242"):
+        out = tmp_path / f"out-{seed}.docx"
+        env = dict(os.environ)
+        env["PYTHONHASHSEED"] = seed
+        proc = subprocess.run(
+            [sys.executable, "-m", "md_to_word", str(manuscript),
+             "-o", str(out), "--preset", "en-nature"],
+            cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=180,
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        digests.append(hashlib.sha256(out.read_bytes()).hexdigest())
+    assert digests[0] == digests[1], "不同进程导出的字节不同"
 
 
 def test_bookmarks_are_deterministic_across_exports_in_one_process(tmp_path: Path) -> None:
