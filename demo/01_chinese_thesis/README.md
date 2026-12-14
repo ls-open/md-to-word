@@ -47,7 +47,7 @@ demo/01_chinese_thesis/
 # 1. 导出规范 Word 文档（.docx）
 bash ../../scripts/export.sh thesis_sample.md -f format.txt -o thesis_sample.docx
 
-# 2. （可选，有可用的 Word 渲染器或 LibreOffice 时）顺带输出排版 PDF 对照样张
+# 2. （可选，macOS 且本机装了 Microsoft Word 时）顺带输出排版 PDF 对照样张
 bash ../../scripts/export.sh thesis_sample.md -f format.txt -o thesis_sample.docx --pdf
 ```
 

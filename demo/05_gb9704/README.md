@@ -6,7 +6,7 @@
 ```bash
 md-to-word gongwen_sample.md -o gongwen_sample.docx --preset zh-gb9704
 # 或从仓库根目录：
-bash scripts/export.sh demo/05_gb9704/gongwen_sample.md -o /tmp/gongwen.docx
+bash scripts/export.sh demo/05_gb9704/gongwen_sample.md -o /tmp/gongwen.docx --preset zh-gb9704
 ```
 
 `gongwen_sample.docx` / `.pdf` / `page-*.png` 是这个预设导出的成品与页面图（真 Word 渲染）。

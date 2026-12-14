@@ -188,7 +188,8 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
   an indented line under `crossref:`. **`crossref: chapters: true` on a single line is not valid
   YAML** and fails to parse. The chapter number is the ordinal of the level-1 heading the equation
   belongs to; a hand-typed number in the heading is not read. An equation before the first
-  level-1 heading is rejected by preflight (it would collide with chapter 1's first equation).
+  level-1 heading is rejected by preflight (with chapter numbering there is no level-1 heading
+  before it, so it has no chapter number).
 - **Number appearance**: write one line in the format file,
   `Equation Number Format: ({c}.{n})` — `{n}` is the ordinal (required) and `{c}` the chapter
   number (optional). Without it the document-language default applies: `(5.1)` / `(1)` for English,
@@ -812,7 +813,6 @@ are the ones §5.3's manual check most often misses.
 |:--|:--|
 | Image is not centred | The `Figure:` style line has no indent, so it inherits the body's first-line indent |
 | A Chinese manuscript is underlined in red throughout | The format file has no `Proofing Language: zh-CN` (or `zh-TW` for Traditional Chinese) |
-| References were not generated | YAML is missing `bibliography:`, the body has no `[@key]`, or the `%% References Title` line is missing |
 | TOC entry font is wrong | The TOC entry styles were not written as Word's built-in styles (`TOC 1/2/3`), or `dot-leader-tab` was written on them (no effect) |
 | References missing from the table of contents | `References Title` omitted `join-toc` (or declares `no-toc`) |
 | Header shows "Error! Reference source not found" | X in `{style-title:X}` is not a Word style name (write `Heading 1`) |
@@ -821,7 +821,7 @@ are the ones §5.3's manual check most often misses.
 | Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
 | Declared "22 lines per page" but nothing changed | There is a ceiling: body-height ÷ line-height. Declarations beyond it do not take effect, and the pre-check says so |
 | Page numbers continue from the front matter | See §9.4: the body restarts from the format file's `start` |
-| Appendix equations numbered (1-1) | The appendix heading has no identifier, or no appendix number format is set |
+| Appendix equations numbered (1-1) | The appendix heading was written as a level-2 heading (`## Appendix A`) and treated as an ordinary subsection; write it as a level-1 (`#`) heading |
 | Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |
 | Two exports of the same manuscript differ | On one platform this should not happen; report a defect. Different bytes across platforms are not a defect (end of §6) |
 
