@@ -74,6 +74,14 @@ def test_numeric_styles_ignore_locators() -> None:
     assert _text(engine, ("wang2020", "33")) == "[1]"
 
 
+def test_suppress_author_is_a_noop_for_numeric_styles() -> None:
+    """数字制不印作者，`[-@key]` 应与普通引用完全一致（含上标）。"""
+    engine = CitationEngine(BIB, CSL / "chinese-gb7714-2015-numeric.csl", lang="zh")
+    normal = engine.cite([("adams2019", "")])
+    suppressed = engine.cite([("adams2019", "", "", "page", True)])
+    assert suppressed == normal
+
+
 def test_the_docx_keeps_the_page_number(tmp_path: Path) -> None:
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
     (tmp_path / "m.md").write_text(
@@ -848,6 +856,37 @@ def test_each_gbt_entry_uses_its_own_language_for_et_al() -> None:
         assert "等" in zh_text, (lang, citation_lang, zh_text)
         assert "et al." in en_text, (lang, citation_lang, en_text)
         assert "等" not in en_text, (lang, citation_lang, en_text)
+
+
+def test_entry_language_selects_labels_and_quotes() -> None:
+    """条目语言也管标签与引号：中文条目在英文 MLA 里仍是《》、卷/期/页。
+
+    citeproc-js 只按样式 locale 取术语；这是有意的第一方行为，手册的
+    「逐条语言」一节写明了。
+    """
+    bib = (
+        "@article{zh, author={王, 伟}, title={中文标题的示例研究}, "
+        "journal={示例学报}, volume={10}, number={2}, pages={20--30}, year={2024}}"
+    )
+    engine = CitationEngine(
+        bib, CSL / "modern-language-association.csl", lang="en")
+    engine.cite([("zh", "")])
+    text = engine.bibliography()[0]
+    assert "《中文标题的示例研究》" in text, text
+    assert "卷 10" in text and "期 2" in text and "页 20–30" in text, text
+
+
+def test_gbt_english_entry_uses_the_english_no_author_term() -> None:
+    """英文条目的无作者术语也是英文：GB/T 文献表里是 Anon，不是佚名。"""
+    bib = (
+        '[{"id":"anon","type":"webpage","title":"Guidance without an author",'
+        '"URL":"https://example.org/guidance","issued":{"date-parts":[[2022]]}}]'
+    )
+    engine = CitationEngine(
+        bib, CSL / "chinese-gb7714-2015-author-date.csl", lang="zh")
+    engine.cite([("anon", "")])
+    assert "".join(text for text, _ in engine.cite([("anon", "")])) == "(Anon, 2022)"
+    assert engine.bibliography()[0].startswith("Anon, 2022.")
 
 
 def test_multilayout_style_picks_layout_by_item_language(tmp_path: Path) -> None:
