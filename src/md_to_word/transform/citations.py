@@ -347,7 +347,10 @@ class CitationEngine:
             text = self._render(
                 request.key, self._variant(request.key),
                 request.locator, request.prefix, request.label,
-                suppress_author=request.suppress_author,
+                # Numeric styles print no author, so there is nothing to
+                # suppress; forwarding the flag would take the manual group
+                # path and lose the layout's superscript on the brackets.
+                suppress_author=request.suppress_author and not self._numeric,
             )
             text = strip_prefix(text, prefix)
             text = strip_suffix(text, suffix)
@@ -586,7 +589,10 @@ class CitationEngine:
                     not self._variant(request.key).plain
                     for request in requests
                 )
-                or any(request.suppress_author for request in requests)
+                or (
+                    not self._numeric
+                    and any(request.suppress_author for request in requests)
+                )
             ):
                 segments = self._render_group(requests)
             else:
