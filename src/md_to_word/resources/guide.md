@@ -229,7 +229,7 @@ skipped. Messages follow the manuscript's language.
   and may show `Error! The style is not specified.` in a `STYLEREF` chapter header — Microsoft Word
   is the acceptance target. Check the delivered file in the software the recipient will use.
 
-Full statements: manual §6 (limits) and §8 (symptom → fix).
+Full statements: manual §6 (limits) and §8 (wrong output with no error).
 
 ## 7. Scope
 
