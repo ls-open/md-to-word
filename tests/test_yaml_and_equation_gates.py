@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from md_to_word.validator.check import validate_manuscript
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -238,6 +240,40 @@ def test_equation_label_demo_in_appendix_prose_is_not_an_equation(tmp_path: Path
         "# 一 引言\n\n# 附录 数据\n\n标签写成 {#eq-2} 这样。\n",
     )
     assert "gate.appendix.label_missing" not in _codes(report), report.errors
+
+
+def test_prose_mentioning_a_label_is_not_a_display_equation(tmp_path: Path) -> None:
+    """说明句里同时有 `$$` 与 `{#eq-2}`，但行尾不是 `$$`：读取器不挂标签，预检也不拦。"""
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n"
+        "# 一 引言\n\n# 附录 数据\n\n说明：$$ 与 {#eq-2} 要写在同一行。\n",
+    )
+    assert "gate.appendix.label_missing" not in _codes(report), report.errors
+
+
+def test_prose_mentioning_a_label_before_first_heading_is_not_an_equation(
+    tmp_path: Path,
+) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n"
+        "说明：$$ 与 {#eq-2} 要写在同一行。\n\n# 一 引言\n",
+    )
+    assert "gate.equation.before_chapter" not in _codes(report), report.errors
+
+
+@pytest.mark.parametrize("equation", ["$$x$$ {#eq-a}", "$$ {#eq-a}"])
+def test_closed_labelled_equations_are_still_gated(
+    tmp_path: Path, equation: str
+) -> None:
+    """标签前以 `$$` 收尾的独立公式仍算公式。"""
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: true\n---\n\n"
+        f"# 一 引言\n\n# 附录 数据\n\n{equation}\n",
+    )
+    assert "gate.appendix.label_missing" in _codes(report), report.errors
 
 
 def test_yaml_comment_chapter_number_does_not_participate(tmp_path: Path) -> None:

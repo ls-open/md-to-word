@@ -355,6 +355,19 @@ def required_style_issues(
     return issues
 
 
+_EQ_LABEL_RE = re.compile(r"\{#(eq-[\w:.\-]+)\}")
+
+
+def _closes_labeled_display_math(line: str) -> bool:
+    """这一行是不是一条带 `{#eq-…}` 标签的独立公式的收尾行。
+
+    与读取器 `_read_equation` 同一条规则：先剥掉标签，再看剩下的部分是否以 `$$`
+    收尾。正文里「`$$` 与 `{#eq-2}` 要写在同一行」这类说明句行尾不是 `$$`，不是公式。
+    """
+    m = _EQ_LABEL_RE.search(line)
+    return bool(m and line[:m.start()].rstrip().endswith("$$"))
+
+
 def validate_manuscript(
     md_path: Path | str,
     *,
@@ -1065,7 +1078,7 @@ def validate_manuscript(
             for i, line in enumerate(scan_text.split("\n"), fm_offset + 1):
                 if heading_re.match(line):
                     seen_heading = True
-                elif not seen_heading and re.search(r"\$\$.*\{#(eq-[\w:.\-]+)\}", line):
+                elif not seen_heading and _closes_labeled_display_math(line):
                     # 按章编号时它前面还没有一级标题，拿不到章号；写出器会硬失败，
                     # 预检按 error 拦（与 duplicate_label 同级）
                     report.valid = False
@@ -1115,13 +1128,9 @@ def validate_manuscript(
                     ))
                     unlabelled_at = i if appendix_label(title) == "" else None
                     continue
-                # 写出器只给 Equation 块编号：同一行既有 `$$` 又有标签才算公式。
+                # 写出器只给 Equation 块编号：标签前必须以 `$$` 收尾才算公式。
                 # 正文里演示 `{#eq-2}` 写法不是公式，不能据此拦稿。
-                if (
-                    unlabelled_at is not None
-                    and "$$" in line
-                    and re.search(r"\{#eq-[\w:.\-]+\}", line)
-                ):
+                if unlabelled_at is not None and _closes_labeled_display_math(line):
                     report.valid = False
                     report.error(
                         "gate.appendix.label_missing",
