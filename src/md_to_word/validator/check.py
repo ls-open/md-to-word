@@ -149,7 +149,7 @@ def caption_adjacency_issues(md_text: str, lang: str = "zh") -> list[tuple[int, 
     题注是独立段落（`%% 表题 …` / `%% 图片题注 …`），所以"紧邻"要跨过空行与表注：
     中间只要夹了一句正文，就认为断开。
     """
-    masked = mask_code_fences(md_text)
+    masked = mask_code(md_text)
     cleaned = mask_html_comments(masked)
     lines = cleaned.split("\n")
 
@@ -211,9 +211,10 @@ def latex_tag_issues(md_text: str) -> list[tuple[int, str]]:
     """`\\tag{}` 不是本工具支持的编号写法，整条公式会退化成字面文本。
 
     公式编号只有 `{#eq-xxx}` 一种写法；写错就拦下，不做自动转换。
+    行内代码里的 `\\tag{}` 是示例，不是写法。
     """
     issues: list[tuple[int, str]] = []
-    for i, line in enumerate(mask_code_fences(md_text).split("\n"), 1):
+    for i, line in enumerate(mask_code(md_text).split("\n"), 1):
         if re.search(r"\\tag\s*\{", line):
             issues.append((i, line.strip()[:80]))
     return issues
@@ -948,8 +949,9 @@ def validate_manuscript(
             line=i,
         )
 
-    # 3. Obsidian WikiLinks 与 4. LaTeX 分页符：代码块里是数据，不是写法
-    for i, line in enumerate(mask_code_fences(md_text).split("\n"), 1):
+    # 3. Obsidian WikiLinks 与 4. LaTeX 分页符：代码里是数据，不是写法。
+    # 行内代码同样要掩：讲 Markdown 的稿子会用反引号演示 `[[x]]` / `\newpage`。
+    for i, line in enumerate(visible.split("\n"), 1):
         if re.search(r"!\[\[.*?\]\]|\[\[.*?\]\]", line):
             report.valid = False
             report.error("gate.wikilink", t("gate.wikilink", lang, line=i), line=i)
@@ -1214,7 +1216,7 @@ def validate_manuscript(
                         )
 
     # 14b. `:::` 不是本工具的写法
-    for line_no, line in enumerate(mask_code_fences(md_text).split("\n"), 1):
+    for line_no, line in enumerate(visible.split("\n"), 1):
         if re.match(r"^\s*:::", line):
             report.valid = False
             report.error(
@@ -1226,7 +1228,7 @@ def validate_manuscript(
             )
 
     # 14c. 题注写进图片的方括号里：方括号只放无障碍替代文字
-    for line_no, line in enumerate(mask_code_fences(md_text).split("\n"), 1):
+    for line_no, line in enumerate(visible.split("\n"), 1):
         m = re.search(r"!\[([^\]]+)\]\(", line)
         if m and re.match(r"^\s*(?:图|圖|表|Figure|Table)\s*\d", m.group(1)):
             report.valid = False
@@ -1254,11 +1256,10 @@ def validate_manuscript(
                 re.search(r"\[[^\]\n]*@[\w:.\-+/%&]+[^\]\n]*\]", scan)
                 or re.search(r"(?<![A-Za-z0-9_@])@(?!eq-)[\w:.\-+/%&]+", scan)
             )
-            message = t("gate.bib.title_missing", lang)
             if cited:
-                report.error("gate.bib.title_missing", message, line=None)
-            else:
-                report.warning("gate.bib.title_missing", message, line=None)
+                # 没有引文时条目本来就是空的，标题写不写都不影响产物，不必提醒。
+                report.error("gate.bib.title_missing", t("gate.bib.title_missing", lang),
+                             line=None)
 
     # 15. 段落样式行 `%% 样式名 内容`
     for line_no, why in style_line_issues(md_text, lang):
