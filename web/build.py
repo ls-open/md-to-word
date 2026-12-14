@@ -17,8 +17,9 @@
     docs/assets/<id>.pdf     Word 渲染出来的分页（域已展开）
     docs/assets/<id>.png     首页图，页面里当预览用
 
-`--pdf` 走本机 Microsoft Word 渲染（macOS）。没装 Word 时 docx 照样生成，PDF 与首页图跳过，
-退出码会告诉你哪些没出。PDF 不进测试的逐字节比对——它是 Word 的产物，不是我们的。
+`--pdf` 走本机 Microsoft Word 渲染（macOS）。没装 Word 时 docx 照样生成，PDF 与首页图跳过；
+默认退出码仍为 0（只报告哪些没出），发版时加 `--strict`，任何 PDF/首页图缺失都返回 1。
+PDF 不进测试的逐字节比对——它是 Word 的产物，不是我们的。
 """
 
 from __future__ import annotations
@@ -251,10 +252,11 @@ def _version() -> str:
 # ---------------------------------------------------------------- 主流程
 
 
-def build(template_ids: list[str], page_only: bool = False) -> int:
+def build(template_ids: list[str], page_only: bool = False,
+          strict: bool = False) -> int:
     templates = _templates()
     ASSETS.mkdir(parents=True, exist_ok=True)
-    missing_pdf, failed = [], []
+    missing_pdf, missing_png, failed = [], [], []
 
     for tpl_id in ([] if page_only else template_ids):
         tpl = templates[tpl_id]
@@ -281,6 +283,7 @@ def build(template_ids: list[str], page_only: bool = False) -> int:
         if _pdf_to_png(pdf_path, png_path):
             print(f"  ✓ {tpl_id}.docx（{size_kb} KB）· .pdf · .png")
         else:
+            missing_png.append(tpl_id)
             print(f"  ✓ {tpl_id}.docx（{size_kb} KB）· .pdf（首页图失败）")
 
     built = {t for t in templates if (ASSETS / f"{t}.docx").exists()}
@@ -308,10 +311,16 @@ def build(template_ids: list[str], page_only: bool = False) -> int:
     if missing_pdf:
         print(
             f"\n{len(missing_pdf)} 套没有 PDF：{', '.join(missing_pdf)}\n"
-            "  页面上的预览图与 PDF 下载会缺失。PDF 由本机 Microsoft Word 渲染，"
+            "  docs/assets 里若原有旧 PDF/首页图，它们仍是上一次的产物，"
+            "不能当作本次构建结果发版。PDF 由本机 Microsoft Word 渲染，"
             "在这台机器上装好 Word 后重跑本脚本。"
         )
-    return 1 if failed else 0
+    if missing_png:
+        print(
+            f"\n{len(missing_png)} 套首页图失败：{', '.join(missing_png)}\n"
+            "  旧首页图可能仍在 docs/assets 中，发版前需重跑成功。"
+        )
+    return 1 if failed or (strict and (missing_pdf or missing_png)) else 0
 
 
 def main() -> int:
@@ -319,6 +328,8 @@ def main() -> int:
     parser.add_argument("templates", nargs="*", help="只重建指定的模板，默认全部")
     parser.add_argument("--page-only", action="store_true",
                         help="只按现有产物重渲染 docs/index.html，不重新导出")
+    parser.add_argument("--strict", action="store_true",
+                        help="任一 PDF 或首页图未生成即返回非零（发版用）")
     args = parser.parse_args()
     templates = _templates()
     unknown = [t for t in args.templates if t not in templates]
@@ -329,7 +340,7 @@ def main() -> int:
         print("==> 只重渲染页面 ...")
     else:
         print(f"==> 生成 {len(ids)} 套样张到 {ASSETS.relative_to(ROOT)}/ ...")
-    return build(ids, page_only=args.page_only)
+    return build(ids, page_only=args.page_only, strict=args.strict)
 
 
 if __name__ == "__main__":

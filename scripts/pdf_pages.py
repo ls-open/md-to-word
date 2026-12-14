@@ -17,7 +17,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from md_to_word.utils.pdf_figure import render_pages  # noqa: E402
+from md_to_word.utils.pdf_figure import PdfFigureError, render_pages  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -28,8 +28,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dpi", type=int, default=110)
     args = parser.parse_args(argv)
 
-    pages = render_pages(
-        args.pdf, args.output_dir, prefix=args.prefix, dpi=args.dpi)
+    try:
+        pages = render_pages(
+            args.pdf, args.output_dir, prefix=args.prefix, dpi=args.dpi)
+    except (PdfFigureError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    keep = {page.name for page in pages}
+    for old in args.output_dir.glob(f"{args.prefix}-*.png"):
+        index = old.name[len(args.prefix) + 1:-4]
+        if index.isdigit() and old.name not in keep:
+            old.unlink()
     print(f"{len(pages)} page(s) -> {args.output_dir}")
     return 0
 
