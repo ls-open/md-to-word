@@ -90,7 +90,7 @@ for equation cross-references;
 
 **Citations** — `[@key]` parenthetical, `@key` narrative, resolved from `bibliography:` + `csl:`. A
 bibliography file (`.bib` or CSL-JSON) is mandatory once the manuscript cites: handwritten reference
-lists are not supported, and `[@key]` without `bibliography:` would be printed literally.
+lists are not supported, and `[@key]` without `bibliography:` is rejected by pre-flight.
 
 **Figures and tables** — `![](path/img.png){width=13cm}`, caption in its own `%% Image Caption`
 paragraph; table caption above, note below. Do not put `{#fig-...}` labels on images. Column widths
@@ -215,8 +215,8 @@ skipped. Messages follow the manuscript's language.
 ## 6. Boundaries
 
 - **Covers & front matter**: custom graphical covers/declarations cannot be authored in `format.txt`
-  alone — for an existing cover follow manual §9.3 (see §6); new covers are merged in
-  Word afterwards.
+  alone — for an existing cover follow manual §9.3; new covers are merged in Word
+  afterwards.
 - **Tables & layout**: merged cells, diagonal headers, cell shading, multi-column layouts, and
   text-wrapped floating figures are not supported in Markdown; complete those in Word after export.
   (Double-sided `Mirror Margins` and `Gutter` *are* supported in `format.txt`.)
@@ -225,9 +225,10 @@ skipped. Messages follow the manuscript's language.
   which go directly in `.md`).
 - Only equation cross-references are supported (`{#eq-x}` + `@eq-x`); figure and table numbers are
   typed into the caption.
-- TOC page numbers are Word fields, filled when Word opens the file. A title excluded from the TOC
-  cannot also feed `{style-title:Heading 1}` (`no-toc` + `join-header` is rejected; split sections
-  with `{{< section >}}`).
+- TOC page numbers are Word fields; Word updates them when the file opens, and pressing F9 once
+  more makes them fully accurate. A title excluded from the TOC cannot also feed
+  `{style-title:Heading 1}` (`no-toc` + `join-header` is rejected; split sections with
+  `{{< section >}}`).
 - **Fonts and office suites**: a `.docx` records font *names*, not the fonts themselves. The
   declared sets target Chinese Windows + Microsoft Word; if the opening machine lacks one, Word
   substitutes it and pagination can shift. WPS can open the file, but does not expand the TOC field

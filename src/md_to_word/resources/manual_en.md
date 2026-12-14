@@ -502,7 +502,7 @@ in print preview.
 | What you have | What to do |
 |:--|:--|
 | An empty directory, and you want to see output first | `md-to-word init` writes a complete preset as `format.txt` plus a `hello.md` that exports as-is; edit from there |
-| A reference `.docx` template  | `md-to-word-template reference.docx -o format.txt` reverse-engineers a draft; **items it can read but not express are listed at its end**; hand-applied direct formatting is invisible — compare against the original line by line |
+| A reference `.docx` template | `md-to-word-template reference.docx -o format.txt` reverse-engineers a draft; **items it can read but not express are listed at its end**; hand-applied direct formatting is invisible — compare against the original line by line |
 | Format instructions in text or given verbally | fill in whatever the user stated explicitly; derive and fill the unmentioned required fields of the same set per §3.5 |
 | Nothing at all | use a built-in preset, export a standard `.docx` first, then adjust from feedback |
 
@@ -756,7 +756,7 @@ percentage above 100% will overflow (a warning, not a stop).
 
 | What you will see | What to do instead |
 |:--|:--|
-| Chinese author-date bibliographies are grouped by language (Chinese, Japanese, Western, Russian, other), then sorted by code point rather than pinyin (observed: 吴, 周, 张, 王, 赵, 陈) | Reorder in Word if pinyin or stroke order is required, or use a numeric style. CSL itself does not define pinyin sorting; this is our collation choice, not an "impossible" boundary |
+| Chinese author-date bibliographies are grouped by language (Chinese, Japanese, Western, Russian, other), then sorted by code point rather than pinyin (for example: 吴, 周, 张, 王, 赵, 陈) | Reorder in Word if pinyin or stroke order is required, or use a numeric style. CSL itself does not define pinyin sorting; this is our collation choice, not an "impossible" boundary |
 | `left-margin` / `right-inline` drive the number column of numeric styles; other layouts flow inline | Adjust the layout in Word, or edit the style |
 
 A narrative citation accepts a **single `@key`** (`@a [p. 33]`); `[@a; @b]` is a parenthetical
@@ -845,7 +845,7 @@ Three-line tables and repeating header rows: §2.4 and §3.1.
 
 A cover is usually a set (Chinese/English cover, originality statement, authorisation), and `format.txt` cannot express absolute positioning, text boxes or exact alignment in a fixed line grid. Three routes:
 
-1. `--base-template` : keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
+1. `--base-template`: keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
 2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}` (or the name your format file declares); confirm first that this is allowed.
 3. Merge the cover in Word after export. Never paste an existing cover into the output: same-named styles are redefined and the body follows.
 
