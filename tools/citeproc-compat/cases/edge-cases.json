@@ -1,0 +1,255 @@
+{
+  "name": "edge-cases",
+  "styles": [
+    {
+      "style": "apa"
+    },
+    {
+      "style": "chicago-author-date"
+    },
+    {
+      "style": "harvard-cite-them-right"
+    },
+    {
+      "style": "iso690-author-date-en"
+    },
+    {
+      "style": "modern-language-association"
+    },
+    {
+      "style": "emerald-harvard"
+    },
+    {
+      "style": "chinese-gb7714-2015-author-date",
+      "locale": "zh-CN",
+      "lang": "zh"
+    },
+    {
+      "style": "chinese-gb7714-2015-numeric",
+      "locale": "zh-CN",
+      "lang": "zh"
+    }
+  ],
+  "locale": "en-US",
+  "lang": "en",
+  "items": [
+    {
+      "id": "smith2020",
+      "type": "book",
+      "title": "A book about testing",
+      "author": [
+        {
+          "family": "Smith",
+          "given": "John"
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      },
+      "publisher": "Example Press",
+      "publisher-place": "New York"
+    },
+    {
+      "id": "smith2019",
+      "type": "article-journal",
+      "title": "Locator equals year",
+      "author": [
+        {
+          "family": "Smith",
+          "given": "John"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "2",
+      "page": "10-19",
+      "issued": {
+        "date-parts": [
+          [
+            2019
+          ]
+        ]
+      }
+    },
+    {
+      "id": "brown2020a",
+      "type": "article-journal",
+      "title": "First study",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "3",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "brown2020b",
+      "type": "article-journal",
+      "title": "Second study",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "4",
+      "page": "11-19",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "anon2022",
+      "type": "webpage",
+      "title": "Guidance without an author",
+      "URL": "https://example.org/guidance",
+      "issued": {
+        "date-parts": [
+          [
+            2022
+          ]
+        ]
+      }
+    },
+    {
+      "id": "editorbook2017",
+      "type": "book",
+      "title": "Collected essays",
+      "editor": [
+        {
+          "family": "Zhang",
+          "given": "Wei"
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2017
+          ]
+        ]
+      },
+      "publisher": "East Press",
+      "publisher-place": "Beijing"
+    },
+    {
+      "id": "wang2024",
+      "type": "article-journal",
+      "title": "中文标题的示例研究",
+      "author": [
+        {
+          "family": "王",
+          "given": "伟"
+        }
+      ],
+      "container-title": "示例学报",
+      "volume": "10",
+      "issue": "2",
+      "page": "20-30",
+      "issued": {
+        "date-parts": [
+          [
+            2024
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "brown2020b"
+        },
+        {
+          "id": "brown2020a"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "brown2020a"
+        },
+        {
+          "id": "brown2020b"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "anon2022"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "editorbook2017"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "wang2024"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "smith2019",
+          "locator": "2019",
+          "label": "page"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "smith2020",
+          "suppress-author": true
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "smith2019"
+        },
+        {
+          "id": "smith2020"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "editorbook2017"
+        },
+        {
+          "id": "anon2022"
+        }
+      ]
+    }
+  ]
+}

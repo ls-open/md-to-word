@@ -68,6 +68,10 @@ CI 的 `compat` job 会执行这三步：`npm ci`、`MD_TO_WORD_COMPAT=1 pytest 
 排版是有意的第一方行为，放在 `apa-chinese-et-al`、`gbt-author-date`、
 `springer-chinese-et-al` 里单独比较，不混进样式基线。
 
+`cases/edge-cases.json` 覆盖无作者、只有编者、同作者反序、定位符等于年份、
+`suppress-author` 和中文条目，跑 APA / Chicago / Harvard / ISO 690 / MLA / Emerald /
+GB/T 共 8 个样式。它的 allowlist 同时记录逐条目语言行为和 citeproc-js 的标点怪癖。
+
 ## 用例格式
 
 ```json
