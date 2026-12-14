@@ -1,6 +1,7 @@
 """md_to_word.model.numbering — 附录标识与公式编号预扫描。
 
-这些判断依赖全文顺序：附录标题决定编号前缀，公式序号按出现顺序累加。
+这些判断依赖全文顺序：附录标题决定编号前缀，序号则分三套各自累加——
+正文按章的局部序号、正文全篇连续序号、附录局部序号（每个附录从 1 起）。
 放在模型层，写出器只取结果，不再自己扫一遍。
 """
 
@@ -86,7 +87,7 @@ class EquationNumberingError(ValueError):
 
 
 class AppendixLabelMissing(ValueError):
-    """附录里有带标签的公式，但附录标题没写标识，`{c}` 取不到前缀。"""
+    """附录格式含 `{c}`，附录里有带标签的公式，但附录标题没写标识，取不到前缀。"""
 
 
 def collect_equation_numbers(
@@ -95,13 +96,25 @@ def collect_equation_numbers(
     """给带标签的公式编号：标签 → (章号/附录标识, 序号, 是否附录)。
 
     `chaptered` 对应正文编号格式里有没有 `{c}`；`appendix_chaptered` 对应附录格式。
-    只有按章编号时才分章、才重置序号；否则全文连续编号。
+    序号分三套计数器，互不借用：
+
+    1. 正文章节局部序号（`chaptered=True` 时用）：每个非附录一级标题加一章并清零；
+       附录不占正文章号，正文的章号不因附录而跳号；首个一级标题之前的带标签公式
+       没有章号可给，抛 `EquationNumberingError`。
+    2. 正文全篇连续序号（`chaptered=False` 时用）：跨所有正文章节、跨附录都不清零、
+       不重置；附录里的公式不占这套序号。
+    3. 附录局部序号：每个附录一级标题都从 1 起，与 `appendix_chaptered` 无关
+       （附录格式不含 `{c}` 时也从 1 起）。附录格式含 `{c}` 而标题没写标识时，
+       遇到带标签公式抛 `AppendixLabelMissing`，不替作者补 A、B、C；格式不含
+       `{c}` 时不需要标识，prefix 返回空串。
     """
     numbers: dict[str, tuple[str, int, bool]] = {}
     seen_h1 = False
     chapter = 0  # 正文章号：只数正文章，附录不占号
-    prefix: str | None = "1"  # 当前公式的前缀：正文章号或附录标识
-    index = 0
+    chapter_index = 0  # 1. 正文章节局部序号
+    body_index = 0  # 2. 正文全篇连续序号
+    appendix_index = 0  # 3. 附录局部序号：每个附录清零
+    current_appendix_label: str | None = None  # 当前附录的标识；没写标识的附录是 None
     in_appendix = False
     for block in blocks:
         if isinstance(block, Heading) and block.level == 1:
@@ -110,19 +123,26 @@ def collect_equation_numbers(
             if label is None:
                 chapter += 1
                 in_appendix = False
-                if chaptered:
-                    prefix, index = str(chapter), 0
+                chapter_index = 0
             else:
                 in_appendix = True
-                if appendix_chaptered:
-                    # 没写标识就不编号：不替作者补 A、B、C。等真的遇到带标签的
-                    # 公式再失败——附录里没有公式时，标识本来也不需要。
-                    prefix, index = (label or None), 0
+                current_appendix_label = label or None
+                appendix_index = 0
         elif isinstance(block, Equation) and block.label:
-            if chaptered and not seen_h1 and not in_appendix:
-                raise EquationNumberingError(block.label)
-            if in_appendix and appendix_chaptered and prefix is None:
-                raise AppendixLabelMissing()
-            index += 1
-            numbers[block.label] = (prefix or "", index, in_appendix)
+            if in_appendix:
+                # 附录公式只吃附录序号。没写标识就不编号：不替作者补 A、B、C。
+                # 等真的遇到带标签的公式再失败——附录里没有公式时，标识本来也不需要。
+                if appendix_chaptered and current_appendix_label is None:
+                    raise AppendixLabelMissing()
+                appendix_index += 1
+                prefix = (current_appendix_label or "") if appendix_chaptered else ""
+                numbers[block.label] = (prefix, appendix_index, True)
+            elif chaptered:
+                if not seen_h1:
+                    raise EquationNumberingError(block.label)
+                chapter_index += 1
+                numbers[block.label] = (str(chapter), chapter_index, False)
+            else:
+                body_index += 1
+                numbers[block.label] = ("", body_index, False)
     return numbers
