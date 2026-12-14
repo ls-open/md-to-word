@@ -197,7 +197,7 @@ for row in "${DEMOS[@]}"; do
         rc=$?
         set -e
         [ "$rc" = 0 ] || die "demo/$dir 导出失败（退出码 ${rc}，3 = docx 出了但 PDF 没渲染，可能是本机没装 Word）"
-        pdftoppm -png -r 110 "$stem.pdf" page
+        "$PYTHON" "$ROOT/scripts/pdf_pages.py" "$stem.pdf" --output-dir . --dpi 110 >/dev/null
         echo "   demo/$dir → $stem.docx / .pdf / $(ls page-*.png | wc -l | tr -d ' ') 页图"
     )
 done
