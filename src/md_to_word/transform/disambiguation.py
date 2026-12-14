@@ -34,10 +34,17 @@ class Variant:
     extra_names: int = 0
     initials: bool = False
     full_names: bool = False   # 首字母也分不开时展开全名（primary-name 规则的最后一步）
+    # by-cite 规则下首位作者同名时，把第 N 位作者（0 起）的姓和名整体展开成
+    # 「名 姓」，让样式不再缩写它。None 表示不展开某一位。
+    full_given_at: int | None = None
+    # add-names 展开哪个 `<names>` 元素：同一引用里作者与编者各是一个 nameset，
+    # 只展开真正撞车的那一个。名字写在宏里时没有直接 `<names>`，此值不用。
+    names_index: int = 0
 
     @property
     def plain(self) -> bool:
-        return not self.extra_names and not self.initials and not self.full_names
+        return (not self.extra_names and not self.initials
+                and not self.full_names and self.full_given_at is None)
 
 
 BASE = Variant()
@@ -52,15 +59,53 @@ def clone(style_text: str, base_use_first: int, variant: Variant) -> str:
     block = style_text[start : end + len("</citation>")]
 
     if variant.extra_names:
-        shown = base_use_first + variant.extra_names
-        block = _set_attr(block, "et-al-use-first", str(shown), tag="citation")
-        block = re.sub(
-            r'(<name\b[^>]*\bet-al-use-first=")(\d+)(")',
-            lambda m: f"{m.group(1)}{int(m.group(2)) + variant.extra_names}{m.group(3)}",
-            block,
-        )
+        names_blocks = list(_NAMES_BLOCK_RE.finditer(block))
+        if names_blocks:
+            # 引用里直接写了 `<names>`：只抬高撞车的那个 nameset，作者展开时
+            # 编者列表仍按样式截断。
+            target = names_blocks[min(variant.names_index, len(names_blocks) - 1)]
+            expanded = _expand_names_block(
+                target.group(0), base_use_first, variant.extra_names
+            )
+            block = block[: target.start()] + expanded + block[target.end() :]
+        else:
+            # 名字在宏里（APA 等）：没有可直接定位的 `<names>`，只能抬高
+            # citation 级选项，让它被宏里的名字元素继承。
+            shown = base_use_first + variant.extra_names
+            block = _set_attr(block, "et-al-use-first", str(shown), tag="citation")
+            block = re.sub(
+                r'(<name\b[^>]*\bet-al-use-first=")(\d+)(")',
+                lambda m: f"{m.group(1)}{int(m.group(2)) + variant.extra_names}{m.group(3)}",
+                block,
+            )
 
     return style_text[:start] + block + style_text[end + len("</citation>") :]
+
+
+_NAMES_BLOCK_RE = re.compile(r"<names\b[^>]*>.*?</names>", re.S)
+
+
+def _expand_names_block(text: str, base_use_first: int, extra: int) -> str:
+    """只抬高一个 `<names>` 元素里第一个 `<name>` 的 `et-al-use-first`。"""
+    def bump(match: re.Match) -> str:
+        attrs = match.group(1)
+        self_closing = attrs.rstrip().endswith("/")
+        if self_closing:
+            attrs = attrs.rstrip()[:-1].rstrip()
+        found = re.search(r'\bet-al-use-first="(\d+)"', attrs)
+        if found:
+            value = int(found.group(1)) + extra
+            attrs = attrs[: found.start()] + f'et-al-use-first="{value}"' + attrs[found.end() :]
+        else:
+            attrs = f'{attrs} et-al-use-first="{base_use_first + extra}"'
+        return f"<name{attrs}{'/' if self_closing else ''}>"
+
+    expanded, count = re.subn(r"<name\b([^>]*)>", bump, text, count=1)
+    if count:
+        return expanded
+    # `<names variable="author"/>` 没写 `<name>`：把选项放在 names 元素上，
+    # 它同样是可继承的 name 选项。
+    return _set_attr(text, "et-al-use-first", str(base_use_first + extra), tag="names")
 
 
 def _set_attr(block: str, name: str, value: str, tag: str) -> str:
@@ -112,8 +157,14 @@ def _suffix_index(label: str) -> int:
 
 
 def with_names(entries, key: str, *, initials_all: bool, full: bool = False,
-               mark: str = ". ", hyphen: bool = True) -> list:
-    """这条引用的条目副本：按规则给首名（或全部名字）补首字母，或展开全名。"""
+               mark: str = ". ", hyphen: bool = True,
+               add_initials: bool = True,
+               full_given_at: int | None = None) -> list:
+    """这条引用的条目副本：按规则给首名（或全部名字）补首字母，或展开全名。
+
+    `full_given_at` 是 by-cite 规则的第二档：把指定位次的作者改成
+    「名 姓」并清空 given，样式无论长名还是短名都会原样印出全名。
+    """
     decorated = []
     for entry in entries:
         if entry["id"] != key:
@@ -123,8 +174,22 @@ def with_names(entries, key: str, *, initials_all: bool, full: bool = False,
         role = "author" if entry.get("author") else ("editor" if entry.get("editor") else None)
         if role:
             people = [dict(person) for person in entry[role]]
-            targets = people if initials_all else people[:1]
-            for person in targets:
+            targets = (
+                (set(range(len(people))) if initials_all else {0})
+                if (add_initials or full) else set()
+            )
+            if full_given_at is not None:
+                targets.discard(full_given_at)
+                if 0 <= full_given_at < len(people):
+                    person = people[full_given_at]
+                    given = person.get("given", "")
+                    family = person.get("family")
+                    if given and family:
+                        person["family"] = f"{given} {family}"
+                        person["given"] = ""
+            for index, person in enumerate(people):
+                if index not in targets:
+                    continue
                 given = person.get("given", "")
                 family = person.get("family")
                 if given and family:

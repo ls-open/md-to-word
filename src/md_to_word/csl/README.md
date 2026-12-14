@@ -23,3 +23,10 @@ module is not ported: disambiguation here lives in `transform/`.
 
 When updating from upstream, diff against the upstream tag and port the
 changes selectively; do not replace this directory wholesale.
+
+The official CSL test suite (`citation-style-language/test-suite`) is a
+reference, not a compliance target. Cases that depend on citeproc-js
+specifics, use constructs this tool deliberately does not support, or
+conflict with this project's layout/output choices are not ported. A
+behavior is absorbed only when a focused test shows a real gap here; the
+engine's design and output are first-party decisions.
