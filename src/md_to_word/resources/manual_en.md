@@ -45,7 +45,7 @@ manual does not list them one by one.
 
 6. Capability limits
 7. Built-in CSL
-8. Error quick reference
+8. Wrong output with no error
 9. Theses (a specialized path)
 
 ---
@@ -152,9 +152,8 @@ To style a paragraph, start the line with `%% Style Name content`:
 - Style names come from the closed vocabulary in §3.4; a wrong name is an error with a line number.
   **Heading styles (`Heading 1` etc.) cannot be written here**; the level is set by `#` only.
 - `Bibliography` cannot be written here either: the reference list is generated from a bibliography
-  file (`.bib` or CSL-JSON) and is
-  **inserted after the `%% References Title` line** (`# References` or `# References {.unlisted}`
-  also work), so appendices and acknowledgements can follow the references normally.
+  file (`.bib` or CSL-JSON) and is **inserted after the `%% References Title` line**, so appendices
+  and acknowledgements can follow the references normally.
 - Whether `%% Abstract Title` and `%% References Title` enter the TOC or drive
   `{style-title:Heading 1}` running headers is explicitly declared in the format file via
   `join-toc`/`no-toc` and `join-header`/`no-header` (no hidden promotion). Choosing `join-header`
@@ -659,7 +658,7 @@ Extraction limits (listed at the end of the draft):
 | **Blocking** | A silent error you cannot see afterwards | Lost characters (a table row with the wrong column count), degradation to literal text (`\tag{}`, undefined cross-references), formatting that never takes effect (a style name missing from the template, a table style missing from the format file), an abstract or keywords written in YAML, a caption written into the image's square brackets |
 | **Reminder** | Visible, just non-compliant | An over-wide image (it gets clamped), a caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
 
-Reminders do not block export. `--no-check` exists only for debugging the tool; do not use it for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`.
+Reminders do not block export. `--no-check` exists only for debugging the tool; do not use it for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`. Diagnostics follow the manuscript's language; the bracketed category tag is stable.
 
 The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
 
@@ -804,24 +803,27 @@ numeric styles are untouched.
 
 ---
 
-## 8. Error quick reference
+## 8. Wrong output with no error
 
-**Messages follow the manuscript's language**: a Chinese manuscript gets Chinese diagnostics, an
-English one gets English diagnostics — including the bracketed category tag and the style-name
-examples. The tag is a stable category identifier; the text after it says which line to change.
+Diagnostics already carry the line number, the original word and the expected form; they are not
+repeated here. The cases below raise no error at all — they only make the output wrong, and they
+are the ones §5.3's manual check most often misses.
 
 | Symptom | Cause and fix |
 |:--|:--|
-| `[missing structural style]` | The manuscript uses a structure whose style lines the format file does not declare. Add the line at the reported line number, or switch to a preset |
-| `[paragraph style]` | The name after `%%` is not in the §3.4 vocabulary; check the spelling |
-| Requirements file does not parse | A property word is not in the §3.1 vocabulary; the error gives the line number, the original word and the expected form |
 | Image is not centred | The `Figure:` style line has no indent, so it inherits the body's first-line indent |
-| An equation reports dropped characters or incomplete structure | unbalanced braces (`\frac{a}{b`) are the usual cause; add what is missing at the reported line. Added or lost characters and spacing are both caught, never shipped silently |
 | A Chinese manuscript is underlined in red throughout | The format file has no `Proofing Language: zh-CN` (or `zh-TW` for Traditional Chinese) |
-| References were not generated | YAML is missing `bibliography:`, the body has no `[@key]`, or the references section title line is missing |
+| References were not generated | YAML is missing `bibliography:`, the body has no `[@key]`, or the `%% References Title` line is missing |
 | TOC entry font is wrong | The TOC entry styles were not written as Word's built-in styles (`TOC 1/2/3`), or `dot-leader-tab` was written on them (no effect) |
+| References missing from the table of contents | `References Title` omitted `join-toc` (or declares `no-toc`) |
 | Header shows "Error! Reference source not found" | X in `{style-title:X}` is not a Word style name (write `Heading 1`) |
 | The font looks right but is wrong in Word | The reference template's theme attributes override the explicit font; the generator strips `asciiTheme` / `eastAsiaTheme` / `themeColor` / `themeFill` and the rest |
+| A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
+| Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
+| Declared "22 lines per page" but nothing changed | There is a ceiling: body-height ÷ line-height. Declarations beyond it do not take effect, and the pre-check says so |
+| Page numbers continue from the front matter | See §9.4: the body restarts from the format file's `start` |
+| Appendix equations numbered (1-1) | The appendix heading has no identifier, or no appendix number format is set |
+| Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |
 | Two exports of the same manuscript differ | On one platform this should not happen; report a defect. Different bytes across platforms are not a defect (end of §6) |
 
 ---
@@ -893,17 +895,3 @@ title. Two things must hold at once:
   `no-header` to keep it out of headers), otherwise references pages keep showing the previous
   chapter header; similarly, `{.unlisted}` `#` headings stay outside `Heading 1` and do not switch
   running headers unless separated by `{{< section >}}`.
-
-### 9.7 Common traps
-
-None of the situations below raises an error; they only make the output wrong:
-
-| Symptom | Cause |
-|:--|:--|
-| A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
-| Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
-| Declared "22 lines per page" but nothing changed | There is a ceiling: body-height ÷ line-height. Declarations beyond it do not take effect, and the pre-check says so |
-| References missing from the table of contents | `References Title` omitted `join-toc` (or the heading carries `{.unlisted}` / `{不入目录}`) |
-| Page numbers continue from the front matter | See §9.4: the body restarts from the format file's `start` |
-| Appendix equations numbered (1-1) | The appendix heading has no identifier, or no appendix number format is set |
-| Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |

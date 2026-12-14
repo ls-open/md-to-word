@@ -606,7 +606,7 @@ CommonMark 允许词内 `*`（`5*6*78`），本工具**故意**不跟：乘号�
 1. **正交开关**：目录（`加入目录`/`不入目录`）与页眉（`加入页眉`/`不入页眉`）拆开。声明目录样式时，已声明的 `摘要标题` / `参考文献标题` 须显式二选一；页眉使用 `{样式标题:Heading ...}` 时，同理须显式声明 `加入页眉` / `不入页眉`；两类结构都未用的普通文档零负担。
 2. **Word Option 1 取舍（`TOC \o "1-N" \h \z \u`）**：标准 Word 目录域只按内置 `Heading 1..N` 抓取或 `\u` 大纲抓取，`Heading 1` 段落即使挂 `outlineLvl="9"` 仍可能进内置目录体系，故解析期直接拒绝 `不入目录 + 加入页眉`。确需某节不入目录又改页眉时，应以 `{{< section >}}` 切节控制。
 3. **无状态猜测的包内元数据（`/customXml/mdw_meta.xml`）**：哪些样式声明了 `加入页眉`，在模板阶段随 JSON 元数据写进 `customXml/mdw_meta.xml`；写出器读取它来决定哪些段落需要以 `_adopt_style` 映射为 `Heading 1`（并抑制 `Heading 1` 自身带入的多余 `keepNext`/`keepLines`/`pageBreakBefore`/`pBdr`/非黑颜色）；`inspector` 核对元数据与段落实际 `pStyle`；`extractor` 反推草稿时若源文档含 `STYLEREF` 但无 `mdw_meta.xml`，保守写 `不入页眉` 并在末尾列待确认提示。
-4. **单条 `#` 标题退出目录**：`# 致谢 {.unlisted}` / `# 致谢 {不入目录}` 落入动态克隆出的 `UnlistedHeading{N}`（`basedOn="Normal"`、`outlineLvl="9"`、完整拷贝 `Heading N` 视觉链）。保留章序与附录按章公式编号语义，且仍识别 `# 参考文献 {.unlisted}` 为文献插点。
+4. **单条 `#` 标题退出目录**：`# 致谢 {.unlisted}` / `# 致谢 {不入目录}` 落入动态克隆出的 `UnlistedHeading{N}`（`basedOn="Normal"`、`outlineLvl="9"`、完整拷贝 `Heading N` 视觉链）。保留章序与附录按章公式编号语义。文献插点不跟 `#` 标题走，只认 `%% 参考文献标题`。
 
 ### 2.32 反推与底模灌入：保留特色，收缩复杂性（设计决策记录）
 
