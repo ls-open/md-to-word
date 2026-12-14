@@ -2064,6 +2064,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "chaptered equations use chapter {actual} (numbering follows heading order, "
         "not the handwritten number)",
     ),
+    "gate.appendix.duplicate_label": (
+        "第 {line} 行附录的标识「{prefix}」与第 {first} 行重复："
+        "两条附录会得到相同的公式编号（{prefix}-1）",
+        "appendix label `{prefix}` on line {line} duplicates line {first}: "
+        "both appendices would get the same equation numbers (`{prefix}-1`)",
+    ),
     "gate.heading.unlisted_with_styleref": (
         "第 {line} 行标题「{title}」标记了不入目录（{{.unlisted}} / {{不入目录}}）：因页眉使用了动态样式标题，"
         "该标题不进目录时也不会触发章名页眉切换（将沿用上一章页眉；若需切换页眉请用 `{{{{< section >}}}}` 分节）",
@@ -2073,6 +2079,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     # ── 块级标记与空行 ──
     "gate.block.math_close_no_blank": ("公式收尾行后无空行", "no blank line after the closing `$$`"),
+    "gate.block.math_in_quote": (
+        "引用块里不支持独立公式：引用块只承载普通段落、列表与代码块",
+        "a display equation inside a blockquote is not supported: a blockquote holds "
+        "paragraphs, lists and code blocks only",
+    ),
     "gate.block.math_inline_with_text": (
         "公式与文字同行（未独立成行）",
         "a display equation shares its line with text (it must stand on its own line)",

@@ -214,6 +214,11 @@ def block_marker_issues(text: str, lang: str = "zh") -> list:
             continue
         if in_math:
             continue
+        if re.match(r"^\s*>{1,}\s*\$\$", scan):
+            # 引用块只承载段落、列表与代码块；先于「与文字同行」给出真实原因，
+            # 否则用户按提示把公式挪成独立行，反而把它移出了引用块。
+            issues.append((no, t("gate.block.math_in_quote", lang)))
+            continue
         if "$$" in scan:
             if not _MATH_INLINE_RE.match(scan):
                 issues.append((no, t("gate.block.math_inline_with_text", lang)))
