@@ -157,8 +157,11 @@ class CitationEngine:
         # `year-suffix` 只省略重复年份（`2020a, b, c`）；把后缀折成区间是
         # `year-suffix-ranged` 的事，前者的 `a–c` 不符合规范。
         self._collapse_mode = mode
-        self._year_suffix_delimiter = (
-            options.get("year-suffix-delimiter")
+        # `collapse="year"` 下同一作者的多条之间用 `after-collapse-delimiter`
+        # （ISO 690 声明为 `; `）；没声明才退回 year-suffix / cite-group / `, `。
+        self._collapse_delimiter = (
+            options.get("after-collapse-delimiter")
+            or options.get("year-suffix-delimiter")
             or options.get("cite-group-delimiter")
             or ", "
         )
@@ -375,7 +378,7 @@ class CitationEngine:
                     group["segments"]
                     + [(_join_dates(
                         group["dates"], self._collapse_mode,
-                        self._year_suffix_delimiter,
+                        self._collapse_delimiter,
                     ), {})]
                 )
         body = join_segments(body_pieces, delimiter)

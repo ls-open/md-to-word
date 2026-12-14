@@ -166,7 +166,8 @@ class NoCase(String):
 
 # https://resource.citationstyles.org/schema/latest/styles/stop-words.json
 _STOP_WORDS = (
-    'a', 'across', 'afore', 'after', 'against', 'along', 'alongside',
+    'a', 'about', 'above', 'across', 'afore', 'after', 'against', 'al',
+    'along', 'alongside',
     'amid', 'amidst', 'among', 'amongst', 'an', 'and', 'anenst',
     'apropos', 'apud', 'around', 'as', 'aside', 'astride', 'at',
     'athwart', 'atop', 'barring', 'before', 'behind', 'below', 'beneath',
@@ -182,10 +183,12 @@ _STOP_WORDS = (
 # 词条里的句点被词法切开，比对时按去掉句点的形式（`vs.` 配 `vs`）。
 STOP_WORDS = frozenset(word.rstrip('.') for word in _STOP_WORDS)
 
-STOP_PHRASES = ('according to', 'ahead of', 'apart from', 'as regards',
-                'back to', 'because of', 'close to', 'due to', 'far from',
-                'instead of', 'outside of', 'prior to', 'pursuant to',
-                'rather than', 'regardless of', 'such as', 'that of',
+STOP_PHRASES = ('according to', 'ahead of', 'apart from', 'as for', 'as of',
+                'as per', 'as regards', 'aside from', 'back to', 'because of',
+                'close to', 'due to', 'except for', 'far from', 'inside of',
+                'instead of', 'near to', 'next to', 'on to', 'out from',
+                'out of', 'outside of', 'prior to', 'pursuant to',
+                'rather than', 'regardless of', 'such as', 'that of', 'up to',
                 'where as')
 
 # 词：字母/数字串，允许词内撇号（`don't`、`O’Brien`）。连字符、句点、括号、

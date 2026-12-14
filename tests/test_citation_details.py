@@ -35,6 +35,13 @@ def test_locator_survives() -> None:
     assert _text(_apa(), ("adams2019", "33")) == "(Adams & Cole, 2019, p. 33)"
 
 
+def test_numeric_locator_keeps_the_style_label() -> None:
+    """`is-numeric="locator"` 要读引用上的 locator，APA 才会印 `Chapter 3`。"""
+    assert _text(
+        _apa(), ("adams2019", "3", "", "chapter")
+    ) == "(Adams & Cole, 2019, Chapter 3)"
+
+
 def test_page_range_becomes_plural() -> None:
     assert _text(_apa(), ("adams2019", "33-35")) == "(Adams & Cole, 2019, pp. 33–35)"
 
@@ -471,6 +478,45 @@ def test_sort_keys_named_by_a_macro_are_evaluated() -> None:
     assert [key for key, _ in engine.bibliography_segments()] == ["doe", "smith"]
 
 
+def test_a_title_sort_key_ignores_its_leading_quote() -> None:
+    """无作者条目按标题排序；标题宏加的 `“` 不能把它推到所有字母后面。"""
+    items = [
+        {"id": "smith", "type": "book", "title": "A Book",
+         "author": [{"family": "Smith", "given": "John"}],
+         "publisher": "P", "issued": {"date-parts": [[2020]]}},
+        {"id": "anon", "type": "webpage", "title": "Guidance without an author",
+         "URL": "https://example.org", "issued": {"date-parts": [[2022]]}},
+        {"id": "garcia", "type": "article-journal", "title": "Three",
+         "author": [{"family": "Garcia", "given": "Maria"}],
+         "container-title": "J", "issued": {"date-parts": [[2023]]}},
+    ]
+    engine = CitationEngine(
+        __import__("json").dumps(items), CSL / "chicago-author-date.csl", lang="en")
+    engine.reserve(["smith", "anon", "garcia"])
+    for key in ("smith", "anon", "garcia"):
+        engine.cite([(key, "")])
+    assert [key for key, _ in engine.bibliography_segments()] == [
+        "garcia", "anon", "smith"]
+
+
+def test_an_item_without_a_sort_key_goes_last() -> None:
+    """Springer 的作者宏没有题名替身；无作者条目的键是 None，排在最后。"""
+    items = [
+        {"id": "smith", "type": "book", "title": "A Book",
+         "author": [{"family": "Smith", "given": "John"}],
+         "publisher": "P", "issued": {"date-parts": [[2020]]}},
+        {"id": "anon", "type": "webpage", "title": "Guidance",
+         "URL": "https://example.org", "issued": {"date-parts": [[2022]]}},
+    ]
+    engine = CitationEngine(
+        __import__("json").dumps(items),
+        CSL / "springer-basic-author-date.csl", lang="en")
+    engine.reserve(["anon", "smith"])
+    for key in ("anon", "smith"):
+        engine.cite([(key, "")])
+    assert [key for key, _ in engine.bibliography_segments()] == ["smith", "anon"]
+
+
 def test_macro_sort_key_uses_all_authors_despite_et_al_display() -> None:
     """正文把作者截成 et al.，排序键仍要用全部作者。
 
@@ -854,6 +900,19 @@ def test_gbt_author_date_groups_bibliography_by_language() -> None:
     assert [key for key, _ in numeric.bibliography_entries()] == ["zh", "en", "ru", "ja"]
 
 
+def test_page_range_delimiter_follows_the_style_not_the_item_language() -> None:
+    """英文样式里的中文条目仍用样式的 en dash；条目语言只管「等 / et al.」。"""
+    bib = (
+        "@article{zh, author={王, 伟}, title={中文文献}, journal={中国科学}, "
+        "year={2025}, pages={101--110}}"
+    )
+    engine = CitationEngine(bib, CSL / "apa.csl", lang="en")
+    engine.cite([("zh", "")])
+    rendered = engine.bibliography()[0]
+    assert "101–110" in rendered
+    assert "～" not in rendered
+
+
 def test_style_level_locale_override_wins_for_page_ranges() -> None:
     """GB/T 样式在通用 `<locale>` 里把页码分隔符定为 `-`；不能因为条目是中文，
     就让系统 zh-CN 的 `～` 反盖样式自己的声明。"""
@@ -994,6 +1053,45 @@ def test_replaced_edition_label_is_not_printed_again() -> None:
     engine.cite([("cmos", "")])
     text = "".join(t for t, _ in engine.bibliography_entries()[0][1])
     assert "(17th ed.)" in text and "(ed.)." not in text, text
+
+
+def test_numeric_collapse_keeps_the_layout_delimiter() -> None:
+    """`[1, 2]` 的逗号空格是样式声明的，折叠不能把两条粘成 `[1,2]`。"""
+    bib = (
+        "@article{a, author={A, Ann}, title={A}, journal={J}, year={2020}}\n"
+        "@article{b, author={B, Bob}, title={B}, journal={J}, year={2021}}\n"
+    )
+    engine = CitationEngine(
+        bib, CSL / "acm-sig-proceedings.csl", lang="en")
+    engine.reserve(["a", "b"])
+    assert _text(engine, ("a", ""), ("b", "")) == "[1, 2]"
+
+
+def test_numeric_collapse_spans_split_format_runs() -> None:
+    """Science 的编号是斜体，`(1, 2, 3)` 仍要折成 `(1–3)`，斜体留在首尾编号上。"""
+    bib = (
+        "@article{a, author={A, Ann}, title={A}, journal={J}, year={2020}}\n"
+        "@article{b, author={B, Bob}, title={B}, journal={J}, year={2021}}\n"
+        "@article{c, author={C, Cat}, title={C}, journal={J}, year={2022}}\n"
+    )
+    engine = CitationEngine(bib, CSL / "science.csl", lang="en")
+    engine.reserve(["a", "b", "c"])
+    segments = engine.cite([("a", ""), ("b", ""), ("c", "")])
+    assert "".join(text for text, _ in segments) == "(1–3)"
+    assert any(text == "1" and fmt.get("italic") for text, fmt in segments)
+    assert any(text == "3" and fmt.get("italic") for text, fmt in segments)
+
+
+def test_after_collapse_delimiter_separates_same_author_cites() -> None:
+    """ISO 690 声明 `after-collapse-delimiter="; "`，同年 a/b 之间用分号。"""
+    bib = (
+        "@article{a, author={Brown, Alex}, title={A}, journal={J}, year={2020}}\n"
+        "@article{b, author={Brown, Alex}, title={B}, journal={J}, year={2020}}\n"
+    )
+    engine = CitationEngine(
+        bib, CSL / "iso690-author-date-en.csl", lang="en")
+    engine.reserve(["a", "b"])
+    assert _text(engine, ("a", ""), ("b", "")) == "(Brown 2020a; 2020b)"
 
 
 def test_numeric_collapse_does_not_touch_prefixes_or_locators() -> None:

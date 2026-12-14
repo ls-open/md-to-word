@@ -47,6 +47,12 @@ def test_multiword_stop_phrase_stays_lowercase() -> None:
     assert _title("a study according to the rules") == "A Study according to the Rules"
 
 
+def test_common_prepositions_are_stop_words() -> None:
+    assert _title("a book about testing") == "A Book about Testing"
+    assert _title("methods above the fold") == "Methods above the Fold"
+    assert _title("a guide as for beginners") == "A Guide as for Beginners"
+
+
 def test_capitalize_first_only_touches_a_lowercase_first_word() -> None:
     assert (str(case_text(String("eBay and iPhone"), "capitalize-first")) ==
             "eBay and iPhone")
