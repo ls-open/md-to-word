@@ -287,7 +287,7 @@ class _Writer:
                 and _is_table_note(blocks[index + 1])
             ):
                 self._keep_table_with_note()
-        self._write_bibliography()
+        self._write_bibliography(fallback=True)
         if self._footnote_ids:
             self._write_footnotes()
         self._finish_sections()
@@ -337,18 +337,22 @@ class _Writer:
         elif prev:
             self._after_heading = False
 
-    def _write_bibliography(self) -> None:
+    def _write_bibliography(self, *, fallback: bool = False) -> None:
         """文献列表由引擎生成；样式由要求文件的「参考文献」行控制。
 
-        插在 `%% 参考文献标题` 那一行**之后**，而不是无条件押到文末——文献后面接附录、
+        插在 `%% 参考文献标题` 那一行**之后**，而不是押到文末——文献后面接附录、
         接致谢都是正常的稿子结构，押到文末会把它们排到文献列表前面去。
+        `fallback=True` 是遍历完所有块后的最后检查：有引文却一直没找到插点，说明
+        稿子漏了标题行。这时不能再「补到文末」——那是静默错位，直接失败。
         """
         if self._bibliography_written or self.citations is None:
             return
-        self._bibliography_written = True
         entries = self.citations.bibliography_entries()
         if not entries:
             return
+        if fallback:
+            raise UnsupportedFeature(t("writer.bibliography_title_missing", self.lang))
+        self._bibliography_written = True
         for key, segments in entries:
             paragraph = self._new_paragraph(self._style_ref("Bibliography"))
             self._bookmark(paragraph, _bookmark_name(key), segments)

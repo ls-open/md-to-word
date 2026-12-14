@@ -416,6 +416,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "行内公式「${snippet}$」解析失败：{err}",
         "the inline math `${snippet}$` could not be parsed: {err}",
     ),
+    "writer.bibliography_title_missing": (
+        "正文有文献引用，但稿子里没有 `%% 参考文献标题` 这一行：文献条目无处安放"
+        "（不会自动排到文末）。请在文献应出现的位置补这一行",
+        "the body cites sources, but the manuscript has no `%% References Title` line: "
+        "the bibliography has nowhere to go (it is not appended at the end). "
+        "Add the line where the references should appear",
+    ),
     "writer.citation_without_bibliography": (
         "稿件声明了 citation，但未提供文献库或 CSL 样式；请检查 YAML 的 bibliography/csl",
         "the manuscript cites sources but no bibliography or CSL style was provided; "
@@ -1558,11 +1565,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "referenced {key}, but the manuscript defines no {{#{key}}} label",
     ),
     "gate.bib.title_missing": (
-        "有 bibliography 但正文没写文献区标题：在文末补一行 `%% 参考文献标题 参考文献`"
-        "（或 `# 参考文献` 标题），否则生成的文献列表没有抬头",
-        "bibliography is declared but the body has no reference-section title: add "
-        "`%% References Title References` (or a `# References` heading) at the end, "
-        "otherwise the generated list has no heading",
+        "有 bibliography，但正文没有 `%% 参考文献标题` 这一行：文献条目无处安放"
+        "（不会自动排到文末）。请在文献应出现的位置补这一行",
+        "bibliography is declared, but the body has no `%% References Title` line: "
+        "the bibliography has nowhere to go (it is not appended at the end). "
+        "Add the line where the references should appear",
     ),
     # ── 公式编号 ──
     "spec.line.equation_format": ("公式编号格式", "Equation Number Format"),
@@ -2049,6 +2056,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "the section number depth does not match the number of `#`: `{hashes} {title}` has {level} `#`, "
         "but the number `{number}` is {depth} level(s) deep (common cause: the paper title was written as "
         "`# Title`; the title belongs in YAML `title:`, and top-level sections use `# 1. ...`)",
+    ),
+    "gate.heading.chapter_mismatch": (
+        "一级标题「{title}」写的是第 {written} 章，但它是正文第 {actual} 个一级标题；"
+        "公式按章编号取第 {actual} 章（编号取标题序号，不读手写数字）",
+        "heading `{title}` is numbered {written}, but it is chapter {actual} of the body; "
+        "chaptered equations use chapter {actual} (numbering follows heading order, "
+        "not the handwritten number)",
     ),
     "gate.heading.unlisted_with_styleref": (
         "第 {line} 行标题「{title}」标记了不入目录（{{.unlisted}} / {{不入目录}}）：因页眉使用了动态样式标题，"

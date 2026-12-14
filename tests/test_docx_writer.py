@@ -418,7 +418,7 @@ def test_citations_render_and_bibliography_is_appended(template: Path, tmp_path:
     csl = REPO_ROOT / "src" / "md_to_word" / "resources" / "csl" / "chinese-gb7714-2015-numeric.csl"
     engine = CitationEngine(bib.read_text(encoding="utf-8"), csl)
 
-    model = read_markdown('---\n---\n\n# 一 引言\n\n见 [@smith2024]。\n')
+    model = read_markdown('---\n---\n\n# 一 引言\n\n见 [@smith2024]。\n\n%% 参考文献标题 参考文献\n')
     out = write_docx(model, template, tmp_path / "cite.docx", citations=engine)
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
     text = "".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", xml))
@@ -471,7 +471,7 @@ def test_cjk_citation_gap_is_trimmed(template: Path, tmp_path: Path) -> None:
         "@article{smith2024,\n  author={Smith, J.},\n  title={T},\n  year={2024},\n  journal={J}\n}\n",
         get_csl_dir() / "chinese-gb7714-2015-numeric.csl",
     )
-    model = read_markdown('---\n---\n\n认知负荷 @smith2024 增加。\n', citation_keys={"smith2024"})
+    model = read_markdown('---\n---\n\n认知负荷 @smith2024 增加。\n\n%% 参考文献标题 参考文献\n', citation_keys={"smith2024"})
     out = write_docx(model, template, tmp_path / "a.docx", citations=engine)
     _, text = _facts(out)
     assert "认知负荷" in text and "认知负荷 " not in text
@@ -482,7 +482,7 @@ def test_citation_gap_is_trimmed_in_the_model() -> None:
     from md_to_word.model.document import Text
 
     model = read_markdown(
-        '---\n---\n\n认知负荷 @smith2024 增加。\n', citation_keys={"smith2024"}
+        '---\n---\n\n认知负荷 @smith2024 增加。\n\n%% 参考文献标题 参考文献\n', citation_keys={"smith2024"}
     )
     first = model.blocks[0].inlines[0]
     assert isinstance(first, Text) and first.value == "认知负荷"
@@ -724,7 +724,7 @@ def test_footnote_cjk_citation_and_crossref_gaps_are_trimmed(template: Path, tmp
         root = etree.fromstring(zipfile.ZipFile(out).read("word/footnotes.xml"))
         return "".join(t.text or "" for t in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"))
 
-    zh_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: 认知负荷 @smith2024 增加。\n")
+    zh_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: 认知负荷 @smith2024 增加。\n\n%% 参考文献标题 参考文献\n")
     assert "认知负荷[1]" in zh_cite, zh_cite
 
     zh_ref = footnote_text(
@@ -732,7 +732,9 @@ def test_footnote_cjk_citation_and_crossref_gaps_are_trimmed(template: Path, tmp
     )
     assert "见式（1）" in zh_ref, zh_ref
 
-    en_cite = footnote_text("# 一\n\n正文。[^1]\n\n[^1]: as shown in @smith2024 here.\n")
+    en_cite = footnote_text(
+        "# 一\n\n正文。[^1]\n\n[^1]: as shown in @smith2024 here.\n\n%% 参考文献标题 参考文献\n"
+    )
     assert "in [1]" in en_cite, en_cite
 
 

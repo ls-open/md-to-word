@@ -132,7 +132,8 @@ def test_bookmarks_are_deterministic_across_exports_in_one_process(tmp_path: Pat
     )
     manuscript = _md(
         tmp_path,
-        "---\nbibliography: r.bib\ncsl: apa.csl\n---\n\n# 一\n\n见 [@a&b]。\n",
+        "---\nbibliography: r.bib\ncsl: apa.csl\n---\n\n# 一\n\n见 [@a&b]。\n\n"
+        "%% 参考文献标题 参考文献\n",
     )
     blobs = []
     for index in range(2):
@@ -242,8 +243,8 @@ def test_yaml_errors_carry_a_line_and_non_mapping_is_reported(tmp_path: Path) ->
     assert any(d.code == "gate.yaml.not_mapping" for d in report.diagnostics)
 
 
-def test_numbered_bibliography_heading_is_recognized(tmp_path: Path) -> None:
-    """`# 第一章 参考文献` 与 `# 参考文献` 走同一条判据：读取器打标，预检不再说没写抬头。"""
+def test_bibliography_heading_is_not_a_reference_title(tmp_path: Path) -> None:
+    """文献插点只认 `%% 参考文献标题`：`# 参考文献` 只是一条普通一级标题。"""
     (tmp_path / "r.bib").write_text(
         "@article{a, author={A}, title={T}, year={2020}, journal={J}}\n",
         encoding="utf-8",
@@ -254,13 +255,13 @@ def test_numbered_bibliography_heading_is_recognized(tmp_path: Path) -> None:
         "refs.md",
     )
     report = validate_manuscript(manuscript, lang="zh")
-    assert not any(d.code == "gate.bib.title_missing" for d in report.diagnostics)
+    assert any(d.code == "gate.bib.title_missing" for d in report.diagnostics)
 
     from md_to_word.model.document import Heading
 
     model = read_markdown(manuscript.read_text(encoding="utf-8"))
     heading = next(block for block in model.blocks if isinstance(block, Heading))
-    assert heading.bibliography
+    assert not heading.bibliography
 
 
 def test_parser_bug_is_not_reported_as_a_format_error(tmp_path: Path, monkeypatch) -> None:
@@ -316,7 +317,8 @@ def test_format_proofing_language_wins_over_mixed_prose(tmp_path: Path) -> None:
         tmp_path,
         "---\nbibliography: r.bib\n---\n\n# Introduction\n\nEnglish body. "
         + "中文引文" * 40
-        + " See [@smith2024].\n\n$$E=mc^2$$ {#eq-a}\n\nSee @eq-a.\n",
+        + " See [@smith2024].\n\n$$E=mc^2$$ {#eq-a}\n\nSee @eq-a.\n\n"
+        "%% References Title References\n",
     )
     out = tmp_path / "o.docx"
     result = run_export_pipeline(

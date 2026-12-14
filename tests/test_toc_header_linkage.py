@@ -258,7 +258,7 @@ def test_unlisted_heading_creates_unlisted_style_and_keeps_numbering(tmp_path: P
         "# 致谢 {不入目录}\n\n"
         "## 个人致谢 {.unlisted}\n\n"
         "感谢支持。\n\n"
-        "# 参考文献 {.unlisted}\n"
+        "%% 参考文献标题 参考文献\n"
     )
     bib = tmp_path / "refs.bib"
     bib.write_text(
@@ -330,7 +330,7 @@ def test_unlisted_heading_creates_unlisted_style_and_keeps_numbering(tmp_path: P
     color_el = unlisted_h1.find(f"{w}rPr/{w}color")
     assert color_el is not None and color_el.get(f"{w}val") == "1F4E79"
 
-    # 致谢与参考文献段落都落入 UnlistedHeading1，个人致谢落入 UnlistedHeading2，且文末已插入文献条目
+    # 致谢落入 UnlistedHeading1，个人致谢落入 UnlistedHeading2，且文末已插入文献条目
     droot = etree.fromstring(doc_xml.encode("utf-8"))
     paras = droot.findall(f".//{w}p")
     para_texts = ["".join(t.text or "" for t in p.findall(f".//{w}t")) for p in paras]
@@ -339,8 +339,8 @@ def test_unlisted_heading_creates_unlisted_style_and_keeps_numbering(tmp_path: P
     ref_p = next(p for p, t in zip(paras, para_texts) if t == "参考文献")
     assert ack_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") == "UnlistedHeading1"
     assert sub_ack_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") == "UnlistedHeading2"
-    assert ref_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") == "UnlistedHeading1"
-    # 文献条目（Bibliography 样式）确实跟在 `# 参考文献 {.unlisted}` 后插入了
+    assert ref_p.find(f"{w}pPr/{w}pStyle").get(f"{w}val") in ("References Title", "Heading1")
+    # 文献条目（Bibliography 样式）确实跟在 `%% 参考文献标题` 后插入了
     bib_paras = [
         p for p in paras
         if p.find(f"{w}pPr/{w}pStyle") is not None

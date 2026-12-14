@@ -67,7 +67,7 @@ A footnote carries another citation.[^note]
 
 [^note]: The note cites @beta.
 
-# 参考文献 {{.unlisted}}
+%% 参考文献标题 参考文献
 """
 
 

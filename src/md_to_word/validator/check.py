@@ -28,9 +28,10 @@ from md_to_word.diagnostics import Diagnostic
 from md_to_word.i18n import style_name, t
 # 残符提醒与解析器共用同一条行内判据：预检另写一套，迟早对不上。
 from md_to_word.model.document import inline_plain_text
+from md_to_word.model.numbering import appendix_label, chapter_number_in_title
 from md_to_word.model.reader import inline_residue, parse_inlines
 from md_to_word.spec.constants import (
-    ROW_NAME_EN, YAML_KEYS, is_bibliography_title, page_size_cm,
+    ROW_NAME_EN, YAML_KEYS, page_size_cm,
 )
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
 from md_to_word.utils.text_syntax import UNLISTED_ATTR_RE
@@ -716,7 +717,7 @@ def validate_manuscript(
     # 1d. 手写文献列表：不在样式表里，格式无从谈起。不阻断（可能是未完成的草稿），
     #     但必须说一声——否则交付时才发现列表是正文样式、且和生成的那份并存。
     lines = visible.split("\n")
-    title_re = re.compile(r"^\s*(?:#{1,6}\s*参考文献\s*(?:\{.*\})?|%%\s*参考文献标题(?:\s|$))")
+    title_re = re.compile(r"^\s*%%\s*参考文献标题(?:\s|$)")
     entry_re = re.compile(r"^\s*(?:\[\d+\]|［\d+］|\d+[.、]\s*\S)")
     for idx, line in enumerate(lines):
         if not title_re.match(line):
@@ -1063,6 +1064,30 @@ def validate_manuscript(
                         line=i,
                     )
 
+            # 10d. 标题里手写的章号与一级标题序号不一致：编号取序号，不读手写数字。
+            # 与写出器同一条判据——附录不占正文章号；其余每个一级标题都算一章。
+            chapter_issues = []
+            chapter = 0
+            for i, line in enumerate(scan_text.split("\n"), 1):
+                match = re.match(r"^#\s+(.*)$", line)
+                if match is None:
+                    continue
+                title = inline_plain_text(parse_inlines(
+                    UNLISTED_ATTR_RE.sub("", match.group(1)).rstrip().rstrip("#").rstrip()
+                ))
+                if appendix_label(title) is not None:
+                    continue
+                chapter += 1
+                written = chapter_number_in_title(title)
+                if written is not None and written != chapter:
+                    chapter_issues.append((
+                        i,
+                        t("gate.heading.chapter_mismatch", lang,
+                          title=title[:30], written=written, actual=chapter),
+                    ))
+            _group_warn(report, "gate.heading.chapter_number",
+                        t("gate.tag.heading", lang), chapter_issues, lang)
+
     # 11. 图表题注邻近性：题注离表格/图片远了，样式仍会生效，只是位置不对，提醒即可
     _group_warn(report, "gate.caption.adjacency", t("gate.tag.caption_adjacency", lang),
                 caption_adjacency_issues(md_text, lang), lang)
@@ -1188,36 +1213,27 @@ def validate_manuscript(
                 line=line_no,
             )
 
-    # 14d. 文献区标题：列表是引擎生成的，标题得稿子里写，两种写法都认
+    # 14d. 文献区标题：列表是引擎生成的，标题得稿子里用 `%% 参考文献标题` 写。
+    # 认名字走词表：`参考文献标题` / `References Title` / `Bibliography Title` 都指向
+    # 同一个样式。写成中文字面量正则，英文稿写了 `%% References Title …` 照样被提醒
+    # 「没写抬头」——而让他补的正是他已经写了的那一行，按提示改也清不掉。
     if isinstance(fm_data, dict) and fm_data.get("bibliography"):
-        # 认名字走词表：`参考文献标题` / `References Title` / `Bibliography Title` 都指向
-        # 同一个样式。写成中文字面量正则，英文稿写了 `%% References Title …` 照样被提醒
-        # 「没写抬头」——而让他补的正是他已经写了的那一行，按提示改也清不掉。
         has_style_title = any(
             resolved == "References Title" for _, resolved in style_line_names(md_text)
         )
-        # 与读取器同一条判据：剥「不入目录」标记与 ATX 收尾 `#`，再按行内语法取纯文本。
-        # 直接比原始行会把 `# **参考文献**`、`# 参考文献 #` 判成没写抬头——写出器却
-        # 认得这两个标题、会插入文献表。只掩围栏、不掩行内代码：读取器的纯文本本来
-        # 就不取代码内容，行内代码两侧的文字仍会拼成标题。
-        scan_text = mask_code_fences(mask_html_comments(md_text))
-        has_heading = any(
-            is_bibliography_title(
-                inline_plain_text(parse_inlines(
-                    UNLISTED_ATTR_RE.sub("", match.group(1)).rstrip().rstrip("#").rstrip()
-                ))
+        if not has_style_title:
+            # 有引文却没有插点，条目会无处安放——这是静默错输出，按阻断处理。
+            # 引文形态不只有 `[@a]`：`[-@a]`（抑制作者）、`[see @a]`、叙述式 `@a` 都算。
+            scan = mask_code(mask_html_comments(md_text))
+            cited = bool(
+                re.search(r"\[[^\]\n]*@[\w:.\-+/%&]+[^\]\n]*\]", scan)
+                or re.search(r"(?<![A-Za-z0-9_@])@(?!eq-)[\w:.\-+/%&]+", scan)
             )
-            for match in (
-                re.match(r"^#{1,6}\s+(.*)$", line) for line in scan_text.splitlines()
-            )
-            if match
-        )
-        if not (has_style_title or has_heading):
-            report.warning(
-                "gate.bib.title_missing",
-                t("gate.bib.title_missing", lang),
-                line=None,
-            )
+            message = t("gate.bib.title_missing", lang)
+            if cited:
+                report.error("gate.bib.title_missing", message, line=None)
+            else:
+                report.warning("gate.bib.title_missing", message, line=None)
 
     # 15. 段落样式行 `%% 样式名 内容`
     for line_no, why in style_line_issues(md_text, lang):

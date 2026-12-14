@@ -17,5 +17,5 @@ $$E = mc^2$$ {#eq-demo}
 
 As shown in @eq-demo, the relation holds.
 
-# References
+%% References Title References
 

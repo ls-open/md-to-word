@@ -189,7 +189,7 @@ def test_inspector_catches_gutter_mirror_punctuation_and_alignment_regressions(t
 
 
 def test_traditional_chinese_bibliography_and_appendix_headings(tmp_path: Path) -> None:
-    """繁体正文的 `# 參考文獻` 與 `# 附錄 A` 應正確觸發書目落位與附錄編號重算。"""
+    """繁体正文的 `%% 参考文献标题` 與 `# 附錄 A` 應正確觸發書目落位與附錄編號重算。"""
     (tmp_path / "refs.bib").write_text(
         "@article{chen2025, author={Chen, Yi}, title={TC Study}, journal={J}, year={2025}}\n",
         encoding="utf-8",
@@ -206,7 +206,7 @@ def test_traditional_chinese_bibliography_and_appendix_headings(tmp_path: Path) 
         "$$\n"
         "x = 1\n"
         "$$ {#eq-a}\n\n"
-        "# 參考文獻\n\n"
+        "%% 参考文献标题 參考文獻\n\n"
         "# 附錄 A 補充推導\n\n"
         "附錄公式見 @eq-app。\n\n"
         "$$\n"

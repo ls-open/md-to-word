@@ -124,7 +124,7 @@ def test_mover_distinguishes_accent_from_overset() -> None:
 
 
 def test_bibliography_heading_placement_before_appendix(tmp_path: Path) -> None:
-    """P1 修复回归：`# 参考文献` 下的文献列表必须排在 `# 附录` 之前。"""
+    """P1 修复回归：`%% 参考文献标题` 下的文献列表必须排在 `# 附录` 之前。"""
     bib_text = """
 @article{test2024,
   author = {Zhang, San},
@@ -136,17 +136,20 @@ def test_bibliography_heading_placement_before_appendix(tmp_path: Path) -> None:
     engine = CitationEngine(bib_text, CSL_GB)
     md_text = (
         "正文引用 [@test2024]。\n\n"
-        "# 参考文献\n\n"
+        "%% 参考文献标题 参考文献\n\n"
         "# 附录 A\n\n"
         "附录正文内容。\n"
     )
     doc = read_markdown(md_text, citation_keys={"test2024"})
-    from md_to_word.model.document import Heading
+    from md_to_word.template.builder import build_template
 
-    heading = next(block for block in doc.blocks if isinstance(block, Heading))
-    assert heading.bibliography, "文献区标题应在读取阶段打标"
+    tpl = tmp_path / "tpl.docx"
+    build_template(
+        (REPO_ROOT / "src" / "md_to_word" / "presets" / "zh-academic.txt").read_text(encoding="utf-8"),
+        tpl,
+    )
     out_docx = tmp_path / "order.docx"
-    write_docx(doc, TPL_BASE, out_docx, citations=engine)
+    write_docx(doc, tpl, out_docx, citations=engine)
 
     res_doc = open_docx(out_docx)
     paras = [p.text for p in res_doc.paragraphs if p.text.strip()]
@@ -316,7 +319,7 @@ def test_link_citations_false_writes_plain_citations(tmp_path: Path) -> None:
     build_template(
         (repo / "src" / "md_to_word" / "presets" / "en-nature.txt").read_text(encoding="utf-8"), tmp_path / "tpl.docx"
     )
-    md = "---\nbibliography: refs.bib\nlink-citations: false\n---\n\n# One\n\nSee [@a].\n"
+    md = "---\nbibliography: refs.bib\nlink-citations: false\n---\n\n# One\n\nSee [@a].\n\n%% References Title References\n"
     from md_to_word.config import get_csl_dir
 
     engine = CitationEngine(

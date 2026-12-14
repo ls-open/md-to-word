@@ -108,7 +108,7 @@ def test_the_exported_docx_carries_the_suffix(tmp_path: Path) -> None:
     )
     (tmp_path / "m.md").write_text(
         "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n"
-        "# 一\n\n见 [@a] 与 [@b]。\n",
+        "# 一\n\n见 [@a] 与 [@b]。\n\n%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     out = tmp_path / "m.docx"

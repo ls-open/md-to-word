@@ -51,7 +51,7 @@ def test_numeric_styles_ignore_locators() -> None:
 def test_the_docx_keeps_the_page_number(tmp_path: Path) -> None:
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
     (tmp_path / "m.md").write_text(
-        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# 一\n\n引用 [@adams2019, 33]。\n",
+        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# 一\n\n引用 [@adams2019, 33]。\n\n%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     out = tmp_path / "m.docx"
@@ -67,7 +67,7 @@ def test_year_only_reaches_the_docx(tmp_path: Path) -> None:
     """写出器要带上 suppress 标记：成品里是 `(2019)`，不是完整引用。"""
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
     (tmp_path / "m.md").write_text(
-        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# 一\n\n见 [-@adams2019]。\n",
+        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# 一\n\n见 [-@adams2019]。\n\n%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     out = tmp_path / "m.docx"
@@ -145,7 +145,7 @@ def test_year_only_citation_passes_preflight(tmp_path: Path) -> None:
 
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
     (tmp_path / "m.md").write_text(
-        "---\nbibliography: refs.bib\n---\n\n# 一\n\n见 [-@adams2019] 与 [see -@wang2020]。\n",
+        "---\nbibliography: refs.bib\n---\n\n# 一\n\n见 [-@adams2019] 与 [see -@wang2020]。\n\n%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     report = validate_manuscript(tmp_path / "m.md")
@@ -794,7 +794,7 @@ def test_the_docx_keeps_bibliography_italics(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     (tmp_path / "m.md").write_text(
-        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# 一\n\n引用 [@a]。\n",
+        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# 一\n\n引用 [@a]。\n\n%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     out = tmp_path / "m.docx"

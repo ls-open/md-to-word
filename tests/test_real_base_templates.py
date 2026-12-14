@@ -118,7 +118,7 @@ $$ {{#eq-cases}}
 code line with @alpha and 42
 ```
 
-# 参考文献 {{.unlisted}}
+%% 参考文献标题 参考文献
 
 [^n]: 脚注里的说明，引用 @alpha。
 """
@@ -174,7 +174,7 @@ $$ {{#eq-cases}}
 code line with @alpha and 42
 ```
 
-# References {{.unlisted}}
+%% References Title References
 
 [^n]: A footnote sentence cites @alpha.
 """

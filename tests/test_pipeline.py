@@ -54,7 +54,8 @@ def test_default_csl_is_shared_by_both_writers(tmp_path: Path) -> None:
     _write_bib(tmp_path)
     (tmp_path / "m.md").write_text(
         '---\nbibliography: refs.bib\n---\n\n# 一 引言\n\n'
-        "中文正文引用一次 [@smith2024] 即可。\n",
+        "中文正文引用一次 [@smith2024] 即可。\n\n"
+        "%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
     native = tmp_path / "native.docx"

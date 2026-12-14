@@ -193,10 +193,27 @@ def test_casefold_only_variants_are_not_duplicate_keys(tmp_path: Path) -> None:
     assert bibliography_problem(bib, "zh") is None
 
 
-def test_bibliography_headings_are_recognized_like_the_reader(
+def test_missing_reference_title_fails_export_even_without_preflight(
     tmp_path: Path,
 ) -> None:
-    """行内格式、ATX 收尾 `#` 与代码围栏里的示例：预检要和读取器同一条判据。"""
+    """`--no-check` 也不能把「文献条目无处安放」写成成功：写出器是最后一道。"""
+    (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(
+        "---\nbibliography: refs.bib\n---\n\n# 一\n\n正文 [@alpha]。\n\n# 参考文献\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "paper.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=out, preset="zh-academic", check_md=False,
+    ))
+    assert result.returncode != 0, result.warnings
+    assert not out.exists()
+    assert any("参考文献标题" in message for message in result.errors), result.errors
+
+
+def test_reference_titles_only_use_the_style_line(tmp_path: Path) -> None:
+    """文献插点只认 `%% 参考文献标题`：`#` 标题及其变体都不再算抬头。"""
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
 
     def codes(body: str) -> set[str]:
@@ -207,17 +224,17 @@ def test_bibliography_headings_are_recognized_like_the_reader(
         return _codes(report)
 
     for heading in (
+        "# 参考文献",
         "# **参考文献**",
         "# 参考文献 #",
-        "# 参考文献 ##",
         "# 参考`不要这条`文献",
     ):
-        assert "gate.bib.title_missing" not in codes(
+        assert "gate.bib.title_missing" in codes(
             f"正文 [@alpha]。\n\n{heading}\n"
         ), heading
 
-    fenced = "正文 [@alpha]。\n\n```markdown\n# 参考文献\n```\n"
-    assert "gate.bib.title_missing" in codes(fenced), "代码围栏里的标题不能算抬头"
+    styled = "正文 [@alpha]。\n\n%% 参考文献标题 参考文献\n"
+    assert "gate.bib.title_missing" not in codes(styled)
 
 
 def test_note_style_without_preflight_fails_in_the_engine(tmp_path: Path) -> None:
