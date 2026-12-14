@@ -144,7 +144,7 @@ def test_case_variant_duplicate_keys_are_reported(tmp_path: Path) -> None:
         input_path=manuscript, output_path=out, preset="zh-academic", check_md=False,
     ))
     assert result.returncode != 0
-    assert "gate.bib.json" in {d.code for d in result.diagnostics}, result.errors
+    assert "gate.bib.invalid" in {d.code for d in result.diagnostics}, result.errors
     assert not out.exists()
 
 

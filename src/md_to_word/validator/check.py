@@ -677,7 +677,7 @@ def validate_manuscript(
                 # 后者是作者确实没给条目。混成一句「没有可用条目」会把人指向错误的方向。
                 problem = bibliography_problem(bib_text, lang)
                 if problem:
-                    report.error("gate.bib.json", problem, file=str(bib_path))
+                    report.error("gate.bib.invalid", problem, file=str(bib_path))
                     bib_text = ""
                 from md_to_word.transform.biblio import bibliography_keys
 

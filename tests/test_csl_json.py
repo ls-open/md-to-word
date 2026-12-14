@@ -104,7 +104,7 @@ def test_malformed_csl_json_is_a_gate_error_with_a_code(tmp_path: Path) -> None:
     ))
 
     assert result.returncode == 1
-    assert "gate.bib.json" in [d.code for d in result.diagnostics]
+    assert "gate.bib.invalid" in [d.code for d in result.diagnostics]
     assert any("CSL-JSON" in error for error in result.errors)
     assert not (tmp_path / "paper.docx").exists()
 
@@ -116,7 +116,7 @@ def test_malformed_csl_json_is_reported_by_preflight(tmp_path: Path) -> None:
     report = validate_manuscript(paper, lang="zh")
 
     assert not report.valid
-    assert any(d.code == "gate.bib.json" for d in report.diagnostics), report.diagnostics
+    assert any(d.code == "gate.bib.invalid" for d in report.diagnostics), report.diagnostics
 
 
 def test_bibtex_parentheses_and_comments_use_the_same_parser() -> None:
