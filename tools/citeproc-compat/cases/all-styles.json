@@ -1,0 +1,339 @@
+{
+  "name": "all-styles",
+  "styles": [
+    {
+      "style": "acm-sig-proceedings"
+    },
+    {
+      "style": "american-chemical-society"
+    },
+    {
+      "style": "american-medical-association"
+    },
+    {
+      "style": "apa"
+    },
+    {
+      "style": "bmj"
+    },
+    {
+      "style": "cell"
+    },
+    {
+      "style": "chicago-author-date"
+    },
+    {
+      "style": "china-national-standard-gb-t-7714-2025-numeric",
+      "locale": "zh-CN",
+      "lang": "zh"
+    },
+    {
+      "style": "chinese-gb7714-2015-author-date",
+      "locale": "zh-CN",
+      "lang": "zh"
+    },
+    {
+      "style": "chinese-gb7714-2015-numeric",
+      "locale": "zh-CN",
+      "lang": "zh"
+    },
+    {
+      "style": "elsevier-harvard"
+    },
+    {
+      "style": "elsevier-vancouver"
+    },
+    {
+      "style": "elsevier-with-titles"
+    },
+    {
+      "style": "emerald-harvard"
+    },
+    {
+      "style": "frontiers"
+    },
+    {
+      "style": "harvard-cite-them-right"
+    },
+    {
+      "style": "ieee"
+    },
+    {
+      "style": "iso690-author-date-en"
+    },
+    {
+      "style": "iso690-numeric-en"
+    },
+    {
+      "style": "modern-language-association"
+    },
+    {
+      "style": "multidisciplinary-digital-publishing-institute"
+    },
+    {
+      "style": "nature"
+    },
+    {
+      "style": "sage-vancouver"
+    },
+    {
+      "style": "science"
+    },
+    {
+      "style": "springer-basic-author-date"
+    },
+    {
+      "style": "springer-lecture-notes-in-computer-science"
+    },
+    {
+      "style": "springer-mathphys-brackets"
+    },
+    {
+      "style": "springer-vancouver"
+    },
+    {
+      "style": "the-lancet"
+    }
+  ],
+  "locale": "en-US",
+  "lang": "en",
+  "items": [
+    {
+      "id": "smith2020",
+      "type": "book",
+      "title": "A book about testing",
+      "author": [
+        {
+          "family": "Smith",
+          "given": "John"
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      },
+      "publisher": "Example Press",
+      "publisher-place": "New York"
+    },
+    {
+      "id": "doe2019",
+      "type": "article-journal",
+      "title": "A study of citations",
+      "author": [
+        {
+          "family": "Doe",
+          "given": "Jane"
+        }
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "12",
+      "issue": "3",
+      "page": "45-67",
+      "issued": {
+        "date-parts": [
+          [
+            2019
+          ]
+        ]
+      },
+      "DOI": "10.1000/example"
+    },
+    {
+      "id": "lee2021",
+      "type": "book",
+      "title": "Collaborative writing",
+      "author": [
+        {
+          "family": "Lee",
+          "given": "Ann"
+        },
+        {
+          "family": "Park",
+          "given": "Min"
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2021
+          ]
+        ]
+      },
+      "publisher": "Another Press"
+    },
+    {
+      "id": "nguyen2018",
+      "type": "chapter",
+      "title": "Methods in practice",
+      "author": [
+        {
+          "family": "Nguyen",
+          "given": "Linh"
+        }
+      ],
+      "editor": [
+        {
+          "family": "Kim",
+          "given": "Grace"
+        }
+      ],
+      "container-title": "Handbook of Examples",
+      "page": "10-25",
+      "issued": {
+        "date-parts": [
+          [
+            2018
+          ]
+        ]
+      },
+      "publisher": "Sample Press",
+      "publisher-place": "London"
+    },
+    {
+      "id": "same2020a",
+      "type": "article-journal",
+      "title": "First study",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "3",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "same2020b",
+      "type": "article-journal",
+      "title": "Second study",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "4",
+      "page": "11-19",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "three2023",
+      "type": "article-journal",
+      "title": "A three-author study",
+      "author": [
+        {
+          "family": "Garcia",
+          "given": "Maria"
+        },
+        {
+          "family": "Chen",
+          "given": "Tom"
+        },
+        {
+          "family": "Ali",
+          "given": "Sara"
+        }
+      ],
+      "container-title": "Journal of Collaboration",
+      "volume": "7",
+      "issue": "1",
+      "page": "100-110",
+      "issued": {
+        "date-parts": [
+          [
+            2023
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "smith2020"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "doe2019",
+          "locator": "50",
+          "label": "page"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "lee2021"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "nguyen2018"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "same2020a"
+        },
+        {
+          "id": "same2020b"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "three2023"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "smith2020"
+        },
+        {
+          "id": "doe2019"
+        },
+        {
+          "id": "lee2021"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "nguyen2018",
+          "locator": "3",
+          "label": "chapter"
+        }
+      ]
+    }
+  ]
+}

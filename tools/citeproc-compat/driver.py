@@ -96,14 +96,34 @@ def _segments_to_runs(segments: Sequence[tuple[str, dict]]) -> list[Run]:
     return _trim_runs(_merge_runs((text, _flags(fmt)) for text, fmt in segments))
 
 
-_FIRST_FIELD_TAB = re.compile(r"^(\[[^\]]+\]|\d+\.)\t")
+_FIRST_FIELD_TAB = re.compile(r"^(\[[^\]]+\]|\([^)]+\)|\d+\.?)\t")
 
 
 def _strip_first_field_tab(runs: list[Run]) -> list[Run]:
-    """Our numeric bibliography writes `[1]\\tEntry`; citeproc-js has no tab."""
-    if runs and _FIRST_FIELD_TAB.match(runs[0][0]):
-        text, flags = runs[0]
-        runs[0] = (_FIRST_FIELD_TAB.sub(r"\1", text, count=1), flags)
+    """Our numeric bibliography writes `[1]\\tEntry`; citeproc-js has no tab.
+
+    The tab is Word's hanging-indent column, not content. Whether the style
+    puts a space after the number (`1. Entry`) or not (`1.Entry`, `[1]Entry`)
+    is not visible after the tab, so the comparison normalizes it separately.
+    """
+    if runs:
+        match = _FIRST_FIELD_TAB.match(runs[0][0])
+        if match:
+            text, flags = runs[0]
+            runs[0] = (match.group(1) + text[match.end():], flags)
+    return runs
+
+
+_FIRST_FIELD_SPACE = re.compile(r"^(\[[^\]]+\]|\([^)]+\)|\d{1,3}\.?)\s+")
+
+
+def _normalize_first_field_space(runs: list[Run]) -> list[Run]:
+    """Treat the gap after a numeric first field as layout, not text."""
+    if runs:
+        match = _FIRST_FIELD_SPACE.match(runs[0][0])
+        if match:
+            text, flags = runs[0]
+            runs[0] = (match.group(1) + text[match.end():], flags)
     return runs
 
 
@@ -248,9 +268,44 @@ def _compare(
         f"    md-to-word:  {_fmt_runs(actual)}")
 
 
-def _run_case(case_path: Path, allowlist: dict[str, str]) -> tuple[int, int, list[str]]:
+def _case_variants(case: dict) -> list[dict]:
+    """Expand a case with a `styles` array into one variant per style."""
+    styles = case.get("styles")
+    if not styles:
+        return [case]
+    defaults = {key: value for key, value in case.items() if key != "styles"}
+    variants = []
+    for entry in styles:
+        if isinstance(entry, str):
+            entry = {"style": entry}
+        variant = dict(defaults)
+        variant.update(entry)
+        variant["name"] = f"{case.get('name', 'case')}/{variant['style']}"
+        variants.append(variant)
+    return variants
+
+
+def _run_case(case_path: Path, allowlist: dict[str, str],
+              only_styles: Sequence[str] = ()) -> tuple[int, int, list[str]]:
     case = json.loads(case_path.read_text(encoding="utf-8"))
-    name = case.get("name") or case_path.stem
+    variants = _case_variants(case)
+    if only_styles:
+        wanted = set(only_styles)
+        variants = [variant for variant in variants if variant["style"] in wanted]
+        if not variants:
+            raise RuntimeError(
+                f"{case_path.name}: no style matched {sorted(wanted)}")
+    comparisons = 0
+    problems: list[str] = []
+    for variant in variants:
+        count, found = _run_case_variant(variant, allowlist)
+        comparisons += count
+        problems.extend(found)
+    return comparisons, len(problems), problems
+
+
+def _run_case_variant(case: dict, allowlist: dict[str, str]) -> tuple[int, list[str]]:
+    name = case.get("name") or "case"
     style = _resolve_style(case["style"])
     if not style.exists():
         raise RuntimeError(f"{name}: style not found: {style}")
@@ -328,21 +383,25 @@ def _run_case(case_path: Path, allowlist: dict[str, str]) -> tuple[int, int, lis
                 if index >= len(expected_entries):
                     problems.append(f"{name}::bibliography::{key}: no citeproc-js entry")
                     continue
-                actual_runs = _strip_first_field_tab(_segments_to_runs(actual_segments))
-                expected_runs = _strip_first_field_tab(
-                    _html_to_runs(expected_entries[index]))
+                actual_runs = _normalize_first_field_space(
+                    _strip_first_field_tab(_segments_to_runs(actual_segments)))
+                expected_runs = _normalize_first_field_space(
+                    _strip_first_field_tab(_html_to_runs(expected_entries[index])))
                 comparisons += 1
                 _compare(
                     actual_runs, expected_runs,
                     f"{name}::bibliography::{key}", allowlist, problems)
 
-    return comparisons, len(problems), problems
+    return comparisons, problems
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", nargs="*", help="case JSON files (default: all)")
     parser.add_argument("--quiet", action="store_true", help="only print failures")
+    parser.add_argument(
+        "--only-style", action="append", default=[],
+        help="with a multi-style case, run only this style (repeatable)")
     args = parser.parse_args(argv)
 
     if shutil.which("node") is None:
@@ -359,7 +418,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     failures = 0
     for path in paths:
         try:
-            comparisons, count, problems = _run_case(path, allowlist)
+            comparisons, count, problems = _run_case(
+                path, allowlist, args.only_style)
         except Exception as exc:  # keep going: one broken case shouldn't hide others
             failures += 1
             print(f"FAIL {path.name}: {exc}")
