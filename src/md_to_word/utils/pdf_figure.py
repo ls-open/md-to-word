@@ -57,6 +57,33 @@ def page_count(path: Path | str) -> int:
         pdf.close()
 
 
+def render_pages(
+    path: Path | str, out_dir: Path | str, prefix: str = "page",
+    dpi: int = DEFAULT_DPI,
+) -> list[Path]:
+    """Render every page to `<prefix>-1.png`, `<prefix>-2.png`, ….
+
+    Used by the release script for the sample page images. pypdfium2 is already
+    a runtime dependency, so this replaces the external `pdftoppm` (poppler)
+    and keeps the output deterministic: `_png_bytes` writes no timestamp.
+    """
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    pdf = _open(path)
+    try:
+        if len(pdf) == 0:
+            raise PdfFigureError("the document has no pages")
+        pages = []
+        for index, page in enumerate(pdf, start=1):
+            png = _page_png(page, dpi / 72.0, dpi)
+            target = out / f"{prefix}-{index}.png"
+            target.write_bytes(png)
+            pages.append(target)
+        return pages
+    finally:
+        pdf.close()
+
+
 def rasterize(path: Path | str, width_cm: float | None = None, dpi: int = DEFAULT_DPI) -> Path:
     """渲染第 1 页到临时 PNG，返回路径（调用方负责删除）。
 
@@ -88,11 +115,7 @@ def rasterize(path: Path | str, width_cm: float | None = None, dpi: int = DEFAUL
                 scale = target_px / width_pt
             else:
                 scale = dpi / 72.0
-            try:
-                bitmap = page.render(scale=scale, rev_byteorder=True)
-            except Exception as exc:  # PDFium 的异常类型随版本变，统一折成一句可读原因
-                raise PdfFigureError(str(exc) or type(exc).__name__) from exc
-            png = _png_bytes(bitmap.width, bitmap.height, bitmap.buffer, bitmap.stride, dpi)
+            png = _page_png(page, scale, dpi)
         finally:
             pdf.close()
 
@@ -123,6 +146,15 @@ def _open(path: Path | str):
         return pdfium.PdfDocument(str(path))
     except Exception as exc:
         raise PdfFigureError(str(exc) or type(exc).__name__) from exc
+
+
+def _page_png(page, scale: float, dpi: int) -> bytes:
+    try:
+        bitmap = page.render(scale=scale, rev_byteorder=True)
+    except Exception as exc:  # PDFium 的异常类型随版本变，统一折成一句可读原因
+        raise PdfFigureError(str(exc) or type(exc).__name__) from exc
+    return _png_bytes(
+        bitmap.width, bitmap.height, bitmap.buffer, bitmap.stride, dpi)
 
 
 def _png_bytes(width: int, height: int, rgb, stride: int, dpi: int) -> bytes:

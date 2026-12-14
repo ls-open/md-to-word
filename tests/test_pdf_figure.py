@@ -17,6 +17,7 @@ from md_to_word.utils.pdf_figure import (
     is_pdf,
     page_count,
     rasterize,
+    render_pages,
 )
 from md_to_word.validator.check import validate_manuscript
 from md_to_word.writer import UnsupportedFeature, write_docx
@@ -105,6 +106,20 @@ def test_the_same_pdf_renders_to_the_same_bytes(tmp_path: Path) -> None:
 
 def test_counts_pages(tmp_path: Path) -> None:
     assert page_count(_make_pdf(tmp_path / "two.pdf", pages=2)) == 2
+
+
+def test_render_pages_writes_every_page_deterministically(tmp_path: Path) -> None:
+    """Release page images use the same pypdfium2 path, not an external pdftoppm."""
+    pdf = _make_pdf(tmp_path / "two.pdf", pages=2, width=200, height=100)
+    first = render_pages(pdf, tmp_path / "a", dpi=110)
+    second = render_pages(pdf, tmp_path / "b", dpi=110)
+    assert [path.name for path in first] == ["page-1.png", "page-2.png"]
+    assert [path.read_bytes() for path in first] == [
+        path.read_bytes() for path in second
+    ]
+    width, height = _png_size(first[0])
+    assert width == round(200 * 110 / 72)
+    assert height == round(100 * 110 / 72)
 
 
 def test_a_broken_pdf_says_why(tmp_path: Path) -> None:

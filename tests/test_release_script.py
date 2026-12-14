@@ -29,6 +29,12 @@ def _demo_rows() -> list[tuple[str, str, str, str]]:
     return rows
 
 
+def test_release_uses_the_packaged_page_renderer() -> None:
+    """页图由 pypdfium2 渲染，不再要求装 poppler 的 pdftoppm。"""
+    assert "pdftoppm" not in RELEASE
+    assert "scripts/pdf_pages.py" in RELEASE
+
+
 def test_release_demos_exist_and_name_a_real_source() -> None:
     rows = _demo_rows()
     assert len(rows) == 7
