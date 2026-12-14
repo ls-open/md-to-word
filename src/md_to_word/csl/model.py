@@ -782,6 +782,27 @@ def _is_cjk_text(text) -> bool:
 
 # Sorting elements
 
+_SORT_LEADING = ' \t ‘’“”"\'([{<'
+
+
+def _sort_key_text(value) -> str:
+    """Flatten a rendered macro to the text used for comparison.
+
+    A macro renders to runs, not a string. Comparing those runs as a list
+    compares their reprs (and keeps a title's opening quote), which pushes
+    `“Guidance…”` past every letter. Sort on the visible text with leading
+    and trailing punctuation removed, as citeproc-js does.
+    """
+    if value is None:
+        return ''
+    if isinstance(value, (list, tuple)):
+        return ''.join(_sort_key_text(part) for part in value)
+    inner = getattr(value, 'inner', None)
+    if inner is not None:
+        return _sort_key_text(inner)
+    return str(value).strip(_SORT_LEADING)
+
+
 class Sort(CitationStylesElement):
     def sort(self, items, context):
         # custom sort function to push items with None keys to bottom
@@ -875,7 +896,11 @@ class Key(CitationStylesElement):
                                             sort_options=sort_options)
                 finally:
                     FIRST_NAMES.reset(token)
-                sort_keys.append(sort_key)
+                text = _sort_key_text(sort_key)
+                # An unrenderable key is missing, not an empty string: the
+                # comparator puts None at the bottom (Springer has no title
+                # substitute in its author macro, so no-author entries go last).
+                sort_keys.append(text or None)
 
         return sort_keys
 
@@ -1024,8 +1049,12 @@ class Layout(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
 
 class FormatNumber:
     def _process(self, value, variable, language=None):
+        # The range delimiter is typography, not a property of the cited work:
+        # an English style keeps its en dash for a Chinese article. Looking the
+        # term up without a language keeps in-style declarations first (GB/T's
+        # generic `-`) and falls back to the document/style locale, not zh-CN.
         page_range_delimiter = self.get_single_term(
-            name='page-range-delimiter', language=language) \
+            name='page-range-delimiter') \
             if variable.startswith('page') else None
         range_delimiter = (page_range_delimiter
                            or self.unicode_character('EN DASH'))
@@ -2120,9 +2149,20 @@ class If(CitationStylesElement, Parent):
 
     def _is_numeric(self, item):
         numeric_match = self.re_numeric.match
-        return [var.replace('-', '_') in item.reference and
-                numeric_match(str(item.reference[var.replace('-', '_')]))
-                for var in self.get('is-numeric').split()]
+        results = []
+        for var in self.get('is-numeric').split():
+            if var == 'locator':
+                # `locator` lives on the citation item, not on the reference.
+                # Without this APA's `is-numeric="locator"` branch never fires,
+                # so `[@a, chap. 3]` loses the "Chapter" label.
+                value = item.locator.identifier if item.has_locator else None
+            else:
+                try:
+                    value = item.reference[var.replace('-', '_')]
+                except (KeyError, VariableError):
+                    value = None
+            results.append(value is not None and bool(numeric_match(str(value))))
+        return results
 
     def _is_uncertain_date(self, item):
         result = []

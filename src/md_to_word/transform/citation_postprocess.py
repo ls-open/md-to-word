@@ -29,7 +29,7 @@ def _collapse_numeric_runs(text: str, bare: bool = False) -> str:
     一个个列出来。三条以上连续才合并，`[4,5]` 保持原样。
     """
 
-    def merge(numbers: list[int]) -> str:
+    def merge(numbers: list[int], separator: str = ",") -> str:
         parts: list[str] = []
         start = prev = numbers[0]
         for n in numbers[1:] + [None]:
@@ -37,10 +37,10 @@ def _collapse_numeric_runs(text: str, bare: bool = False) -> str:
                 prev = n
                 continue
             parts.append(f"{start}–{prev}" if prev - start >= 2 else
-                         ",".join(str(x) for x in range(start, prev + 1)))
+                         separator.join(str(x) for x in range(start, prev + 1)))
             if n is not None:
                 start = prev = n
-        return ",".join(parts)
+        return separator.join(parts)
 
     def inside_brackets(match: re.Match) -> str:
         if re.search(r"[–\-]", match.group(1)):   # 已经是区间，别再拆
@@ -48,7 +48,11 @@ def _collapse_numeric_runs(text: str, bare: bool = False) -> str:
         numbers = [int(n) for n in re.findall(r"\d+", match.group(1))]
         if numbers != sorted(numbers) or len(set(numbers)) != len(numbers):
             return match.group(0)
-        return "[" + merge(numbers) + "]"
+        # Keep the style's layout delimiter: `[1, 2]` must not collapse to
+        # `[1,2]` just because the numbers are adjacent. `[1, 2, 3]` still
+        # becomes `[1–3]`, where the separator is no longer used.
+        separator = re.search(r"\d(\s*[,;]\s*)\d", match.group(1))
+        return "[" + merge(numbers, separator.group(1) if separator else ",") + "]"
 
     def listed_separately(match: re.Match) -> str:
         """`[1], [2], [3]` 逐条列出的也并成 `[1]–[3]`。"""
@@ -64,10 +68,56 @@ def _collapse_numeric_runs(text: str, bare: bool = False) -> str:
             numbers = [int(n) for n in re.findall(r"\d+", match.group(0))]
             if numbers != sorted(numbers) or len(set(numbers)) != len(numbers):
                 return match.group(0)
-            return merge(numbers)
+            separator = re.search(r"\d(\s*[,;]\s*)\d", match.group(0))
+            return merge(numbers, separator.group(1) if separator else ",")
 
         text = _BARE_NUMERIC_RE.sub(bare_run, text)
     return text
+
+
+_NUMERIC_SEGMENT_RE = re.compile(r"\d+")
+
+
+def _collapse_numeric_mixed(segments: list[tuple[str, dict]]
+                            ) -> list[tuple[str, dict]]:
+    """Collapse `1, 2, 3` even when the numbers carry a format run.
+
+    Science renders citation numbers with `font-style="italic"`, so the run is
+    split into `("1", italic), (", ", {}), ("2", italic) …` and the plain-text
+    regex cannot see the sequence. Only an unformatted comma separator between
+    equally formatted numbers is treated as one run.
+    """
+    output: list[tuple[str, dict]] = []
+    index = 0
+    while index < len(segments):
+        text, fmt = segments[index]
+        if fmt and _NUMERIC_SEGMENT_RE.fullmatch(text.strip()):
+            run = [(text, fmt)]
+            end = index + 1
+            while end + 1 < len(segments):
+                separator, separator_fmt = segments[end]
+                number, number_fmt = segments[end + 1]
+                if (
+                    not separator_fmt
+                    and number_fmt == fmt
+                    and re.fullmatch(r"\s*,\s*", separator)
+                    and _NUMERIC_SEGMENT_RE.fullmatch(number.strip())
+                ):
+                    run.extend([(separator, separator_fmt), (number, number_fmt)])
+                    end += 2
+                else:
+                    break
+            numbers = [int(part) for part, _fmt in run[0::2]]
+            if (
+                len(numbers) >= 3
+                and numbers == list(range(numbers[0], numbers[0] + len(numbers)))
+            ):
+                output.extend([run[0], ("–", {}), run[-1]])
+                index = end
+                continue
+        output.append((text, fmt))
+        index += 1
+    return output
 
 
 def _collapse_numeric_segments(segments: list[tuple[str, dict]],
@@ -87,8 +137,9 @@ def _collapse_numeric_segments(segments: list[tuple[str, dict]],
         text = segments_text(merged)
         collapsed = _collapse_numeric_runs(text, bare=bare)
         return [(collapsed, merged[0][1])] if collapsed != text else merged
+    mixed = _collapse_numeric_mixed(merged)
     return merge_segments([
-        (_collapse_numeric_runs(text, bare=bare), fmt) for text, fmt in merged
+        (_collapse_numeric_runs(text, bare=bare), fmt) for text, fmt in mixed
     ])
 
 
