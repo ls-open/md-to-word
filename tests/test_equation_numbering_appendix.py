@@ -76,6 +76,86 @@ def test_appendix_resets_and_uses_the_label_in_the_title(template: Path, tmp_pat
     assert numbers == ["（1-1）", "（2-1）", "（附2-1）", "（附2-2）"]
 
 
+def test_appendix_without_chapter_placeholder_restarts_per_appendix(
+    template: Path, tmp_path: Path,
+) -> None:
+    """附录格式没有 `{c}` 也从 1 起：正文按章、附录「（附{n}）」两套序号互不干扰。"""
+    model = read_markdown(
+        BY_CHAPTER
+        + "# 第一章\n\n$$a$$ {#eq-1}\n\n$$b$$ {#eq-2}\n\n$$c$$ {#eq-3}\n\n"
+        "# 第二章\n\n$$d$$ {#eq-4}\n\n"
+        "# 附录A 补充推导\n\n$$e$$ {#eq-5}\n\n$$f$$ {#eq-6}\n"
+    )
+    numbers = _write(model, template, tmp_path, "ap-no-c",
+                     equation_number_format="（{c}-{n}）",
+                     appendix_equation_number_format="（附{n}）")
+
+    assert numbers == ["（1-1）", "（1-2）", "（1-3）", "（2-1）", "（附1）", "（附2）"]
+
+
+def test_continuous_body_numbers_keep_counting_after_appendix(
+    template: Path, tmp_path: Path,
+) -> None:
+    """正文连续序号跨附录不清零：附录后的第三条正文公式是 （3），不与（2）重号。"""
+    model = read_markdown(
+        BY_CHAPTER
+        + "# 一\n\n$$a$$ {#eq-1}\n\n$$b$$ {#eq-2}\n\n"
+        "# 附录A 证明\n\n$$c$$ {#eq-3}\n\n"
+        "# 二\n\n$$d$$ {#eq-4}\n"
+    )
+    numbers = _write(model, template, tmp_path, "cont-after-ap",
+                     equation_number_format="（{n}）",
+                     appendix_equation_number_format="（附{c}-{n}）")
+
+    assert numbers == ["（1）", "（2）", "（附A-1）", "（3）"]
+
+
+def test_each_appendix_restarts_its_sequence(template: Path, tmp_path: Path) -> None:
+    """两个附录各自从 1 起，后一个不接着前一个数。"""
+    model = read_markdown(
+        BY_CHAPTER
+        + "# 一\n\n$$a$$ {#eq-1}\n\n"
+        "# 附录A 证明\n\n$$b$$ {#eq-2}\n\n"
+        "# 附录B 数据\n\n$$c$$ {#eq-3}\n"
+    )
+    numbers = _write(model, template, tmp_path, "two-ap",
+                     equation_number_format="（{c}-{n}）",
+                     appendix_equation_number_format="（附{c}-{n}）")
+
+    assert numbers == ["（1-1）", "（附A-1）", "（附B-1）"]
+
+
+def test_appendix_does_not_take_a_body_chapter_number(
+    template: Path, tmp_path: Path,
+) -> None:
+    """附录不占正文章号：附录后的正文标题是第 2 章，不是第 3 章。"""
+    model = read_markdown(
+        BY_CHAPTER
+        + "# 第一章\n\n$$a$$ {#eq-1}\n\n"
+        "# 附录A 数据\n\n$$b$$ {#eq-2}\n\n"
+        "# 致谢\n\n$$c$$ {#eq-3}\n"
+    )
+    numbers = _write(model, template, tmp_path, "ap-no-chapter",
+                     equation_number_format="（{c}-{n}）",
+                     appendix_equation_number_format="（附{c}-{n}）")
+
+    assert numbers == ["（1-1）", "（附A-1）", "（2-1）"]
+
+
+def test_unlabelled_appendix_needs_no_label_without_chapter_placeholder(
+    template: Path, tmp_path: Path,
+) -> None:
+    """附录格式不含 `{c}` 就不需要标识：没写标识的附录仍然能编号。"""
+    model = read_markdown(
+        BY_CHAPTER + "# 一\n\n$$a$$ {#eq-1}\n\n# 附录 实验数据\n\n$$b$$ {#eq-2}\n"
+    )
+    numbers = _write(model, template, tmp_path, "ap-unlabelled",
+                     equation_number_format="（{c}-{n}）",
+                     appendix_equation_number_format="（附{n}）")
+
+    assert numbers == ["（1-1）", "（附1）"]
+
+
 def test_written_label_is_used(template: Path, tmp_path: Path) -> None:
     """标题里写的标识就是编号前缀：`# 附录B` 就是 B。"""
     model = read_markdown(
