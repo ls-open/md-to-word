@@ -31,35 +31,25 @@ def test_yaml_bool_string_is_a_preflight_error(tmp_path: Path) -> None:
     assert "gate.yaml.bool_string" in {d.code for d in report.diagnostics}, report.errors
 
 
-def test_duplicate_appendix_labels_are_an_error(tmp_path: Path) -> None:
-    """两条 `# 附录 A` 都从 A-1 起编，公式编号会撞车，必须在预检拦下。"""
+def test_unlabelled_appendix_with_equation_is_an_error(tmp_path: Path) -> None:
+    """附录有带标签的公式、标题却没写标识：不替作者补 A、B、C，直接报错。"""
     report = _validate(
         tmp_path,
         "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n"
-        "# 附录 A 甲\n\n$$x$$ {#eq-a}\n\n# 附录 A 乙\n\n$$y$$ {#eq-b}\n",
+        "# 附录 实验数据\n\n$$x$$ {#eq-a}\n",
     )
     assert not report.valid
-    assert any(d.code == "gate.appendix.duplicate_label" for d in report.diagnostics)
+    assert any(d.code == "gate.appendix.label_missing" for d in report.diagnostics)
 
 
-def test_unlabelled_appendix_gets_the_next_letter(tmp_path: Path) -> None:
+def test_unlabelled_appendix_without_equations_is_fine(tmp_path: Path) -> None:
+    """没有带标签公式时，附录标识本来就用不上，不拦。"""
     report = _validate(
         tmp_path,
-        "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n"
-        "# 附录 A 甲\n\n$$x$$ {#eq-a}\n\n# 附录 乙\n\n$$y$$ {#eq-b}\n",
+        "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n# 附录 实验数据\n\n正文。\n",
     )
     assert report.valid, report.errors
-    assert not any(d.code == "gate.appendix.duplicate_label" for d in report.diagnostics)
-
-
-def test_unlabelled_appendix_then_explicit_a_collides(tmp_path: Path) -> None:
-    report = _validate(
-        tmp_path,
-        "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n"
-        "# 附录 甲\n\n$$x$$ {#eq-a}\n\n# 附录 A 乙\n\n$$y$$ {#eq-b}\n",
-    )
-    assert not report.valid
-    assert any(d.code == "gate.appendix.duplicate_label" for d in report.diagnostics)
+    assert not any(d.code == "gate.appendix.label_missing" for d in report.diagnostics)
 
 
 def test_display_equation_inside_a_blockquote_says_why(tmp_path: Path) -> None:

@@ -394,7 +394,14 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "placeholder; rewrite those characters and export again",
     ),
     "writer.footnote_node": ("脚注里的 {type} 尚未支持", "{type} inside a footnote is not supported yet"),
-    # 这条不带占位符，`{c}` 是公式编号格式里的语法字面量
+    # `{c}` 是公式编号格式里的语法字面量，经过 t() 的 format 要写成 `{{c}}`
+    "writer.appendix_label_missing": (
+        "附录里有带标签的公式，但附录标题没写标识（如 `# 附录 A`）：`{{c}}` 取不到前缀。"
+        "请在标题里补标识，或把「附录公式编号格式」改成不含 `{{c}}`",
+        "an appendix contains a labelled equation, but the appendix heading has no label "
+        "(such as `# Appendix A`): `{{c}}` has nothing to take. Add the label to the heading, "
+        "or use an appendix equation format without `{{c}}`",
+    ),
     "writer.equation_before_first_heading": (
         "公式 {label} 写在第一个一级标题之前，按章编号会让它与第一章首条公式重号；"
         "请把它移到第一章之后，或关掉 YAML 里的 crossref: chapters",
@@ -2064,11 +2071,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "chaptered equations use chapter {actual} (numbering follows heading order, "
         "not the handwritten number)",
     ),
-    "gate.appendix.duplicate_label": (
-        "第 {line} 行附录的标识「{prefix}」与第 {first} 行重复："
-        "两条附录会得到相同的公式编号（{prefix}-1）",
-        "appendix label `{prefix}` on line {line} duplicates line {first}: "
-        "both appendices would get the same equation numbers (`{prefix}-1`)",
+    "gate.appendix.label_missing": (
+        "第 {line} 行附录标题没写标识（如 `# 附录 A`），但附录里有带标签的公式："
+        "`{{c}}` 取不到前缀。补上标识，或把附录编号格式改成不含 `{{c}}`",
+        "the appendix heading on line {line} has no label (such as `# Appendix A`), "
+        "but the appendix contains labelled equations: `{{c}}` has nothing to take. "
+        "Add the label, or use an appendix equation format without `{{c}}`",
     ),
     "gate.heading.unlisted_with_styleref": (
         "第 {line} 行标题「{title}」标记了不入目录（{{.unlisted}} / {{不入目录}}）：因页眉使用了动态样式标题，"

@@ -196,8 +196,9 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
   same format — never parenthesised in one place and not in another.
 - **Appendices number their own equations**: a level-1 heading such as `# Appendix B Proof` or
   `# 附录2 …` is treated as an appendix chapter — `{c}` becomes the label from the heading (B / 2),
-  and the ordinal restarts at 1 inside each appendix. With no label in the heading, appendices get
-  A, B, C in order. For a prefix such as `(App 2.1)`, add `Appendix Equation Number Format:
+  and the ordinal restarts at 1 inside each appendix. If an appendix contains labelled equations,
+  its heading must carry a label (`# Appendix A`); without one the export stops — A, B, C are not
+  invented. For a prefix such as `(App 2.1)`, add `Appendix Equation Number Format:
   (App {c}.{n})` (without it the body format applies). **Appendices take no chapter number**: six
   body chapters stay 1–6, and an `# Acknowledgements` heading after the appendices is chapter 7.
 - An unnumbered equation is simply `$$…$$`: it gets no number and consumes none. Writing a label
@@ -879,9 +880,10 @@ start 1` (`front header: none`, `front footer: {page}`), and the manuscript writ
 - By chapter: `crossref: chapters: true` in the YAML; an equation before the first level-1 heading is rejected by preflight. The chapter number comes from the enclosing
   level-1 heading, never from digits typed into the heading.
 - Appendices: a level-1 heading such as `# Appendix A Data` is treated as an appendix chapter; `{c}`
-  takes `A`, and numbering restarts at 1 inside it. Headings without an identifier get A, B, C in
-  order. Appendices **do not consume chapter numbers** — six chapters before an appendix stay 1–6,
-  and an acknowledgement after it is chapter 7.
+  takes `A`, and numbering restarts at 1 inside it. A heading without an identifier stops the
+  export when the appendix contains labelled equations (no A, B, C is invented). Appendices
+  **do not consume chapter numbers** — six chapters before an appendix stay 1–6, and an
+  acknowledgement after it is chapter 7.
 - For a prefix such as `(App 2.1)`, add `Appendix Equation Number Format: (App {c}.{n})`; without it
   the body's format applies.
 
