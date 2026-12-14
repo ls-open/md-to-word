@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -108,21 +107,21 @@ def _export(
 
 
 def _pdf_to_png(pdf_path: Path, png_path: Path) -> bool:
-    pdftoppm = shutil.which("pdftoppm")
-    if not pdftoppm:
-        print("  ! 没找到 pdftoppm（poppler），跳过首页图")
-        return False
+    """Render page 1 with the packaged pypdfium2 writer (deterministic, no poppler)."""
+    src = str(ROOT / "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    from md_to_word.utils.pdf_figure import PdfFigureError, render_pages
+
     with tempfile.TemporaryDirectory() as td:
-        stem = Path(td) / "page"
-        proc = subprocess.run(
-            [pdftoppm, "-png", "-r", PNG_DPI, "-f", "1", "-l", "1",
-             "-singlefile", str(pdf_path), str(stem)],
-            capture_output=True,
-        )
-        page = Path(f"{stem}.png")
-        if proc.returncode != 0 or not page.exists():
+        try:
+            pages = render_pages(
+                pdf_path, td, dpi=int(PNG_DPI), max_pages=1)
+        except PdfFigureError:
             return False
-        png_path.write_bytes(page.read_bytes())
+        if not pages:
+            return False
+        png_path.write_bytes(pages[0].read_bytes())
         return True
 
 

@@ -53,6 +53,6 @@
 
 - **样例只增不改**：改一句正文就可能让版面重新分页，而截图、页数、耗时都跟着变。
   需要演示新写法时，优先在现有样例里加一段；确实放不下再加一份新的。
-- **导出用 `bash scripts/export.sh`**，加 `--pdf` 出核对版；页面图由 `pdftoppm -r 110` 生成。
+- **导出用 `bash scripts/export.sh`**，加 `--pdf` 出核对版；页面图由 `scripts/pdf_pages.py`（pypdfium2，110 dpi）生成。
 - **改了样例就要重出截图**：`page-*.png`、`.pdf`、`.docx` 都随样例一起提交，README 直接引用它们。
 - `make_demo_figures.py` 负责流程图与耗时图：它现场跑导出取真实耗时，图中的数字不是手写的。
