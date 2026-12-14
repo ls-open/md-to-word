@@ -95,6 +95,7 @@ addopts = "--strict-markers"
 markers = [
     "word: 需要本机 Microsoft Word 才能做的排版验真",
     "localdata: 需要 gitignore 的 testdata/base_templates 才能跑",
+    "compat: 需要 Node + citeproc-js 的差分测试",
 ]
 
 [tool.ruff]

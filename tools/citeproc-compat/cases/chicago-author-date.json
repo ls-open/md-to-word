@@ -1,0 +1,31 @@
+{
+  "name": "chicago-author-date",
+  "style": "chicago-author-date",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "stone2020",
+      "type": "book",
+      "title": "The Chicago Example",
+      "author": [{"family": "Stone", "given": "Sarah"}],
+      "issued": {"date-parts": [[2020]]},
+      "publisher": "University Press",
+      "publisher-place": "Chicago"
+    },
+    {
+      "id": "stone2021",
+      "type": "article-journal",
+      "title": "A second Chicago example",
+      "author": [{"family": "Stone", "given": "Sarah"}],
+      "container-title": "Journal of Examples",
+      "volume": "7",
+      "page": "10-25",
+      "issued": {"date-parts": [[2021]]}
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "stone2020"}]},
+    {"items": [{"id": "stone2021", "locator": "18", "label": "page"}]},
+    {"items": [{"id": "stone2020"}, {"id": "stone2021"}]}
+  ]
+}

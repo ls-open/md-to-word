@@ -1,0 +1,46 @@
+{
+  "name": "ieee-numeric",
+  "style": "ieee",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "alpha2020",
+      "type": "article-journal",
+      "title": "First numeric reference",
+      "author": [{"family": "Alpha", "given": "Ada"}],
+      "container-title": "Journal of Examples",
+      "volume": "1",
+      "issue": "2",
+      "page": "3-14",
+      "issued": {"date-parts": [[2020]]}
+    },
+    {
+      "id": "beta2019",
+      "type": "book",
+      "title": "Second numeric reference",
+      "author": [{"family": "Beta", "given": "Bob"}],
+      "publisher": "Example Press",
+      "publisher-place": "London",
+      "issued": {"date-parts": [[2019]]}
+    },
+    {
+      "id": "gamma2021",
+      "type": "article-journal",
+      "title": "Third numeric reference",
+      "author": [
+        {"family": "Gamma", "given": "Gina"},
+        {"family": "Delta", "given": "Dan"}
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "2",
+      "page": "15-28",
+      "issued": {"date-parts": [[2021]]}
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "alpha2020"}]},
+    {"items": [{"id": "beta2019"}]},
+    {"items": [{"id": "alpha2020"}, {"id": "beta2019"}, {"id": "gamma2021"}]},
+    {"items": [{"id": "alpha2020"}]}
+  ]
+}

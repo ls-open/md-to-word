@@ -1,0 +1,35 @@
+{
+  "name": "nature-superscript",
+  "style": "nature",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "n1",
+      "type": "article-journal",
+      "title": "A superscript citation",
+      "author": [
+        {"family": "Ng", "given": "Nora"},
+        {"family": "Owens", "given": "Owen"}
+      ],
+      "container-title": "Nature",
+      "volume": "500",
+      "page": "1-4",
+      "issued": {"date-parts": [[2020]]}
+    },
+    {
+      "id": "n2",
+      "type": "article-journal",
+      "title": "Another superscript citation",
+      "author": [{"family": "Patel", "given": "Priya"}],
+      "container-title": "Nature",
+      "volume": "501",
+      "page": "5-8",
+      "issued": {"date-parts": [[2021]]}
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "n1"}]},
+    {"items": [{"id": "n1"}, {"id": "n2"}]},
+    {"items": [{"id": "n2"}]}
+  ]
+}

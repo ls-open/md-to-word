@@ -1,0 +1,14 @@
+{
+  "name": "citeproc-compat-runner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Differential-testing runner: render CSL styles with citeproc-js for comparison against the Python engine.",
+  "type": "commonjs",
+  "main": "runner.cjs",
+  "scripts": {
+    "smoke": "node smoke.cjs"
+  },
+  "dependencies": {
+    "citeproc": "2.5.0"
+  }
+}

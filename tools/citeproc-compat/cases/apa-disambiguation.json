@@ -1,0 +1,81 @@
+{
+  "name": "apa-disambiguation",
+  "style": "apa",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "kim2020a",
+      "type": "article-journal",
+      "title": "Alpha findings",
+      "author": [
+        {"family": "Kim", "given": "Jae"},
+        {"family": "Park", "given": "Min"}
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "10",
+      "page": "1-10",
+      "issued": {"date-parts": [[2020]]}
+    },
+    {
+      "id": "kim2020b",
+      "type": "article-journal",
+      "title": "Beta findings",
+      "author": [
+        {"family": "Kim", "given": "Jae"},
+        {"family": "Park", "given": "Min"}
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "10",
+      "page": "11-20",
+      "issued": {"date-parts": [[2020]]}
+    },
+    {
+      "id": "kim2021",
+      "type": "article-journal",
+      "title": "Gamma findings",
+      "author": [
+        {"family": "Kim", "given": "Jae"},
+        {"family": "Park", "given": "Min"}
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "11",
+      "page": "21-30",
+      "issued": {"date-parts": [[2021]]}
+    },
+    {
+      "id": "bai2024sun",
+      "type": "article-journal",
+      "title": "Shared surname, one team",
+      "author": [
+        {"family": "Bai", "given": "Xue"},
+        {"family": "Sun", "given": "Yao"},
+        {"family": "Li", "given": "Meng"}
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "12",
+      "page": "31-40",
+      "issued": {"date-parts": [[2024]]}
+    },
+    {
+      "id": "bai2024yu",
+      "type": "article-journal",
+      "title": "Shared surname, another team",
+      "author": [
+        {"family": "Bai", "given": "Xue"},
+        {"family": "Yu", "given": "Lan"},
+        {"family": "Zhao", "given": "Qi"}
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "12",
+      "page": "41-50",
+      "issued": {"date-parts": [[2024]]}
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "kim2020a"}]},
+    {"items": [{"id": "kim2020b"}]},
+    {"items": [{"id": "kim2021"}]},
+    {"items": [{"id": "bai2024sun"}]},
+    {"items": [{"id": "bai2024yu"}]}
+  ]
+}

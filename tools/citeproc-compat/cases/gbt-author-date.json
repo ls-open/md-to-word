@@ -1,0 +1,45 @@
+{
+  "name": "gbt-author-date",
+  "style": "chinese-gb7714-2015-author-date",
+  "locale": "zh-CN",
+  "items": [
+    {
+      "id": "smith2020",
+      "type": "book",
+      "title": "A book about testing",
+      "author": [{"family": "Smith", "given": "John"}],
+      "issued": {"date-parts": [[2020]]},
+      "publisher": "Example Press",
+      "publisher-place": "New York"
+    },
+    {
+      "id": "wang2024",
+      "type": "article-journal",
+      "title": "生成式人工智能的设计方法",
+      "author": [
+        {"family": "王", "given": "伟"},
+        {"family": "李", "given": "娜"}
+      ],
+      "container-title": "机械工程学报",
+      "volume": "60",
+      "issue": "12",
+      "page": "45-58",
+      "issued": {"date-parts": [[2024]]}
+    },
+    {
+      "id": "zhang2019",
+      "type": "book",
+      "title": "中文文献示例",
+      "author": [{"family": "张", "given": "三"}],
+      "issued": {"date-parts": [[2019]]},
+      "publisher": "示例出版社",
+      "publisher-place": "北京"
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "smith2020"}]},
+    {"items": [{"id": "wang2024"}]},
+    {"items": [{"id": "zhang2019"}]},
+    {"items": [{"id": "wang2024"}, {"id": "smith2020"}]}
+  ]
+}
