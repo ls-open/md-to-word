@@ -1,12 +1,12 @@
-"""CSL sorting helpers that stay outside the engine.
+"""CSL ordering that stays outside the engine.
 
-`<sort>` evaluation itself now lives in the engine (`csl/model.py`, `Sort`/`Key`):
+`<sort>` evaluation itself lives in the engine (`csl/model.py`, `Sort`/`Key`):
 it renders the referenced macros, applies `names-min`/`names-use-first` and honours
-`sort="descending"`. What remains here is the part CSL does not express:
+`sort="descending"`. What remains here is the part CSL does not express: GB/T
+7714-2015 §9.2 language grouping for author-date bibliographies.
 
-- GB/T 7714-2015 §9.2 language grouping for author-date bibliographies;
-- collapsing of repeated years/suffixes for `collapse` styles: `2020a, b, c` for
-  `year-suffix`, `2020a–c` only for `year-suffix-ranged`.
+Year/suffix collapsing lives with the other output-stage collapsing in
+`citation_postprocess.py`.
 
 Pure functions only.
 """
@@ -14,66 +14,6 @@ Pure functions only.
 from __future__ import annotations
 
 import re
-
-from md_to_word.transform.disambiguation import (
-    _suffix_index, _suffix_label,
-)
-
-
-_SUFFIX_DATE_RE = re.compile(r"^(\d{4})([a-z]+)$")
-
-
-def _join_dates(dates: list[str], mode: str = "", delimiter: str = ", ") -> str:
-    """同一作者下的年份串。
-
-    `collapse="year-suffix"` 省略后一条的重复年份（`2020a, b, c`）；年份不同或没有
-    后缀时印全年份。`year-suffix-ranged` 在此基础上把同年后缀连续的 ≥3 条折成
-    `2020a–c`，两条不折（与 citeproc-js 一致）。`year` 或普通样式逐条印全年份。
-    """
-    if mode not in ("year-suffix", "year-suffix-ranged"):
-        return delimiter.join(dates)
-
-    parts: list[str] = []
-    shown_year: str | None = None
-    index = 0
-    while index < len(dates):
-        match = _SUFFIX_DATE_RE.match(dates[index])
-        if not match:
-            # 带定位符等尾巴的日期不参与省略，原样印出来并重置年份
-            parts.append(dates[index])
-            shown_year = None
-            index += 1
-            continue
-
-        year, suffix = match.group(1), match.group(2)
-        if mode == "year-suffix-ranged":
-            start = _suffix_index(suffix)
-            end = index
-            while end + 1 < len(dates):
-                following = _SUFFIX_DATE_RE.match(dates[end + 1])
-                if (
-                    not following
-                    or following.group(1) != year
-                    or _suffix_index(following.group(2)) != start + (end + 1 - index)
-                ):
-                    break
-                end += 1
-            if end - index + 1 >= 3:
-                label = _suffix_label(start + end - index)
-                head = year if year != shown_year else ""
-                parts.append(f"{head}{suffix}–{label}")
-                shown_year = year
-                index = end + 1
-                continue
-
-        if year == shown_year:
-            parts.append(suffix)
-        else:
-            parts.append(dates[index])
-            shown_year = year
-        index += 1
-    return delimiter.join(parts)
-
 
 _WESTERN_LANGUAGES = {
     "en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "no", "fi", "is",
