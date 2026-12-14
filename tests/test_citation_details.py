@@ -43,6 +43,25 @@ def test_prefix_survives() -> None:
     assert _text(_apa(), ("adams2019", "", "see")) == "(see Adams & Cole, 2019)"
 
 
+def test_locator_does_not_replace_the_bibliography_page() -> None:
+    """Chicago 的文献表宏会按 `locator` 是否存在分支；文献表不能带引用定位符。
+
+    否则正文里的 `(Stone 2021, 18)` 会把文献表的 `10–25` 改成 `18`。
+    """
+    bib = (
+        "@article{a, author={Stone, Sarah}, title={A second Chicago example}, "
+        "journal={Journal of Examples}, volume={7}, pages={10--25}, year={2021}}"
+    )
+    engine = CitationEngine(bib, CSL / "chicago-author-date.csl", lang="en")
+    engine.cite([("a", "18")])
+    text = "".join(
+        part for _key, segments in engine.bibliography_entries()
+        for part, _fmt in segments
+    )
+    assert "7: 10–25." in text, text
+    assert "7: 18." not in text, text
+
+
 def test_numeric_styles_ignore_locators() -> None:
     engine = CitationEngine(BIB, CSL / "chinese-gb7714-2015-numeric.csl", lang="zh")
     assert _text(engine, ("wang2020", "33")) == "[1]"
@@ -240,6 +259,63 @@ def test_superscript_numeric_runs_collapse() -> None:
     text = "".join(segment[0] for segment in engine.cite([("n1", ""), ("n2", ""), ("n3", "")]))
     assert "–" in text and "1" in text and "3" in text, text
     assert "1,2,3" not in text
+
+
+def test_numeric_collapse_needs_the_csl_option() -> None:
+    """IEEE 没有 `collapse="citation-number"`：三条连续编号必须逐条列出。
+
+    `[1]–[3]` 是 GB/T、Nature 这类显式声明 collapse 的样式才有的输出；把「数字制」
+    本身当成 collapse，会把没要求的样式也改掉。
+    """
+    bib = "\n".join(
+        f"@article{{i{i}, author={{A{i}, X}}, title={{P{i}}}, journal={{J}}, year={{200{i}}}}}"
+        for i in range(1, 4)
+    )
+    engine = CitationEngine(bib, CSL / "ieee.csl", lang="en")
+    engine.reserve(["i1", "i2", "i3"])
+    text = "".join(segment[0] for segment in engine.cite(
+        [("i1", ""), ("i2", ""), ("i3", "")]))
+    assert text == "[1], [2], [3]", text
+
+
+def test_suffix_does_not_flatten_formatted_runs() -> None:
+    """带标点后缀的整段粗体/斜体不能被 `rstrip()` 降级成普通文本。
+
+    Nature 的卷号是整段 `font-weight="bold"`；IEEE 的书名是整段斜体，后面都跟
+    标点后缀。
+    """
+    bib = (
+        "@article{a, author={Ng, Nora and Owens, Owen}, title={A title}, "
+        "journal={Nature}, volume={500}, pages={1--4}, year={2020}}"
+    )
+    engine = CitationEngine(bib, CSL / "nature.csl", lang="en")
+    engine.cite([("a", "")])
+    segments = dict(engine.bibliography_entries())["a"]
+    assert any(text == "500" and fmt.get("bold") for text, fmt in segments), segments
+
+    book = (
+        "@book{b, author={Beta, Bob}, title={Second numeric reference}, "
+        "publisher={Press}, address={London}, year={2019}}"
+    )
+    ieee = CitationEngine(book, CSL / "ieee.csl", lang="en")
+    ieee.cite([("b", "")])
+    segments = dict(ieee.bibliography_entries())["b"]
+    assert any(
+        text == "Second numeric reference" and fmt.get("italic")
+        for text, fmt in segments
+    ), segments
+
+
+def test_cjk_et_al_has_no_space_before_deng() -> None:
+    """国标正文是「王等」，不是「王 等」；西文的 `Smith et al.` 仍要空格。"""
+    bib = (
+        "@article{w, author={王, 伟 and 李, 娜 and 余, 隋怀}, title={中文文献}, "
+        "journal={机械工程学报}, year={2024}}"
+    )
+    engine = CitationEngine(bib, CSL / "chinese-gb7714-2015-author-date.csl", lang="zh")
+    engine.reserve(["w"])
+    text = "".join(segment[0] for segment in engine.cite([("w", "")]))
+    assert text == "(王等, 2024)", text
 
 
 SAME_SURNAME_BIB = """

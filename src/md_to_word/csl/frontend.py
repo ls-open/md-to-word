@@ -5,6 +5,7 @@ from lxml import etree
 from . import LOCALES_PATH
 from .formatter import segments
 from .model import CitationStylesElement
+from .source import CitationItem
 
 
 class CitationStylesXML:
@@ -70,7 +71,14 @@ class CitationStylesBibliography:
             if item.key in self.source:
                 if item.key not in self.keys:
                     self.keys.append(item.key)
-                    self.items.append(item)
+                    # `locator` / `prefix` / `suffix` belong to a citation, not
+                    # to the bibliography entry. Styles such as Chicago branch
+                    # on `variable="locator"`; reusing the citation item here
+                    # would print the page locator in place of the article's
+                    # page range.
+                    entry = CitationItem(item.key)
+                    entry.citation = citation
+                    self.items.append(entry)
             elif callback is not None:
                 callback(item)
 

@@ -593,7 +593,7 @@ class CitationEngine:
         )
         segments = _merge_period_segments(
             _collapse_numeric_segments(segments, bare=self._numeric,
-                                       enabled=not has_extra))
+                                       enabled=self._numeric and not has_extra))
         if self._punctuation_in_quote:
             segments = _punctuation_in_quote_segments(segments)
         segments = _normalize_spaces_segments(segments)

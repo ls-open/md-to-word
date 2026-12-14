@@ -23,6 +23,19 @@ class Styled(str):
         obj.inner = text
         return obj
 
+    # A plain `str` operation would downgrade a formatted run to `str` and lose
+    # its style. `Affixed.wrap` calls `rstrip()` on a value with a punctuation
+    # suffix; without these overrides a bold volume or an italic title that is
+    # the whole run would silently lose its formatting.
+    def rstrip(self, *args, **kwargs):
+        return self.__class__(super().rstrip(*args, **kwargs))
+
+    def lstrip(self, *args, **kwargs):
+        return self.__class__(super().lstrip(*args, **kwargs))
+
+    def strip(self, *args, **kwargs):
+        return self.__class__(super().strip(*args, **kwargs))
+
 
 class Italic(Styled):
     style = {'italic': True}
