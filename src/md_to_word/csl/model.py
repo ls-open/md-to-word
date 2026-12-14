@@ -1732,11 +1732,13 @@ class Name(CitationStylesElement, Formatted, Affixed, Delimited):
                     names = names[:et_al_use_first] + [names[-1]]
                 else:
                     names = names[:et_al_use_first]
+            last_cjk = False
             for i, name in enumerate(names):
                 given, family, dp, ndp, suffix = name.parts()
 
                 # 东亚姓名不缩写：`张` + `三` 就是 `张三`，不能变成 `张, . 三`。
                 cjk = _is_cjk_text(family) or _is_cjk_text(given)
+                last_cjk = cjk
                 if given is not None and initialize_with is not None and not cjk:
                     given = self.initialize(given, initialize_with, context)
 
@@ -1782,8 +1784,10 @@ class Name(CitationStylesElement, Formatted, Affixed, Delimited):
                     text = self.join(output, delimiter)
                 else:
                     head = self.join(output, delimiter)
-                    # `et-al-use-first="0"`：名单为空，不能再补一个空格
-                    text = head + ' ' + et_al if head else et_al
+                    # 中文「王等」之间不加空格；西文「Smith et al.」要空格。
+                    # `et-al-use-first="0"`：名单为空，不能再补一个分隔符
+                    seam = '' if last_cjk else ' '
+                    text = head + seam + et_al if head else et_al
             elif and_ is not None and len(output) > 1:
                 text = self.join(output[:-1], ', ')
                 if (delimiter_precedes_last == 'always'
