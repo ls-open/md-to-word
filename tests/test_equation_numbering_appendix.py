@@ -1,8 +1,8 @@
 """附录里的公式编号：单独一套编号，且前缀能由格式文件表达。
 
 学校的两种要求长得很不一样——「（附2-1）」和「（B-1）」——所以这里钉的不是"我们选了
-哪种"，而是**写什么就落成什么**：附录标识取标题里的那个字，没写就按出现顺序给 A、B、C；
-序号在附录内重新从 1 起；正文的章号不因为附录而跳号。
+哪种"，而是**写什么就落成什么**：附录标识取标题里的那个字；没写标识又放了带标签的公式
+就直接失败，不替作者补 A、B、C；序号在附录内重新从 1 起；正文的章号不因为附录而跳号。
 
 顺带钉住一条相邻的旧缺陷：**格式里没有 `{c}` 时编号是全文连续序号**，不能在每章开头
 清零（那会数出 （1）（2）（1））。
@@ -76,8 +76,8 @@ def test_appendix_resets_and_uses_the_label_in_the_title(template: Path, tmp_pat
     assert numbers == ["（1-1）", "（2-1）", "（附2-1）", "（附2-2）"]
 
 
-def test_written_label_wins_over_automatic_letter(template: Path, tmp_path: Path) -> None:
-    """标题里写了的标识优先——`# 附录B` 就是 B，不要按顺序改成 A。"""
+def test_written_label_is_used(template: Path, tmp_path: Path) -> None:
+    """标题里写的标识就是编号前缀：`# 附录B` 就是 B。"""
     model = read_markdown(
         BY_CHAPTER + "# 一\n\n$$a$$ {#eq-1}\n\n# 附录B 证明\n\n$$b$$ {#eq-2}\n"
     )
@@ -88,16 +88,21 @@ def test_written_label_wins_over_automatic_letter(template: Path, tmp_path: Path
     assert numbers == ["（1-1）", "（B-1）"]
 
 
-def test_unlabelled_appendix_gets_letters_in_order(template: Path, tmp_path: Path) -> None:
-    model = read_markdown(
-        BY_CHAPTER + "# 一\n\n$$a$$ {#eq-1}\n\n# 附录 实验数据\n\n$$b$$ {#eq-2}\n\n"
-        "# 附录 补充\n\n$$c$$ {#eq-3}\n"
-    )
-    numbers = _write(model, template, tmp_path, "auto",
-                     equation_number_format="（{c}-{n}）",
-                     appendix_equation_number_format="（{c}-{n}）")
+def test_unlabelled_appendix_with_equation_fails_instead_of_inventing_letters(
+    template: Path, tmp_path: Path,
+) -> None:
+    """没写标识就不编号：A、B、C 是作者写的，不是工具补的。"""
+    from md_to_word.writer import UnsupportedFeature
 
-    assert numbers == ["（1-1）", "（A-1）", "（B-1）"]
+    model = read_markdown(
+        BY_CHAPTER + "# 一\n\n$$a$$ {#eq-1}\n\n# 附录 实验数据\n\n$$b$$ {#eq-2}\n"
+    )
+    with pytest.raises(UnsupportedFeature, match="附录标题没写标识|appendix heading has no label"):
+        write_docx(
+            model, template, tmp_path / "auto.docx",
+            equation_number_format="（{c}-{n}）",
+            appendix_equation_number_format="（{c}-{n}）",
+        )
 
 
 def test_english_appendix_title_and_format(template: Path, tmp_path: Path) -> None:
@@ -158,39 +163,19 @@ def test_appendix_format_needs_a_serial_number() -> None:
         parse_format(PRESET + "附录公式编号格式：（附{c}-）\n")
 
 
-def test_english_unlabelled_appendix_does_not_capture_ordinary_words(template: Path, tmp_path: Path) -> None:
-    """`# Appendix Raw Data` / `One` / `in Detail` / `For Proof` 里的首词不是附录字母编号，不能抓成 Raw/One/in/For。"""
-    model = read_markdown(
-        '---\ncrossref:\n  chapters: true\n---\n\n'
-        "# Introduction\n\n$$a$$ {#eq-1}\n\n"
-        "# Appendix Raw Data\n\n$$b$$ {#eq-2}\n\n"
-        "# Appendix One\n\n$$c$$ {#eq-3}\n\n"
-        "# Appendix in Detail\n\n$$d$$ {#eq-4}\n\n"
-        "# Appendix IV Proof\n\n$$e$$ {#eq-5}\n\n"
-        "# 附录B—补充推导\n\n$$f$$ {#eq-6}\n"
-    )
-    numbers = _write(
-        model,
-        template,
-        tmp_path,
-        "en_words",
-        equation_number_format="({c}.{n})",
-        appendix_equation_number_format="(App {c}.{n})",
-    )
-    assert numbers == ["(1.1)", "(App A.1)", "(App B.1)", "(App C.1)", "(App IV.1)", "(App B.1)"]
+def test_appendix_words_are_not_read_as_labels() -> None:
+    """`Appendix Raw Data` / `One` / `in Detail` / `Appendixes` 的首词不是标识。"""
+    from md_to_word.model.numbering import appendix_label
 
-
-def test_appendixes_word_is_not_misread_as_suffix_label(template: Path, tmp_path: Path) -> None:
-    """`# Appendixes` 不能把结尾的 `es` 抓成附录编号 `{c}=es`。"""
-    model = read_markdown(
-        '---\ncrossref:\n  chapters: true\n---\n\n# Intro\n\n$$a$$ {#eq-1}\n\n# Appendixes\n\n$$b$$ {#eq-2}\n'
-    )
-    numbers = _write(
-        model,
-        template,
-        tmp_path,
-        "appendixes",
-        equation_number_format="({c}.{n})",
-        appendix_equation_number_format="(App {c}.{n})",
-    )
-    assert numbers == ["(1.1)", "(2.1)"]
+    for title in (
+        "Appendix Raw Data",
+        "Appendix One",
+        "Appendix in Detail",
+        "Appendix For Proof",
+        "附录 实验数据",
+    ):
+        assert appendix_label(title) == "", title
+    # `Appendixes` 不是附录标题，连标识都没有（按普通章处理）
+    assert appendix_label("Appendixes") is None
+    assert appendix_label("Appendix IV Proof") == "IV"
+    assert appendix_label("附录B—补充推导") == "B"

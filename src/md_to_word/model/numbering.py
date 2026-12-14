@@ -31,13 +31,6 @@ def appendix_label(title: str) -> str | None:
     return ident
 
 
-def serial_label(serial: int) -> str:
-    """附录标题没写标识时按出现顺序给 A、B、C…；超过 Z 就退回数字，不编造字母组合。"""
-    if 1 <= serial <= 26:
-        return chr(ord("A") + serial - 1)
-    return str(serial)
-
-
 _CN_DIGITS = {
     "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
     "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
@@ -92,6 +85,10 @@ class EquationNumberingError(ValueError):
         self.label = label
 
 
+class AppendixLabelMissing(ValueError):
+    """附录里有带标签的公式，但附录标题没写标识，`{c}` 取不到前缀。"""
+
+
 def collect_equation_numbers(
     blocks, *, chaptered: bool, appendix_chaptered: bool
 ) -> dict[str, tuple[str, int, bool]]:
@@ -103,8 +100,7 @@ def collect_equation_numbers(
     numbers: dict[str, tuple[str, int, bool]] = {}
     seen_h1 = False
     chapter = 0  # 正文章号：只数正文章，附录不占号
-    appendix_serial = 0  # 附录序号：标题没写标识时按它给 A、B、C…
-    prefix = "1"  # 当前公式的前缀：正文章号或附录标识
+    prefix: str | None = "1"  # 当前公式的前缀：正文章号或附录标识
     index = 0
     in_appendix = False
     for block in blocks:
@@ -117,13 +113,16 @@ def collect_equation_numbers(
                 if chaptered:
                     prefix, index = str(chapter), 0
             else:
-                appendix_serial += 1
                 in_appendix = True
                 if appendix_chaptered:
-                    prefix, index = label or serial_label(appendix_serial), 0
+                    # 没写标识就不编号：不替作者补 A、B、C。等真的遇到带标签的
+                    # 公式再失败——附录里没有公式时，标识本来也不需要。
+                    prefix, index = (label or None), 0
         elif isinstance(block, Equation) and block.label:
             if chaptered and not seen_h1 and not in_appendix:
                 raise EquationNumberingError(block.label)
+            if in_appendix and appendix_chaptered and prefix is None:
+                raise AppendixLabelMissing()
             index += 1
-            numbers[block.label] = (prefix, index, in_appendix)
+            numbers[block.label] = (prefix or "", index, in_appendix)
     return numbers

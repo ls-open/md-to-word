@@ -81,7 +81,11 @@ from md_to_word.model.document import (
     SectionBreak, Strikethrough,
     Strong, Subscript, Superscript, Table, Toc, Underline, Citation, CrossRef,
 )
-from md_to_word.model.numbering import EquationNumberingError, collect_equation_numbers
+from md_to_word.model.numbering import (
+    AppendixLabelMissing,
+    EquationNumberingError,
+    collect_equation_numbers,
+)
 
 # 列表缩进（twips，1 英寸 = 1440）：每层左缩进 0.5 英寸，编号悬挂 0.25 英寸。
 # 引用块里的列表整体再右移一个正文缩进，免得和引用正文左对齐、看不出从属关系。
@@ -277,6 +281,10 @@ class _Writer:
             raise UnsupportedFeature(t(
                 "writer.equation_before_first_heading", self.lang, label=exc.label,
             )) from exc
+        except AppendixLabelMissing:
+            raise UnsupportedFeature(
+                t("writer.appendix_label_missing", self.lang)
+            ) from None
         blocks = self.model.blocks
         for index, block in enumerate(blocks):
             self.block(block)
