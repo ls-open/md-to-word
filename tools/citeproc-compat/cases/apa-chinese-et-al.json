@@ -1,0 +1,41 @@
+{
+  "name": "apa-chinese-et-al",
+  "style": "apa",
+  "locale": "en-US",
+  "bibliography": false,
+  "items": [
+    {
+      "id": "wang-zh",
+      "type": "article-journal",
+      "title": "中文文献",
+      "author": [
+        {"family": "王", "given": "伟"},
+        {"family": "李", "given": "娜"},
+        {"family": "余", "given": "隋怀"}
+      ],
+      "container-title": "机械工程学报",
+      "volume": "60",
+      "issue": "12",
+      "page": "45-58",
+      "issued": {"date-parts": [[2024]]}
+    },
+    {
+      "id": "wang-en",
+      "type": "article-journal",
+      "title": "A Chinese-authored English paper",
+      "author": [
+        {"family": "王", "given": "伟"},
+        {"family": "李", "given": "娜"},
+        {"family": "余", "given": "隋怀"}
+      ],
+      "container-title": "Journal of Examples",
+      "volume": "7",
+      "page": "1-12",
+      "issued": {"date-parts": [[2023]]}
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "wang-zh"}]},
+    {"items": [{"id": "wang-en"}]}
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "springer-chinese-et-al",
+  "style": "springer-basic-author-date",
+  "locale": "en-US",
+  "bibliography": false,
+  "items": [
+    {
+      "id": "wang2024",
+      "type": "article-journal",
+      "title": "中文文献",
+      "author": [
+        {"family": "王", "given": "伟"},
+        {"family": "李", "given": "娜"},
+        {"family": "余", "given": "隋怀"}
+      ],
+      "container-title": "机械工程学报",
+      "volume": "60",
+      "issue": "12",
+      "page": "45-58",
+      "issued": {"date-parts": [[2024]]},
+      "language": "zh-CN"
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "wang2024"}]}
+  ]
+}

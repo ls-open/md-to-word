@@ -318,6 +318,18 @@ def test_cjk_et_al_has_no_space_before_deng() -> None:
     assert text == "(王等, 2024)", text
 
 
+def test_cjk_name_with_english_et_al_keeps_the_space() -> None:
+    """中文作者遇到英文 `et al.`（Springer 这类样式）仍要空格：`王 et al.`。"""
+    bib = (
+        "@article{w, author={王, 伟 and 李, 娜 and 余, 隋怀}, title={中文文献}, "
+        "journal={机械工程学报}, year={2024}, language={zh-CN}}"
+    )
+    engine = CitationEngine(bib, CSL / "springer-basic-author-date.csl", lang="zh")
+    engine.reserve(["w"])
+    text = "".join(segment[0] for segment in engine.cite([("w", "")]))
+    assert text == "(王 et al. 2024)", text
+
+
 SAME_SURNAME_BIB = """
 @article{liming, author={Li, Ming}, title={Gamma}, journal={J}, year={2021}}
 @article{lichaoyang, author={Li, Chaoyang}, title={Delta}, journal={J}, year={2023}}

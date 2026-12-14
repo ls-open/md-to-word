@@ -1785,8 +1785,10 @@ class Name(CitationStylesElement, Formatted, Affixed, Delimited):
                 else:
                     head = self.join(output, delimiter)
                     # 中文「王等」之间不加空格；西文「Smith et al.」要空格。
+                    # 判据是 et-al 术语本身：中文作者遇到英文 `et al.`（Springer
+                    # 这类样式）仍然要空格，不能只看姓名。
                     # `et-al-use-first="0"`：名单为空，不能再补一个分隔符
-                    seam = '' if last_cjk else ' '
+                    seam = '' if last_cjk and _is_cjk_text(et_al) else ' '
                     text = head + seam + et_al if head else et_al
             elif and_ is not None and len(output) > 1:
                 text = self.join(output[:-1], ', ')
