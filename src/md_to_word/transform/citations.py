@@ -108,7 +108,7 @@ class CitationEngine:
         # 几毫秒。原先每次试探渲染都重建一遍，reserve() 的耗时基本都是它。
         self._source = CiteProcJSON(self.entries)
         self._name_sources: dict[tuple, CiteProcJSON] = {}
-        self._cloned_styles: dict[int, CitationStylesStyle] = {}
+        self._cloned_styles: dict[tuple[int, int], CitationStylesStyle] = {}
         self._bibliography = CitationStylesBibliography(
             style, self._source, formatter.segments
         )
@@ -117,6 +117,12 @@ class CitationEngine:
         self._order: list[str] = []          # 首次引用顺序（数字制就用它）
         self._by_key = {entry["id"]: entry for entry in self.entries}
         style_text = Path(csl_path).read_text(encoding="utf-8")
+        cite_start = style_text.find("<citation")
+        cite_end = style_text.find("</citation>")
+        self._citation_names_count = (
+            len(re.findall(r"<names\b", style_text[cite_start:cite_end]))
+            if cite_start >= 0 and cite_end > cite_start else 0
+        )
         self._number_prefix, self._number_suffix, has_citation_number = _number_affixes(style_text)
         tag = re.search(r"<bibliography\b[^>]*>", style_text)
         self._first_field_column = has_citation_number or bool(tag and 'second-field-align' in tag.group(0))
@@ -217,29 +223,64 @@ class CitationEngine:
                     for key, variant in resolve_given_variants(group, self._by_key, initials_only=self._initials_only).items():
                         self._variants[key] = variant
 
-        if self._add_names:
-            for group in groups({k: segments_text(self._render_single(k, self._variant(k))) for k in cited}):
-                best = 0
-                for extra in range(1, max_extra_names([self._by_key[k] for k in group]) + 1):
-                    shown = len({
-                        segments_text(self._render_single(
-                            k,
-                            Variant(
-                                extra_names=extra,
-                                initials=self._variant(k).initials,
-                                full_names=self._variant(k).full_names,
-                            ),
-                        ))
+        if self._add_givenname and not self._rule_names:
+            # by-cite：首位作者同名时，CSL 要求继续把第 2、3…位作者展开成全名，
+            # 直到这组引用能分开。逐位尝试，取第一个能让全组都不同的位次。
+            pending = groups({
+                k: segments_text(self._render_single(k, self._variant(k)))
+                for k in cited
+            })
+            for group in pending:
+                max_names = max(
+                    len(self._by_key[k].get("author") or self._by_key[k].get("editor") or [])
+                    for k in group
+                )
+                for index in range(1, max_names):
+                    variant = Variant(full_given_at=index)
+                    texts = {
+                        k: segments_text(self._render_single(k, variant))
                         for k in group
-                    })
-                    if shown == len(group):
-                        best = extra
+                    }
+                    if len(set(texts.values())) == len(group):
+                        for k in group:
+                            self._variants[k] = variant
                         break
-                if best:
+
+        if self._add_names:
+            names_count = max(self._citation_names_count, 1)
+            for group in groups({k: segments_text(self._render_single(k, self._variant(k))) for k in cited}):
+                chosen: tuple[int, int] | None = None
+                max_extra = max_extra_names([self._by_key[k] for k in group])
+                for extra in range(1, max_extra + 1):
+                    for names_index in range(names_count):
+                        shown = len({
+                            segments_text(self._render_single(
+                                k,
+                                Variant(
+                                    extra_names=extra,
+                                    names_index=names_index,
+                                    initials=self._variant(k).initials,
+                                    full_names=self._variant(k).full_names,
+                                    full_given_at=self._variant(k).full_given_at,
+                                ),
+                            ))
+                            for k in group
+                        })
+                        if shown == len(group):
+                            chosen = (extra, names_index)
+                            break
+                    if chosen is not None:
+                        break
+                if chosen is not None:
+                    extra, names_index = chosen
                     for key in group:
                         base = self._variant(key)
                         self._variants[key] = Variant(
-                            extra_names=best, initials=base.initials, full_names=base.full_names
+                            extra_names=extra,
+                            names_index=names_index,
+                            initials=base.initials,
+                            full_names=base.full_names,
+                            full_given_at=base.full_given_at,
                         )
 
         remaining = groups({k: segments_text(self._render_single(k, self._variant(k))) for k in cited})
@@ -423,7 +464,7 @@ class CitationEngine:
         """
         style = self._style
         if variant.extra_names and not suppress_author:
-            style = self._cloned_style(variant.extra_names)
+            style = self._cloned_style(variant)
         bibliography = (
             self._bibliography if suppress_author
             else CitationStylesBibliography(
@@ -445,28 +486,33 @@ class CitationEngine:
 
     def _source_for(self, key: str, variant: Variant):
         """这条引用用的条目源；补首字母/展开全名的条目副本各建一次。"""
-        if not (variant.initials or variant.full_names):
+        if not (variant.initials or variant.full_names
+                or variant.full_given_at is not None):
             return self._source
-        cache_key = (key, self._initials_all, variant.full_names)
+        cache_key = (key, self._initials_all, variant.initials,
+                     variant.full_names, variant.full_given_at)
         source = self._name_sources.get(cache_key)
         if source is None:
             entries = with_names(
                 self.entries, key, initials_all=self._initials_all,
                 full=variant.full_names, mark=self._initialize_with,
                 hyphen=self._initialize_with_hyphen,
+                add_initials=variant.initials,
+                full_given_at=variant.full_given_at,
             )
             source = self._name_sources[cache_key] = CiteProcJSON(entries)
         return source
 
-    def _cloned_style(self, extra_names: int):
+    def _cloned_style(self, variant: Variant):
         """`et-al-use-first` 改过的样式副本；同一形态只解析一次。"""
-        style = self._cloned_styles.get(extra_names)
+        key = (variant.extra_names, variant.names_index)
+        style = self._cloned_styles.get(key)
         if style is None:
             style = CitationStylesStyle(
-                str(self._cloner.path(Variant(extra_names=extra_names))),
+                str(self._cloner.path(variant)),
                 locale=self._style_locale,
             )
-            self._cloned_styles[extra_names] = style
+            self._cloned_styles[key] = style
         return style
 
     @contextmanager
