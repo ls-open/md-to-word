@@ -7,7 +7,7 @@ page number in the top-right header, five heading levels, and a three-line table
 ```bash
 md-to-word paper.md -o paper.docx --preset en-apa-student
 # or, from the repository root:
-bash scripts/export.sh demo/06_apa_student/paper.md -o /tmp/apa.docx
+bash scripts/export.sh demo/06_apa_student/paper.md -o /tmp/apa.docx --preset en-apa-student
 ```
 
 `paper.docx` / `.pdf` / `page-*.png` are the compiled deliverable and its pages, rendered by Word.
