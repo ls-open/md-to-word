@@ -7,6 +7,8 @@ build/
 dist/
 uv.lock
 .ruff_cache/
+.coverage
+htmlcov/
 ~$*
 .obsidian/
 

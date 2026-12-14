@@ -57,11 +57,13 @@ mcp = [
 ]
 test = [
     "pytest>=7.0",
+    "pytest-cov>=5.0",
     "mcp>=1.0.0",
 ]
 all = [
     "mcp>=1.0.0",
     "pytest>=7.0",
+    "pytest-cov>=5.0",
 ]
 
 [project.scripts]
