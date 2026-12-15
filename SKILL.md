@@ -62,7 +62,7 @@ these are the ones that come up in almost every document:
 | `%% Abstract Title …` / `%% 摘要标题 …` | the "Abstract" heading |
 | `%% Abstract …` / `%% 摘要 …` | abstract body |
 | `%% Keywords …` / `%% 关键词 …` | keywords |
-| `%% Table Caption …` / `%% 表题 …` | caption above a table |
+| `%% Table Caption …` / `%% 表格题注 …` | caption above a table |
 | `%% Table Note …` / `%% 表注 …` | note below a table |
 | `%% Image Caption …` / `%% 图片题注 …` | caption for a figure |
 | `%% References Title …` / `%% 参考文献标题 …` | the bibliography heading |

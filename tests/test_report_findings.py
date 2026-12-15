@@ -48,7 +48,7 @@ def test_unclosed_fence_does_not_cascade(tmp_path):
         "|:--|:--|\n"
         "| 增长率 | -7.09% |\n"
         "\n"
-        "%% 表题 **表 1** 测试\n"
+        "%% 表格题注 **表 1** 测试\n"
         "\n"
         "正文里 71% 的样本。\n"
     )

@@ -20,7 +20,7 @@ from md_to_word.config import (
     resolve_preset_path,
 )
 from md_to_word.i18n import t
-from md_to_word.spec.constants import STYLE_CN, STYLE_EN, STYLE_MAP, YAML_KEYS
+from md_to_word.spec.constants import STYLE_CANONICAL, YAML_KEYS
 from md_to_word.spec.presets import list_available_presets
 from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
 from md_to_word.utils.pdf_figure import PDF_SUFFIX, RASTER_SUFFIXES
@@ -53,21 +53,15 @@ def _sha256(path: Path) -> str:
 
 
 def style_pairs() -> list[dict[str, str]]:
-    """样式词表：每个 Word 样式取中英两个名字，按词表声明顺序。
+    """样式词表：每个样式只给中英两个正典名，按词表声明顺序。
 
-    同一目标有多个别名（`表题` / `表格题注` / `表名` 都指向 Table Caption），
-    契约里只给一个正典写法，避免 Agent 以为有几种不同样式。
+    这里列出的每个名字都是稿件/格式文件可直接写的合法输入，不给已经删除的
+    同义写法或内部样式名——Agent 从契约里抄出来的名字必须能直接用。
     """
-    # 正典名以 `STYLE_CN` / `STYLE_EN` 为准：`STYLE_MAP` 里第一个中文别名不一定是
-    # 报错与文档使用的那个（Table Caption 的第一个别名曾给出「表格题注」，而正典是「表题」）。
-    pairs: list[dict[str, str]] = []
-    for target in dict.fromkeys(STYLE_MAP.values()):
-        pairs.append({
-            "style": target,
-            "zh": STYLE_CN.get(target, target),
-            "en": STYLE_EN.get(target, target),
-        })
-    return pairs
+    return [
+        {"style": en, "zh": zh, "en": en}
+        for _target, (zh, en) in STYLE_CANONICAL.items()
+    ]
 
 
 def style_names(ascii_only: bool) -> list[str]:

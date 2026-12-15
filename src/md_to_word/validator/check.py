@@ -148,7 +148,7 @@ class ValidationReport:
 def caption_adjacency_issues(md_text: str, lang: str = "zh") -> list[tuple[int, str]]:
     """题注是否紧邻其实体（表格/图片）——孤立题注在成稿里很明显，提醒即可。
 
-    题注是独立段落（`%% 表题 …` / `%% 图片题注 …`），所以"紧邻"要跨过空行与表注：
+    题注是独立段落（`%% 表格题注 …` / `%% 图片题注 …`），所以"紧邻"要跨过空行与表注：
     中间只要夹了一句正文，就认为断开。
     """
     masked = mask_code(md_text)
@@ -1264,8 +1264,8 @@ def validate_manuscript(
             )
 
     # 14d. 文献区标题：列表是引擎生成的，标题得稿子里用 `%% 参考文献标题` 写。
-    # 认名字走词表：`参考文献标题` / `References Title` / `Bibliography Title` 都指向
-    # 同一个样式。写成中文字面量正则，英文稿写了 `%% References Title …` 照样被提醒
+    # 认名字走词表：中文 `参考文献标题` 与英文 `References Title` 都指向同一个样式。
+    # 写成中文字面量正则，英文稿写了 `%% References Title …` 照样被提醒
     # 「没写抬头」——而让他补的正是他已经写了的那一行，按提示改也清不掉。
     if isinstance(fm_data, dict) and fm_data.get("bibliography"):
         # 插点只在正文里算：YAML block scalar 里的 `%% 参考文献标题` 不是样式行。

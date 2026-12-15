@@ -48,7 +48,7 @@ TEMPLATES = {
             "intro_heading": "章节标题：黑体/Times New Roman 三号(16pt) · 加粗 · 居中 · 行距1.5倍 · 段前18磅 / 段后12磅 · 与下段同页(防孤行)",
             "body": "正文段落：宋体/Times New Roman 小四(12pt) · 两端对齐 · 行距1.5倍 · 首行缩进2字符 · 段前0磅 / 段后0磅",
             "equation": "数学公式：原生 Office Open XML (OMML) 矢量公式 · 居中对齐 · 编号 (#eq-1) 严格靠右对齐 · 双击直接编辑",
-            "table_caption": "表题：宋体/Times New Roman 五号(10.5pt) · 加粗 · 居中 · 行距1.5倍 · 段前6磅 / 段后6磅 · 与下段同页",
+            "table_caption": "表格题注：宋体/Times New Roman 五号(10.5pt) · 加粗 · 居中 · 行距1.5倍 · 段前6磅 / 段后6磅 · 与下段同页",
             "table": "表格网格：标准三线表(顶线1.5磅/底线1.5磅/表头线0.75磅) · 表头加粗居中 · 单元格垂直居中 · 跨页自动重复表头",
             "table_note": "表注：宋体/Times New Roman 小五(9pt) · 居中 · 行距1.0倍 · 段前0磅 / 段后6磅",
             "conclusion_heading": "结论标题：黑体/Times New Roman 三号(16pt) · 加粗 · 居中 · 行距1.5倍 · 段前18磅 / 段后12磅 · 与下段同页",
@@ -156,7 +156,7 @@ TEMPLATES = {
             "intro_heading": "章节标题：黑体/Times New Roman 三号(16pt) · 加粗 · 居中 · 品牌色#1F4E79 · 行距1.5倍 · 段前18磅 / 段后12磅 · 与下段同页",
             "body": "正文段落：宋体/Times New Roman 小四(12pt) · 两端对齐 · 行距1.5倍 · 首行不缩进(0字符) · 段前0磅 / 段后6磅(现代报告段落间距)",
             "equation": "数学公式：原生 OMML 矢量数学公式 · 居中对齐 · 编号 (#eq-1) 靠右对齐 · 状态转移优化方程",
-            "table_caption": "表题：宋体/Times New Roman 五号(10.5pt) · 加粗 · 居中 · 行距1.5倍 · 段前6磅 / 段后6磅 · 与下段同页",
+            "table_caption": "表格题注：宋体/Times New Roman 五号(10.5pt) · 加粗 · 居中 · 行距1.5倍 · 段前6磅 / 段后6磅 · 与下段同页",
             "table": "全网格商务数据表：顶底线0.75磅 · 内部网格线0.5磅 · 单元格文字垂直居中 · 跨页自动重复表头",
             "table_note": "表注：宋体/Times New Roman 小五(9pt) · 居中 · 行距1.0倍 · 段前0磅 / 段后6磅",
             "conclusion_heading": "结论标题：黑体/Times New Roman 三号(16pt) · 加粗 · 居中 · 品牌色#1F4E79 · 行距1.5倍 · 段前18磅 / 段后12磅 · 与下段同页",
@@ -210,7 +210,7 @@ TEMPLATES = {
             "intro_heading": "章节标题：Times New Roman 14pt · 加粗 · 左对齐 · 段前18磅 / 段后6磅 · 与下段同页",
             "body": "正文段落：Times New Roman 12pt · 两端对齐 · 1.5倍行距 · 首行不缩进 · 段前0磅 / 段后6磅",
             "equation": "数学公式：原生 OMML 矢量公式 · 居中对齐 · 编号 (#eq-1) 靠右对齐 · 双击直接编辑",
-            "table_caption": "表题：Times New Roman 11pt · 加粗 · 左对齐 · 段前6磅 / 段后6磅 · 与下段同页",
+            "table_caption": "表格题注：Times New Roman 11pt · 加粗 · 左对齐 · 段前6磅 / 段后6磅 · 与下段同页",
             "table": "表格网格：标准三线表(顶线1磅/底线1磅/表头线0.5磅) · 居中 · 跨页自动重复表头",
             "table_note": "表注：Times New Roman 10pt · 左对齐 · 段前0磅 / 段后6磅",
             "conclusion_heading": "结论标题：Times New Roman 14pt · 加粗 · 左对齐 · 段前18磅 / 段后6磅 · 与下段同页",
@@ -257,7 +257,7 @@ def _assemble_markdown(
     title_tag = "%% Title" if is_en else "%% 文档标题"
     abstract_tag = "%% Abstract" if is_en else "%% 摘要"
     keywords_tag = "%% Keywords" if is_en else "%% 关键词"
-    table_cap_tag = "%% Table Caption" if is_en else "%% 表题"
+    table_cap_tag = "%% Table Caption" if is_en else "%% 表格题注"
     table_note_tag = "%% Table Note" if is_en else "%% 表注"
     ref_title = "References" if is_en else (
         "參考文獻" if template_id == "zh-tw-journal" else "参考文献"

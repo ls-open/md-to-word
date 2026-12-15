@@ -216,9 +216,9 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 |:--|:--|:--|
 | Table caption | one line above the table: `%% Table Caption **Table 1** Comparison of methods` | `Table Caption` |
 | Table note | one line below the table: `%% Table Note Note: …` | `Table Note` |
-| Image | `![](path/img.png){width=14cm}` | `Captioned Figure` (`Figure`) |
-| Image (percentage of text block) | `![](path/img.png){width=50%}` | `Captioned Figure` (`Figure`) |
-| Image (vector PDF) | `![](path/fig.pdf){width=14cm}` | `Captioned Figure` (`Figure`) |
+| Image | `![](path/img.png){width=14cm}` | `Figure` |
+| Image (percentage of text block) | `![](path/img.png){width=50%}` | `Figure` |
+| Image (vector PDF) | `![](path/fig.pdf){width=14cm}` | `Figure` |
 | Image caption | one line above or below the image: `%% Image Caption Figure 1 System overview` | `Image Caption` |
 
 - A caption is a **separate paragraph**, not a field attached to the table or image; a leading
@@ -303,7 +303,7 @@ declared stops the export and lists the declared ones.
   line (the built-in presets already do).
 - **Code blocks**: a ``` fence lands in `SourceCode`; the base template already gives it a
   monospace font, zero indentation, single line spacing and left alignment, so **it works without a
-  `Code:` line**; write one only to change size or colour. Inline `` `code` `` uses
+  `SourceCode:` line**; write one only to change size or colour. Inline `` `code` `` uses
   `VerbatimChar`; its font is fixed in the base template as Consolas/宋体 and is **not in the
   format file** — change that character style in Word to alter it.
 - **Footnotes**: write `[^1]` in the body plus `[^1]: the note text`; **nothing has to be declared
@@ -528,10 +528,7 @@ Chinese names are accepted as well (`正文`, `一级标题`, …). `md-to-word 
 every style name in both languages, and the built-in presets (`zh-academic.txt`, `en-nature.txt`)
 show the full spelling in context.
 
-- **Equivalent spellings** (pick whichever you like): `Captioned Figure` = `Figure`,
-  `Code` = `SourceCode`, `Footnote Text` = `Footnote`, `Block Quote` = `Block Text`,
-  `Bibliography Title` = `References Title`. Apart from these and the Chinese column above there
-  are no synonyms; any name outside the table is an error.
+There are no synonyms in either language: any name outside the lists above is an error.
 - Every property and style name also has a Chinese canonical spelling, so the two vocabularies can
   be mixed (`正文：宋体/Times New Roman 小四 行距1.5倍`). Negations must keep the hyphen:
   `not-bold`, `not-italic`. Error messages follow the language of the input.

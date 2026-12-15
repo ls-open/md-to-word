@@ -104,7 +104,7 @@ def test_parameter_combinations_export(
         "# 一 组合\n\n"
         "正文引用 [@ref1]，公式见 @eq-x。脚注[^1]。\n\n"
         f"{FORMULAS[formula]}\n\n"
-        "%% 表题 **表 1** 组合表\n\n"
+        "%% 表格题注 **表 1** 组合表\n\n"
         f"{TABLES[table]}\n\n"
         "%% 表注 注：组合测试。\n\n"
         f"![图]({IMAGE}){width_attr}\n\n"

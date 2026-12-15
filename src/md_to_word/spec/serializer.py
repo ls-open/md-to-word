@@ -15,7 +15,7 @@ from docx.shared import Pt
 
 from md_to_word.spec.constants import (
     ALIGN_ENUM_CN, BORDER_TEXT, DECOR_CONTENT_KEYS, PAGE_NUMBER_FMT, PUNCT_COMPRESSION_CN,
-    TABLE_ALIGN_MAP, TABLE_STYLE_MAP, TABLE_VALIGN_MAP, TABLE_WIDTH_KEYS,
+    STYLE_CN, TABLE_ALIGN_MAP, TABLE_STYLE_MAP, TABLE_VALIGN_MAP, TABLE_WIDTH_KEYS,
 )
 from md_to_word.spec.models import MinLineSpacing, TemplateSpec
 
@@ -23,7 +23,7 @@ from md_to_word.spec.models import MinLineSpacing, TemplateSpec
 # 反查而不是再抄一份——抄一份的话，parser 认了新词、序列化还写旧词，round-trip 就断了。
 _ALIGN_TEXT = ALIGN_ENUM_CN
 def _reverse_first(mapping: dict) -> dict:
-    """值 → 第一次出现的键：词表里中文正典在前、英文别名在后，反查要取中文。"""
+    """值 → 第一次出现的键：词表里中文正典在前、英文写法在后，反查要取中文。"""
     out = {}
     for key, value in mapping.items():
         out.setdefault(value, key)
@@ -148,7 +148,8 @@ def _style_line(style: dict) -> str:
     if "widow_control" in style:
         parts.append("孤行控制" if style["widow_control"] else "取消孤行控制")
 
-    return f"{style['style_name']}：" + " ".join(parts)
+    name = STYLE_CN.get(style['style_name'], style['style_name'])
+    return f"{name}：" + " ".join(parts)
 
 
 def _table_line(table: dict) -> str:

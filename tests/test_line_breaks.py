@@ -75,7 +75,7 @@ def test_two_trailing_spaces_are_the_same_thing(tmp_path: Path) -> None:
 
 def test_plain_lines_stay_separate_paragraphs() -> None:
     """短段落序列是合法的：不写换行标记就各自成段，各自能挂样式。"""
-    document = read_markdown("第一段\n第二段\n%% 表题 **表 1** 题注\n")
+    document = read_markdown("第一段\n第二段\n%% 表格题注 **表 1** 题注\n")
 
     assert [getattr(block, "style", None) for block in document.blocks] == [None, None, "Table Caption"]
 

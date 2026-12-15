@@ -12,7 +12,7 @@
 - 词表里不写中文提示语，只写「这条讲什么」的 key；写法一律 `t(key, lang, ...)`。
 
 语种判定复用 `config.looks_chinese`：数正文汉字占比，跳过 `%%` 样式行。所以同一份
-英文稿不会因为 `%% 表题` 这类词表写法被认成中文稿。
+英文稿不会因为 `%% 表格题注` 这类词表写法被认成中文稿。
 """
 
 from __future__ import annotations
@@ -2366,19 +2366,19 @@ def join_terms(parts, lang: str = "zh") -> str:
     return t("gate.list_sep", lang).join(parts)
 
 
-# 报错里举例用的样式（中文名见 `STYLE_CN`，正典名见 `STYLE_EN`，都从 `STYLE_MAP` 反推）
+# 报错里举例用的样式（中文名见 `STYLE_CN`，英文正典名见 `STYLE_EN`）
 EXAMPLE_STYLES = ("Abstract", "Keywords", "Table Caption", "Table Note", "References Title")
 
 
 def style_name(style: str, lang: str) -> str:
-    """样式名按消息语言回显：英文稿写 `Abstract`，中文稿写「摘要」。
+    """样式名按消息语言回显：英文稿写 `Abstract` / `Figure`，中文稿写「摘要」/「图」。
 
-    词表是唯一真相源（`spec/constants.STYLE_MAP`），这里不抄名字；查不到就原样返回
-    正典名——报错宁可英文，也不能把 Word 内部名印成中文。
+    词表是唯一真相源（`spec/constants.STYLE_CANONICAL`）；传入 Word 内部样式名
+    （如 `Captioned Figure`）时也按消息语言换成对应的正典名，不把内部名直接印出来。
     """
-    from md_to_word.spec.constants import STYLE_CN
+    from md_to_word.spec.constants import STYLE_CN, STYLE_EN
 
-    return STYLE_CN.get(style, style) if lang != "en" else style
+    return STYLE_EN.get(style, style) if lang == "en" else STYLE_CN.get(style, style)
 
 
 def style_examples(lang: str) -> str:

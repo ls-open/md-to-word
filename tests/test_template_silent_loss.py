@@ -278,7 +278,7 @@ def test_decor_note_follows_language(tmp_path):
 def test_a_style_whose_id_is_machine_generated_is_still_found(tmp_path):
     """`styleId` 是 Word 自动生成的那种（`a17` 之类）、名字才是 `Table Caption`，也要认出来。
 
-    以前 `by_id` 只按 `styleId` 建索引，这条样式会**静默消失**：草稿里既没有「表题」那一行，
+    以前 `by_id` 只按 `styleId` 建索引，这条样式会**静默消失**：草稿里既没有「表格题注」那一行，
     也不在任何一份"需确认"清单里。Word 里改过样式的模板经常长这样——样式 ID 一旦被 Word
     重排过就不再等于名字。
     """
@@ -299,7 +299,7 @@ def test_a_style_whose_id_is_machine_generated_is_still_found(tmp_path):
 
     text, _, _ = _build_draft(Ref(tweaked, "zh"), "zh")
 
-    assert any(line.startswith("表题：") for line in text.splitlines()), text
+    assert any(line.startswith("表格题注：") for line in text.splitlines()), text
 
 
 def test_a_mapped_style_is_not_reported_as_unmapped(tmp_path):

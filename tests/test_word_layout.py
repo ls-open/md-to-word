@@ -80,7 +80,7 @@ def test_a_long_table_repeats_its_header_and_keeps_every_row(tmp_path: Path) -> 
     manuscript = tmp_path / "table.md"
     manuscript.write_text(
         "# 一 长表\n\n"
-        "%% 表题 **表 1** 跨页长表\n\n"
+        "%% 表格题注 **表 1** 跨页长表\n\n"
         f"| 表头行号 | 表头数值 | 表头说明 | 表头附注 |\n|:--|--:|:--|:--|\n{body}\n\n"
         "%% 表注 注：长表用于验证跨页表头。\n",
         encoding="utf-8",

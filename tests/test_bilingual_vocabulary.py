@@ -123,3 +123,40 @@ def test_spec_level_setting_parses_identically(name: str) -> None:
 def test_uncommitted_synonyms_are_rejected(text: str) -> None:
     with pytest.raises(ValueError):
         parse_format(text)
+
+REMOVED_STYLE_ALIASES = (
+    "论文标题", "表名", "表题", "图名", "图题",
+    "Captioned Figure", "Code", "Footnote Text", "Block Quote", "Bibliography Title",
+)
+
+
+def test_style_vocabulary_has_exactly_one_chinese_and_one_english_name() -> None:
+    from md_to_word.spec.constants import STYLE_CANONICAL, STYLE_CN, STYLE_EN, STYLE_MAP
+
+    expected = {}
+    for target, (zh, en) in STYLE_CANONICAL.items():
+        assert zh in STYLE_MAP and en in STYLE_MAP
+        assert STYLE_MAP[zh] == STYLE_MAP[en] == target
+        assert STYLE_CN[target] == zh
+        assert STYLE_EN[target] == en
+        expected[zh] = target
+        expected[en] = target
+    assert STYLE_MAP == expected
+    assert len(STYLE_MAP) == 2 * len(STYLE_CANONICAL)
+    assert not (set(REMOVED_STYLE_ALIASES) & set(STYLE_MAP))
+
+
+@pytest.mark.parametrize("alias", REMOVED_STYLE_ALIASES)
+def test_removed_style_aliases_are_rejected_in_format(alias: str) -> None:
+    with pytest.raises(ValueError):
+        parse_format(f"{alias}: 宋体 五号 居中\n")
+
+
+@pytest.mark.parametrize("alias", [
+    "论文标题", "表名", "表题", "图名", "图题",
+    "Captioned Figure", "Code", "Block Quote", "Bibliography Title",
+])
+def test_removed_style_aliases_are_rejected_in_manuscript(alias: str) -> None:
+    from md_to_word.preprocessor.blocks import style_line_issues
+
+    assert style_line_issues(f"%% {alias} 内容\n")

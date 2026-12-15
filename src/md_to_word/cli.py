@@ -122,7 +122,7 @@ Machine-readable contract (for agents): md-to-word --contract --json
 2. 一行一段；要给某一段指定样式，在行首写 `%% 样式名 内容`（一行即一段，没有闭合符号）：
        %% 摘要标题 摘要
        %% 摘要 本文提出……
-       %% 表题 **表 1** 各方案对照
+       %% 表格题注 **表 1** 各方案对照
        %% 图片题注 图 1 系统架构
 3. 带编号公式写 `$$公式$$ {{#eq-标签}}`，正文用 `@eq-标签` 引用。
    文献用 `[@key]`，在 YAML 里写 `bibliography: refs.bib` 与 `csl: apa.csl`。

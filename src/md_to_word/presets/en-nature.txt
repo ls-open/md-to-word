@@ -30,7 +30,7 @@ Body Text: Times New Roman 12pt not-bold not-italic justify line-spacing 1.5 spa
 First Paragraph: Times New Roman 12pt not-bold not-italic justify line-spacing 1.5 space-before 0pt space-after 6pt indent 0
 Normal: Times New Roman 12pt not-bold not-italic justify line-spacing 1.5 space-before 0pt space-after 6pt indent 0
 Block Text: Times New Roman 11pt not-bold not-italic justify line-spacing 1.5 space-before 0pt space-after 6pt indent 0 left-indent 2chars
-Code: Consolas 10pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+SourceCode: Consolas 10pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 Footnote: Times New Roman 9pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 
 Compact: Times New Roman 10pt not-bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0

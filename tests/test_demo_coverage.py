@@ -35,7 +35,7 @@ COVERAGE = {
     "分页符": r"\{\{<\s*pagebreak",
     "脚注": r"\[\^",
     "图片与题注": r"^%%\s*(图片题注|Image Caption)",
-    "表题": r"^%%\s*(表题|Table Caption)",
+    "表格题注": r"^%%\s*(表格题注|Table Caption)",
     "表注": r"^%%\s*(表注|Table Note)",
     "公式编号": r"\$\$.*\{#eq-",
     "交叉引用": r"@eq-",

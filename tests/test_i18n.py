@@ -1,7 +1,7 @@
 """面向用户的消息双语。
 
 判据不是"每条都有英文"，而是：**同一份稿件，中文用户与英文用户读到的进度与结论
-等价**，且不会因为 `%% 表题` 这类词表写法把英文稿认成中文稿。
+等价**，且不会因为 `%% 表格题注` 这类词表写法把英文稿认成中文稿。
 """
 
 from __future__ import annotations
@@ -84,15 +84,24 @@ def test_style_examples_follow_the_message_language() -> None:
     """报错里举例的样式名跟语言走，且中文名取自 `STYLE_MAP` 而不是手抄。"""
     from md_to_word.i18n import style_examples
 
-    assert style_examples("zh") == "摘要 / 关键词 / 表题 / 表注 / 参考文献标题"
+    assert style_examples("zh") == "摘要 / 关键词 / 表格题注 / 表注 / 参考文献标题"
     assert style_examples("en") == "Abstract / Keywords / Table Caption / Table Note / References Title"
+
+
+def test_style_name_uses_canonical_language_spelling() -> None:
+    from md_to_word.i18n import style_name
+
+    assert style_name("Captioned Figure", "en") == "Figure"
+    assert style_name("Footnote Text", "en") == "Footnote"
+    assert style_name("Captioned Figure", "zh") == "图"
+    assert style_name("Footnote Text", "zh") == "脚注"
 
 
 def test_language_follows_the_manuscript() -> None:
     assert resolve_lang("这是一份中文稿件。") == "zh"
     assert resolve_lang("This is an English manuscript.") == "en"
     # 英文稿里出现中文样式名（词表写法）不算中文稿
-    assert resolve_lang("%% 表题 Table 1\n\n# Introduction\n\nEnglish body.\n") == "en"
+    assert resolve_lang("%% 表格题注 Table 1\n\n# Introduction\n\nEnglish body.\n") == "en"
     # 公式标签（{#eq-1}）是结构，不是正文：公式很多的中文短稿不能因此判成英文
     assert resolve_lang(
         "# 一\n\n$$\\hat{\\beta} = \\frac{a}{b}$$ {#eq-1}\n"

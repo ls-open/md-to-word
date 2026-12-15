@@ -47,7 +47,7 @@ _RE_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")           # 替代文字进 desc
 _RE_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")           # 链接留文字、丢地址
 _RE_LABEL = re.compile(r"\{#[^}]*\}")
 _RE_CITE = re.compile(r"@[\w:.\-]+")                        # 引用键渲染成 [1]
-_RE_STYLE_LINE = re.compile(r"^(\s*)%%\s*\S+", re.MULTILINE)  # `%% 表题 …` 里那个词是指令
+_RE_STYLE_LINE = re.compile(r"^(\s*)%%\s*\S+", re.MULTILINE)  # `%% 表格题注 …` 里那个词是指令
 _RE_UNLISTED_ATTR = re.compile(
     r"^(\s*#{1,6}\s+\S[^\n]*?)\s*\{(?:\.unlisted|不入目录)\}\s*$", re.MULTILINE
 )
@@ -58,7 +58,7 @@ def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tupl
     """原稿里的汉字，产物里一个都不能少。返回 (是否齐全, 缺的字)。
 
     只比汉字：字母数字在公式、文献库、URL 里本来就该变形，比不出结论；汉字是纯内容。
-    也是只查"少"不查"多"——目录、图题、编号都是引擎加上去的。
+    也是只查"少"不查"多"——目录、图片题注、编号都是引擎加上去的。
     """
     wanted = Counter(CJK_RE.findall(_source_content_text(md_path)))
     if not wanted:
