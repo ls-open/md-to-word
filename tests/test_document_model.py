@@ -248,3 +248,9 @@ def test_smart_quotes_close_after_non_text_inlines() -> None:
         nodes = parse_inlines(raw, citation_keys={"a"})
         assert nodes[0] == Text("“"), raw
         assert nodes[-1] == Text("”"), raw
+
+
+def test_yaml_boolean_does_not_coerce_numbers() -> None:
+    """YAML 布尔开关只认真布尔；数字 1/0 不再按 Python 真值兼容。"""
+    model = read_markdown('---\ncrossref:\n  chapters: 1\n---\n\n正文\n')
+    assert model.meta.chapters is False
