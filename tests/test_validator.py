@@ -7,7 +7,7 @@ from md_to_word.validator.check import caption_adjacency_issues
 
 def test_caption_adjacent_above_table():
     md = """
-%% 表题 表 1 样本测试表
+%% 表格题注 表 1 样本测试表
 
 | 列 1 | 列 2 |
 |---|---|
@@ -23,7 +23,7 @@ def test_caption_adjacent_below_table():
 |---|---|
 | A | B |
 
-%% 表题 表 1 样本测试表
+%% 表格题注 表 1 样本测试表
 """
     issues = caption_adjacency_issues(md)
     assert len(issues) == 0
@@ -31,7 +31,7 @@ def test_caption_adjacent_below_table():
 
 def test_orphaned_table_caption_fails():
     md = """
-%% 表题 表 1 孤立的表格题注
+%% 表格题注 表 1 孤立的表格题注
 
 这里是一段毫无表格相伴的正文内容……
 
@@ -103,7 +103,7 @@ def test_table_with_multiline_table_note_passes():
 
 %% 表注 注1：数据来源于基准测试环境； 注2：判定以各家默认导出为准； 注3：多行统计显著性 P < 0.01； 注4：补充说明细节； 注5：置信区间分析。
 
-%% 表题 表 1 主流方案特性对照表
+%% 表格题注 表 1 主流方案特性对照表
 """
     issues = caption_adjacency_issues(md)
     assert len(issues) == 0

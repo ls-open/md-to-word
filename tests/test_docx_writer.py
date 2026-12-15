@@ -639,7 +639,7 @@ def test_table_caption_stays_with_its_table_without_the_declaration(tmp_path: Pa
     """题注与表不能分页：这是版式底线，不靠「表格题注」那行写不写「与下段同页」。
 
     Word 只有「与下段同页」一个方向，所以给这一对里的**前一件**补：表格题注在上，补题注段；
-    图片题注在下，补图片段。格式文件没声明时也得补，否则表题留在上一页、表格自己翻过去。
+    图片题注在下，补图片段。格式文件没声明时也得补，否则表格题注留在上一页、表格自己翻过去。
     """
     from lxml import etree
 
@@ -665,9 +665,9 @@ def test_table_caption_stays_with_its_table_without_the_declaration(tmp_path: Pa
         if (p.find("w:pPr/w:pStyle", ns) is not None
             and p.find("w:pPr/w:pStyle", ns).get(f"{{{ns['w']}}}val") == "TableCaption")
     ]
-    assert caption, "没有找到表题段落"
+    assert caption, "没有找到表格题注段落"
     keep = caption[0].find("w:pPr/w:keepNext", ns)
-    assert keep is not None, "表题段没有 keepNext"
+    assert keep is not None, "表格题注段没有 keepNext"
     ppr = caption[0].find("w:pPr", ns)
     assert list(ppr).index(keep) == 1, "keepNext 必须紧跟 pStyle；追加到末尾 Word 会忽略"
 

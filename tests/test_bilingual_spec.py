@@ -143,11 +143,11 @@ def test_rejection_with_canonical_hints():
         parse_format("正文: 宋体 12磅 行距20磅\n")
 
 
-def test_table_image_caption_key_aliases():
-    """测试表名/图名别名直达 Table Caption / Image Caption。"""
+def test_table_image_caption_canonical_names():
+    """正典中文名直达 Table Caption / Image Caption。"""
     text = """
-表名: 宋体 五号 居中
-图名: 宋体 五号 居中
+表格题注: 宋体 五号 居中
+图片题注: 宋体 五号 居中
 """
     spec = parse_format(text)
     tbl_c = spec.get_style("Table Caption")
@@ -157,6 +157,13 @@ def test_table_image_caption_key_aliases():
     img_c = spec.get_style("Image Caption")
     assert img_c is not None
     assert img_c["style_name"] == "Image Caption"
+
+
+def test_table_image_caption_aliases_are_rejected():
+    """同语言别名不再接受，按未知键名报错。"""
+    for line in ("表题: 宋体 五号 居中\n", "表格题注: 宋体 五号 居中\n表名: 宋体 五号 居中\n"):
+        with pytest.raises(ValueError, match="unknown key|不认识的键名"):
+            parse_format(line)
 
 
 def test_punctuation_compression_defaults_and_overrides():

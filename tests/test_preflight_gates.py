@@ -37,7 +37,7 @@ CASES = {
     "clean": (BASE_YAML, None, False),
     "table_without_style_rows": (
         BASE_YAML
-        + "\n%% 表题 表 1 测试\n| 甲 | 乙 |\n|:--|:--|\n| 1 | 2 |\n",
+        + "\n%% 表格题注 表 1 测试\n| 甲 | 乙 |\n|:--|:--|\n| 1 | 2 |\n",
         ("表格：", "表头："),
         True,
     ),
@@ -119,7 +119,7 @@ def test_visible_issues_warn_instead_of_blocking(tmp_path: Path) -> None:
     manuscript = tmp_path / "m.md"
     manuscript.write_text(
         '---\n---\n\n# 一 引言\n\n### 跳级标题\n\n正文。\n\n'
-        "%% 表题 表 1 测试\n\n正文隔开了题注和表格。\n\n| 甲 | 乙 |\n|:--|:--|\n| 1 | 2 |\n",
+        "%% 表格题注 表 1 测试\n\n正文隔开了题注和表格。\n\n| 甲 | 乙 |\n|:--|:--|\n| 1 | 2 |\n",
         encoding="utf-8",
     )
     requirements = tmp_path / "format.txt"
@@ -248,7 +248,7 @@ def test_style_name_examples_follow_the_manuscript_language(tmp_path: Path) -> N
     zh = "\n".join(_gate_report(tmp_path, "zh"))
 
     assert "Abstract / Keywords / Table Caption / Table Note / References Title" in en
-    assert "摘要 / 关键词 / 表题 / 表注 / 参考文献标题" in zh
+    assert "摘要 / 关键词 / 表格题注 / 表注 / 参考文献标题" in zh
 
 
 def test_gate_language_does_not_change_the_verdict(tmp_path: Path) -> None:
@@ -316,7 +316,6 @@ def _reference_title_report(tmp_path: Path, lang: str, title_line: str | None):
 
 @pytest.mark.parametrize("lang,title_line", [
     ("en", "%% References Title References"),
-    ("en", "%% Bibliography Title References"),   # 词表里的别名
     ("zh", "%% 参考文献标题 参考文献"),
 ])
 def test_reference_section_title_accepts_every_vocabulary_spelling(

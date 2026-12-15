@@ -54,103 +54,55 @@ SIZE_MAP: dict[str, Pt] = {
 # ── YAML 键（与位置无关的配置；标题、作者、摘要写在正文样式行里）──
 YAML_KEYS = ("bibliography", "csl", "crossref", "link-citations")
 
-# ── 样式名映射（中英双语键名 → Word 内部 style_name）──
-STYLE_MAP: dict[str, str] = {
-    # ── 中文写法 ──
-    "文档标题": "Title",
-    "论文标题": "Title",
-    "副标题": "Subtitle",
-    "作者": "Author",
-    "日期": "Date",
-    "摘要": "Abstract",
-    "摘要标题": "Abstract Title",
-    "关键词": "Keywords",
-    "一级标题": "Heading 1",
-    "二级标题": "Heading 2",
-    "三级标题": "Heading 3",
-    "四级标题": "Heading 4",
-    "五级标题": "Heading 5",
-    "六级标题": "Heading 6",
-    "正文": "Body Text",
-    "首段": "First Paragraph",
-    "普通": "Normal",
-    "表格题注": "Table Caption",
-    "表名": "Table Caption",
-    "表题": "Table Caption",
-    "图片题注": "Image Caption",
-    "图名": "Image Caption",
-    "图题": "Image Caption",
-    "图": "Captioned Figure",
-    "表注": "Table Note",
-    "参考文献": "Bibliography",
-    "参考文献标题": "References Title",
-    "紧凑": "Compact",
-    "引用块": "Block Text",
-    "代码": "SourceCode",
-    "脚注": "Footnote Text",
-    "页眉": "Header",
-    "页脚": "Footer",
-    "目录标题": "TOC Heading",
-    "目录一级": "TOC 1",
-    "目录二级": "TOC 2",
-    "目录三级": "TOC 3",
-    "目录四级": "TOC 4",
-    "目录五级": "TOC 5",
-    # ── 英文原生写法 ──
-    "Title": "Title",
-    "Subtitle": "Subtitle",
-    "Author": "Author",
-    "Date": "Date",
-    "Abstract": "Abstract",
-    "Abstract Title": "Abstract Title",
-    "Keywords": "Keywords",
-    "Heading 1": "Heading 1",
-    "Heading 2": "Heading 2",
-    "Heading 3": "Heading 3",
-    "Heading 4": "Heading 4",
-    "Heading 5": "Heading 5",
-    "Heading 6": "Heading 6",
-    "Body Text": "Body Text",
-    "First Paragraph": "First Paragraph",
-    "Normal": "Normal",
-    "Table Caption": "Table Caption",
-    "Image Caption": "Image Caption",
-    "Figure": "Captioned Figure",
-    "Captioned Figure": "Captioned Figure",
-    "Table Note": "Table Note",
-    "Bibliography": "Bibliography",
-    "References Title": "References Title",
-    "Bibliography Title": "References Title",
-    "Compact": "Compact",
-    "Block Text": "Block Text",
-    "Block Quote": "Block Text",
-    "SourceCode": "SourceCode",
-    "Code": "SourceCode",
-    "Footnote": "Footnote Text",
-    "Footnote Text": "Footnote Text",
-    "Header": "Header",
-    "Footer": "Footer",
-    "TOC Heading": "TOC Heading",
-    "TOC 1": "TOC 1",
-    "TOC 2": "TOC 2",
-    "TOC 3": "TOC 3",
-    "TOC 4": "TOC 4",
-    "TOC 5": "TOC 5",
+# ── 样式正典表（Word 内部样式名 → 中文正典名、英文正典名）──
+# 每个 Word 样式只有两个可写名字：一个中文、一个英文。不接受同语言别名——
+# 词表是封闭的，写错就报错并提示正典名，不猜「最接近的那一个」。
+# 内部样式名（键）只给写出器、模板生成与样式提取使用，不是稿件/格式文件里的写法。
+STYLE_CANONICAL: dict[str, tuple[str, str]] = {
+    "Title": ("文档标题", "Title"),
+    "Subtitle": ("副标题", "Subtitle"),
+    "Author": ("作者", "Author"),
+    "Date": ("日期", "Date"),
+    "Abstract": ("摘要", "Abstract"),
+    "Abstract Title": ("摘要标题", "Abstract Title"),
+    "Keywords": ("关键词", "Keywords"),
+    "Heading 1": ("一级标题", "Heading 1"),
+    "Heading 2": ("二级标题", "Heading 2"),
+    "Heading 3": ("三级标题", "Heading 3"),
+    "Heading 4": ("四级标题", "Heading 4"),
+    "Heading 5": ("五级标题", "Heading 5"),
+    "Heading 6": ("六级标题", "Heading 6"),
+    "Body Text": ("正文", "Body Text"),
+    "First Paragraph": ("首段", "First Paragraph"),
+    "Normal": ("普通", "Normal"),
+    "Table Caption": ("表格题注", "Table Caption"),
+    "Image Caption": ("图片题注", "Image Caption"),
+    "Captioned Figure": ("图", "Figure"),
+    "Table Note": ("表注", "Table Note"),
+    "Bibliography": ("参考文献", "Bibliography"),
+    "References Title": ("参考文献标题", "References Title"),
+    "Compact": ("紧凑", "Compact"),
+    "Block Text": ("引用块", "Block Text"),
+    "SourceCode": ("代码", "SourceCode"),
+    "Footnote Text": ("脚注", "Footnote"),
+    "Header": ("页眉", "Header"),
+    "Footer": ("页脚", "Footer"),
+    "TOC Heading": ("目录标题", "TOC Heading"),
+    "TOC 1": ("目录一级", "TOC 1"),
+    "TOC 2": ("目录二级", "TOC 2"),
+    "TOC 3": ("目录三级", "TOC 3"),
+    "TOC 4": ("目录四级", "TOC 4"),
+    "TOC 5": ("目录五级", "TOC 5"),
 }
 
-# 三种样式有多个中文写法，反查时取哪个由这张表定死，**不靠字典插入顺序**：
-# 顺序一变，模板生成与报错里的名字就跟着变，而且没人看得出为什么变了。
-_CANONICAL_CN = {
-    "Title": "文档标题",       # 与文档、`init` 样例、README 一致；`论文标题` 是同一个样式的另一写法
-    "Table Caption": "表题",
-    "Image Caption": "图片题注",
-}
+# 按目标样式反查正典名；三张表都从 STYLE_CANONICAL 派生，不靠字典插入顺序，
+# 也不存在「同一个样式有两个中文写法、反查到哪个看谁写在后面」的问题。
+STYLE_CN: dict[str, str] = {target: zh for target, (zh, _en) in STYLE_CANONICAL.items()}
+STYLE_EN: dict[str, str] = {target: en for target, (_zh, en) in STYLE_CANONICAL.items()}
 
-STYLE_CN: dict[str, str] = {
-    v: k for k, v in STYLE_MAP.items() if re.search(r"[\u4e00-\u9fff]", k)
-} | _CANONICAL_CN
-# 英文原名：报错时按用户书写语言回显，避免英文稿里出现「正文」这种中文标签
-STYLE_EN: dict[str, str] = {v: k for k, v in STYLE_MAP.items() if not re.search(r"[\u4e00-\u9fff]", k)}
+# 输入词表（稿件/格式文件里可写的名字 → Word 内部样式名）：中文在前、英文在后。
+STYLE_MAP: dict[str, str] = {zh: target for target, (zh, _en) in STYLE_CANONICAL.items()}
+STYLE_MAP.update({en: target for target, (_zh, en) in STYLE_CANONICAL.items()})
 
 # 表格相关的配置行在代码里用中文名标识（无对应 Word 样式名），报错时补一份英文
 
@@ -159,11 +111,11 @@ ROW_NAME_EN: dict[str, str] = {
     "表头": "Table Header",
 }
 
-# 常见易错键名提示
+# 常见易错键名提示：只指向正典名
 WRONG_KEY_HINTS: dict[str, str] = {
-    "标题": "文档标题（或 论文标题 / Title）",
-    "主标题": "文档标题（或 论文标题 / Title）",
-    "大标题": "文档标题（或 论文标题 / Title）",
+    "标题": "文档标题（或 Title）",
+    "主标题": "文档标题（或 Title）",
+    "大标题": "文档标题（或 Title）",
     "摘要正文": "摘要（或 Abstract）",
     "题注": "表格题注 / 图片题注（或 Table Caption / Image Caption）",
     "图注": "图片题注（或 Image Caption）",

@@ -40,9 +40,19 @@ def test_contract_payload_comes_from_real_files() -> None:
     assert styles["Body Text"]["zh"] == "正文"
     assert styles["Body Text"]["en"] == "Body Text"
     assert styles["Heading 1"]["zh"] == "一级标题"
+    assert styles["Table Caption"]["zh"] == "表格题注"
+    assert styles["Figure"]["en"] == "Figure"
+    assert styles["Footnote"]["en"] == "Footnote"
 
     assert set(payload["exit_codes"]) == {"0", "1", "2", "3"}
     assert payload["json_keys"] == list(RESULT_JSON_KEYS)
+
+    from md_to_word.spec.constants import STYLE_CANONICAL, STYLE_MAP
+
+    assert len(payload["styles"]) == len(STYLE_CANONICAL)
+    for item in payload["styles"]:
+        assert item["style"] == item["en"]
+        assert item["zh"] in STYLE_MAP and item["en"] in STYLE_MAP
 
 
 def test_contract_json_is_one_object_on_stdout(capsys) -> None:

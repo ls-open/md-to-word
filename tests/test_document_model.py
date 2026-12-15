@@ -66,7 +66,7 @@ def test_a_multiline_styled_paragraph_uses_one_style_line() -> None:
 def test_caption_is_a_sibling_paragraph_not_a_table_field() -> None:
     """题注是独立段落：Word 里它就是一个带样式的段落，合并会把作者写的两行捏成一行。"""
     doc = read_markdown(
-        "%% 表题 表 1 数据\n\n| 甲 | 乙 |\n|:--|:--|\n| 1 | 2 |\n\n%% 表注 注：示例\n"
+        "%% 表格题注 表 1 数据\n\n| 甲 | 乙 |\n|:--|:--|\n| 1 | 2 |\n\n%% 表注 注：示例\n"
     )
     kinds = [type(b).__name__ for b in doc.blocks]
     assert kinds == ["Paragraph", "Table", "Paragraph"]

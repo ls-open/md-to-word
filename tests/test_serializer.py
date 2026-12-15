@@ -157,3 +157,21 @@ def test_join_toc_round_trips_in_both_languages() -> None:
     assert "不入目录" in preset_en_ser
     assert "不入页眉" in preset_en_ser
     assert parse_format(preset_en_ser).styles == preset_en.styles
+
+@pytest.mark.parametrize(("line", "canonical_prefix"), [
+    ("图：宋体 五号", "图："),
+    ("脚注：宋体 小五", "脚注："),
+    ("代码：宋体 五号", "代码："),
+    ("Figure: Times New Roman 12pt", "图："),
+    ("Footnote: Times New Roman 12pt", "脚注："),
+    ("SourceCode: Consolas 10pt", "代码："),
+    ("Table Caption: Times New Roman 12pt", "表格题注："),
+])
+def test_serialized_style_names_are_canonical_and_reparse(
+    line: str, canonical_prefix: str
+) -> None:
+    text = serialize_format(parse_format(line))
+    assert canonical_prefix in text
+    for internal in ("Captioned Figure：", "Footnote Text：", "Code："):
+        assert internal not in text
+    parse_format(text)

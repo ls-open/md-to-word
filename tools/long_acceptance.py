@@ -95,7 +95,7 @@ def _manuscript(chapters: int, paragraphs: int, references: int) -> str:
         ]
         if chapter == 1:
             lines += [
-                f"%% 表题 **表 {chapter}** 跨页表头验收",
+                f"%% 表格题注 **表 {chapter}** 跨页表头验收",
                 "",
                 "| 跨页表头列 | 数值 | 说明 |",
                 "|:--|--:|:--|",
@@ -107,7 +107,7 @@ def _manuscript(chapters: int, paragraphs: int, references: int) -> str:
             lines += [""]
         else:
             lines += [
-                f"%% 表题 **表 {chapter}** 第 {chapter} 章数据表",
+                f"%% 表格题注 **表 {chapter}** 第 {chapter} 章数据表",
                 "",
                 "| 指标 | 数值 | 说明 |",
                 "|:--|--:|:--|",

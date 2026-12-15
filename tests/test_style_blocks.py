@@ -77,7 +77,7 @@ def test_fenced_div_is_rejected(tmp_path) -> None:
 
 
 def test_style_names_are_collected_for_template_check() -> None:
-    names = style_line_names("%% 摘要 正文\n\n%% 表题 表 1\n")
+    names = style_line_names("%% 摘要 正文\n\n%% 表格题注 表 1\n")
     assert names == [(1, "Abstract"), (3, "Table Caption")]
 
 
