@@ -34,12 +34,15 @@ logger = logging.getLogger("md_to_word.mcp")
 _LEGACY_FASTMCP = False
 try:
     from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
 except ImportError:
     try:
         from mcp.server.fastmcp import FastMCP as MCPServer
+        from mcp.server.fastmcp.exceptions import ToolError
         _LEGACY_FASTMCP = True
     except ImportError:
         MCPServer = None
+        ToolError = ValueError  # type: ignore[assignment,misc]
 
 
 class McpInputError(ValueError):
@@ -745,7 +748,10 @@ def create_mcp_server() -> Any:
         """
         path = resolve_preset_path(preset)
         if not path or not path.is_file():
-            raise ValueError(f"Preset '{preset}' not found in presets directory.")
+            raise ToolError(
+                f"Preset '{preset}' not found in presets directory. "
+                "Use list_presets to see the available presets."
+            )
         return path.read_text(encoding="utf-8")
 
     # ------------------------------------------------------------------

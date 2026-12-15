@@ -104,6 +104,19 @@ def test_mcp_inspect_preset():
     asyncio.run(_run())
 
 
+def test_mcp_inspect_preset_unknown_is_a_deliberate_tool_error():
+    """未知预设是调用参数问题，应抛出带说明的 ToolError，而不是被 SDK 当成崩溃吞掉。"""
+    from md_to_word.mcp.server import ToolError
+
+    async def _run():
+        server = create_mcp_server()
+        with pytest.raises(ToolError) as exc:
+            await server.call_tool("inspect_preset", {"preset": "not-a-preset"})
+        assert "not-a-preset" in str(exc.value)
+        assert "list_presets" in str(exc.value)
+    asyncio.run(_run())
+
+
 def test_mcp_inspect_shows_a_compat_mismatch(tmp_path: Path) -> None:
     """inspect 必须先把兼容模式不一致摆出来，不能让 Agent 导出时才撞墙。"""
     from docx import Document
