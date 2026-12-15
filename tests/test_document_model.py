@@ -228,3 +228,15 @@ def test_triple_asterisk_is_bold_italic() -> None:
 def test_code_span_keeps_backslashes() -> None:
     node = parse_inlines(r"`a\*b`")[0]
     assert node.value == r"a\*b"
+
+
+def test_heading_closing_hashes_need_whitespace() -> None:
+    """`C#` / `优点#` 里的井号是标题文字；只有空白后的 `###` 才是收尾标记。"""
+    for source, expected in [
+        ("# C#\n", "C#"),
+        ("# 5.1 优点#\n", "5.1 优点#"),
+        ("# 标题 ###\n", "标题"),
+        ("# 标题#\n", "标题#"),
+    ]:
+        heading = next(b for b in read_markdown(source).blocks if b.__class__.__name__ == "Heading")
+        assert heading.inlines[0].value == expected

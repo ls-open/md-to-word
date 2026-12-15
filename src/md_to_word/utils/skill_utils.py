@@ -30,6 +30,7 @@ from md_to_word.utils.citation_syntax import CITE_KEY_RE as _CITE_KEY_RE
 from md_to_word.utils.image_syntax import IMAGE_LINE_RE, IMAGE_WIDTH_HINT_RE, IMAGE_WIDTH_RE
 from md_to_word.utils.text_syntax import (
     CJK_RE, INLINE_CODE_RE, LABEL_CHARS, UNLISTED_ATTR_RE,
+    strip_heading_closing_hashes,
 )
 
 # ══════════════════════════════════════════════════════════════════════
@@ -659,7 +660,7 @@ def heading_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
             continue
 
         hashes, raw_title = m_head.group(1), m_head.group(2)
-        title = UNLISTED_ATTR_RE.sub("", raw_title).rstrip().rstrip("#").rstrip()
+        title = strip_heading_closing_hashes(UNLISTED_ATTR_RE.sub("", raw_title))
         if not title:
             continue
         level = len(hashes)

@@ -69,3 +69,15 @@ def test_dropped_spacing_is_reported(monkeypatch):
     with pytest.raises(UnsupportedMath) as exc:
         latex_to_omml(r"a\,b")
     assert "间距" in str(exc.value)
+
+
+@pytest.mark.parametrize("latex", [r"a \hspace{0em} b", r"a \hspace{0pt} b"])
+def test_zero_width_space_is_not_a_lost_space(latex):
+    """零宽度间距本来就不占字符，不能触发守恒检查。"""
+    assert latex_to_omml(latex)
+
+
+def test_non_em_hspace_is_preserved():
+    r"""`\hspace{1ex}` 也是可见间距；换算后不能静默消失或误报丢失。"""
+    texts = _texts(r"a \hspace{1ex} b")
+    assert any(text.strip() == "" and text for text in texts)

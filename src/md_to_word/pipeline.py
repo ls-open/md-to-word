@@ -739,6 +739,14 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
     manuscript_text = prep.text
     doc_lang = prep.doc_lang
 
+    # 参数冲突是用法错误，先于输出路径检查返回：否则同一个 `-f` + `--preset`
+    # 组合在合法 `-o` 下退出 2、配上缺失目录的 `-o` 却退出 1，退出码跟着参数顺序变。
+    if options.format_path and options.preset:
+        _fail(res, "pipeline.format_preset_conflict",
+              t("pipeline.format_preset_conflict", res.lang))
+        res.returncode = EXIT_USAGE
+        return res
+
     # 1. 确定最终输出路径
     if options.output_path:
         out_p = Path(options.output_path).expanduser().resolve()

@@ -41,7 +41,13 @@ BIN="$TMP/venv/bin"
 step "命令行入口"
 "$BIN/md-to-word" --version
 "$BIN/md-to-word" --contract >/dev/null && echo "   --contract ok"
-"$BIN/md-to-word" --guide | head -1 | grep -q "Markdown" && echo "   --guide ok"
+"$BIN/md-to-word" --guide | head -1 | grep -q "Word" || {
+    echo "   --guide（中文）输出不对"; exit 1;
+}
+"$BIN/md-to-word" --lang en --guide | head -1 | grep -q "Markdown" || {
+    echo "   --guide（英文）输出不对"; exit 1;
+}
+echo "   --guide 中英文 ok"
 "$BIN/md-to-word-template" --help >/dev/null && echo "   md-to-word-template ok"
 # MCP 的 SDK 是可选依赖，这里只验入口点接线：参数表在 import SDK 之前建好，
 # 没装 `[mcp]` 时 `--help` 也应当可用。
@@ -49,7 +55,7 @@ step "命令行入口"
 
 step "包内文档"
 SITE=$("$TMP/venv/bin/python" -c "import md_to_word, pathlib; print(pathlib.Path(md_to_word.__file__).parent)")
-for f in resources/guide.md \
+for f in resources/guide.md resources/guide_zh.md \
          resources/manual.md resources/manual_en.md; do
     test -f "$SITE/$f" || { echo "   缺少 $f"; exit 1; }
 done

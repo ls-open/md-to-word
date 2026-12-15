@@ -29,8 +29,10 @@ from md_to_word.model.numbering import appendix_label
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
 from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
-from md_to_word.utils.text_syntax import LABEL_CHARS, UNLISTED_ATTR_RE
-from md_to_word.utils.typography import smart_quotes
+from md_to_word.utils.text_syntax import (
+    LABEL_CHARS, UNLISTED_ATTR_RE, strip_heading_closing_hashes,
+)
+from md_to_word.utils.typography import QuoteState, smart_quotes
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 _FENCE_RE = re.compile(r"^(```|~~~)(.*)$")
@@ -255,7 +257,8 @@ def _parse_citation_body(body: str, narrative: bool) -> Citation:
 
 
 def parse_inlines(
-    text: str, citation_keys: Optional[set[str]] = None, hold: Optional[dict[str, str]] = None
+    text: str, citation_keys: Optional[set[str]] = None, hold: Optional[dict[str, str]] = None,
+    quote_state: QuoteState | None = None,
 ) -> list:
     """把一行内联 Markdown 切成节点序列。
 
@@ -264,17 +267,18 @@ def parse_inlines(
     由调用方稍后归类。密钥要**逐层下传**：`**[@a]**` 里那层同样要能认出引用。
     """
     hold: dict[str, str] = dict(hold or {})
+    state = quote_state if quote_state is not None else QuoteState()
     guarded, fresh = _protect_escapes(text or "", taken=len(hold), reserved=hold)
     hold.update(fresh)
 
     def sub(inner: str) -> tuple:
-        return tuple(parse_inlines(inner, citation_keys, hold))
+        return tuple(parse_inlines(inner, citation_keys, hold, quote_state=state))
 
     nodes: list = []
     pos = 0
     for m in _INLINE_RE.finditer(guarded):
         if m.start() > pos:
-            nodes.append(Text(smart_quotes(_restore(guarded[pos : m.start()], hold))))
+            nodes.append(Text(smart_quotes(unescape(_restore(guarded[pos : m.start()], hold)), state)))
         kind = m.lastgroup
         raw = m.group(0)
         if kind == "code":
@@ -331,7 +335,7 @@ def parse_inlines(
         pos = m.end()
     if pos < len(guarded):
         # 实体解码只作用于正文：代码与公式在 `_protect_escapes` 里已被挖走，不在这里
-        nodes.append(Text(smart_quotes(unescape(_restore(guarded[pos:], hold)))))
+        nodes.append(Text(smart_quotes(unescape(_restore(guarded[pos:], hold)), state)))
     return trim_citation_gap(nodes)
 
 
@@ -538,10 +542,11 @@ class _Reader:
         self._flush_pending()
         self.doc.blocks.append(block)
 
-    def _make_style_paragraph(self, name: str, content: str) -> None:
+    def _make_style_paragraph(self, name: str, content: str, line: int) -> None:
         resolved = resolve_style_name(name)
         if resolved is None:
-            return
+            # 不能悄悄丢：预检通常会先报，但 `--no-check` 与直接调用读取器也必须失败。
+            raise MarkdownError(line, "reader.style_unknown", name=name)
         self._flush_pending()
         text, continues = hard_break(content)
         self.pending_style = (resolved, self._inl(text.strip()))
@@ -568,7 +573,7 @@ class _Reader:
             # 段落样式行
             split = split_style_line(line)
             if split is not None:
-                self._make_style_paragraph(split[0], split[1])
+                self._make_style_paragraph(split[0], split[1], i + 1)
                 i += 1
                 continue
 
@@ -593,7 +598,7 @@ class _Reader:
                 if unlisted_m:
                     listed = False
                     raw_title = raw_title[:unlisted_m.start()]
-                inlines = self._inl(raw_title.rstrip().rstrip("#").rstrip())
+                inlines = self._inl(strip_heading_closing_hashes(raw_title))
                 level = len(heading.group(1))
                 title = inline_plain_text(inlines)
                 self._append(

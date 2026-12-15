@@ -50,3 +50,25 @@ def test_wikilinks_inside_a_code_fence_are_data() -> None:
 def test_an_email_autolink_is_not_a_citation() -> None:
     assert citations_without_bibliography("见 <foo\\+@bar.example.com>。") == []
     assert citations_without_bibliography("见 [@smith2020]。") == [1]
+
+
+def test_html_entities_are_decoded_before_inline_nodes() -> None:
+    """实体解码不能只在行尾发生：后面跟着内联标记时，前面的正文也要解码。"""
+    nodes = parse_inlines("A &amp; B *x*")
+    assert "".join(
+        n.value if hasattr(n, "value") else
+        "".join(c.value for c in getattr(n, "children", ()) if hasattr(c, "value"))
+        for n in nodes
+    ) == "A & B x"
+
+
+def test_quotes_close_across_inline_nodes() -> None:
+    """引号被强调标记切成多段时仍共用开合状态，不能两个都变成开引号。"""
+    nodes = parse_inlines('他说"你好**世界**"')
+    text = []
+    for node in nodes:
+        if hasattr(node, "value"):
+            text.append(node.value)
+        elif hasattr(node, "children"):
+            text.extend(child.value for child in node.children if hasattr(child, "value"))
+    assert "".join(text) == "他说“你好世界”"

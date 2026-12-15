@@ -36,7 +36,7 @@ from md_to_word.spec.constants import (
     ROW_NAME_EN, YAML_KEYS, page_size_cm,
 )
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
-from md_to_word.utils.text_syntax import UNLISTED_ATTR_RE
+from md_to_word.utils.text_syntax import UNLISTED_ATTR_RE, strip_heading_closing_hashes
 from md_to_word.spec.models import TemplateSpec
 from md_to_word.spec.parser import parse_format
 from md_to_word.preprocessor.blocks import split_style_line, style_line_issues, style_line_names
@@ -1097,7 +1097,7 @@ def validate_manuscript(
                 if match is None:
                     continue
                 title = inline_plain_text(parse_inlines(
-                    UNLISTED_ATTR_RE.sub("", match.group(1)).rstrip().rstrip("#").rstrip()
+                    strip_heading_closing_hashes(UNLISTED_ATTR_RE.sub("", match.group(1)))
                 ))
                 if appendix_label(title) is not None:
                     continue
@@ -1123,8 +1123,7 @@ def validate_manuscript(
                 match = heading_re.match(line)
                 if match is not None:
                     title = inline_plain_text(parse_inlines(
-                        UNLISTED_ATTR_RE.sub("", match.group(1))
-                        .rstrip().rstrip("#").rstrip()
+                        strip_heading_closing_hashes(UNLISTED_ATTR_RE.sub("", match.group(1)))
                     ))
                     unlabelled_at = i if appendix_label(title) == "" else None
                     continue
@@ -1230,7 +1229,7 @@ def validate_manuscript(
                     raw_line,
                 )
                 if m_unlisted:
-                    title = m_unlisted.group(2).rstrip().rstrip("#").rstrip()
+                    title = strip_heading_closing_hashes(m_unlisted.group(2))
                     if title:
                         report.warning(
                             "gate.heading.unlisted_with_styleref",
