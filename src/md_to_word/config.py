@@ -50,7 +50,7 @@ def get_base_template_path() -> Path:
 
 def resolve_preset_path(preset_name: str) -> Optional[Path]:
     """根据预设名称（如 zh-academic、en-nature）返回预设文件路径。"""
-    clean_name = preset_name.strip().removesuffix(".txt")
+    clean_name = preset_name.strip()
     presets_dir = get_presets_dir()
     target = presets_dir / f"{clean_name}.txt"
     if target.is_file():

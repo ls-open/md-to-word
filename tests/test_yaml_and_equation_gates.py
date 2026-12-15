@@ -1,7 +1,7 @@
 """YAML 布尔字符串与首标题前公式：正常写法下的静默错输出必须在预检层硬失败。
 
 - `chapters: "false"`：字符串是真值，按 Python 语义会误开按章编号、印出
-  错误开关的产物。reader 已按字面理解，预检给带行号的硬错误让作者改写法。
+  错误开关的产物。reader 只认 YAML 真布尔，预检给带行号的硬错误让作者改写法。
 - 首个一级标题前的公式：按章编号时它前面还没有一级标题，拿不到章号，
   与 duplicate_label 同级处理。
 """
@@ -47,6 +47,42 @@ def test_yaml_bool_string_is_a_preflight_error(tmp_path: Path) -> None:
     )
     assert not report.valid
     assert "gate.yaml.bool_string" in {d.code for d in report.diagnostics}, report.errors
+
+
+def test_bibliography_must_be_a_single_path_string(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\nbibliography: [refs.bib]\n---\n\n# 一\n\n正文。\n",
+    )
+    assert not report.valid
+    assert "gate.bib.single_path" in _codes(report), report.errors
+
+
+def test_crossref_unknown_subkeys_are_an_error(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapter: true\n---\n\n# 一\n\n正文。\n",
+    )
+    assert not report.valid
+    assert "gate.crossref.unknown" in _codes(report), report.errors
+
+
+def test_crossref_must_be_a_mapping(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref: chapters\n---\n\n# 一\n\n正文。\n",
+    )
+    assert not report.valid
+    assert "gate.crossref.not_mapping" in _codes(report), report.errors
+
+
+def test_yaml_boolean_must_be_a_real_bool(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\ncrossref:\n  chapters: 1\n---\n\n# 一\n\n正文。\n",
+    )
+    assert not report.valid
+    assert "gate.yaml.bool_type" in _codes(report), report.errors
 
 
 def test_unlabelled_appendix_with_equation_is_an_error(tmp_path: Path) -> None:

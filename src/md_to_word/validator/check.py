@@ -534,23 +534,22 @@ def validate_manuscript(
         # 1d 里填；14d 判引文时要用同一份 key 集合读模型。
         known_keys: set[str] = set()
 
-        # 1a. bibliography 路径
+        # 1a. bibliography 必须是一个路径字符串；列表是 Pandoc 的多库写法，本工具不认。
         bib_value = fm_data.get("bibliography")
-        if isinstance(bib_value, list) and len(bib_value) > 1:
+        if bib_value is not None and not isinstance(bib_value, str):
             report.valid = False
             report.error(
-                "gate.bib.multiple",
-                t("gate.bib.multiple", lang, count=len(bib_value)),
+                "gate.bib.single_path",
+                t("gate.bib.single_path", lang),
                 line=None,
             )
         elif bib_value:
-            single = bib_value[0] if isinstance(bib_value, list) else bib_value
-            bib_path, how = resolve_manuscript_path(str(single), md_path)
+            bib_path, how = resolve_manuscript_path(bib_value, md_path)
             if not how:
                 report.valid = False
                 report.error(
                     "gate.bib.missing",
-                    t("gate.bib.missing", lang, path=single),
+                    t("gate.bib.missing", lang, path=bib_value),
                     line=None,
                 )
 
@@ -605,12 +604,12 @@ def validate_manuscript(
             ("reference-section-title", "gate.yaml.form.reference_section_title"),
         ):
             if fm_data.get(key):
-                message = t("gate.yaml.key_unused", lang, key=key, form=t(form_key, lang))
-                if key == "reference-section-title":
-                    report.warning("gate.yaml.key_unused", message, line=None)
-                else:
-                    report.valid = False
-                    report.error("gate.yaml.key_unused", message, line=None)
+                report.valid = False
+                report.error(
+                    "gate.yaml.key_unused",
+                    t("gate.yaml.key_unused", lang, key=key, form=t(form_key, lang)),
+                    line=None,
+                )
 
         # 1c. 未写 csl 的提示（默认样式由格式的校对语言决定；格式没写才看正文）
         if fm_data.get("bibliography") and not fm_data.get("csl"):
@@ -633,10 +632,13 @@ def validate_manuscript(
             )
 
         known = set(YAML_KEYS)
-        blocked = {"title", "subtitle", "author", "date", "abstract", "keywords"}
+        blocked = {
+            "title", "subtitle", "author", "date", "abstract", "keywords",
+            "reference-section-title",
+        }
         unknown = [
             key for key in (fm_data or {})
-            if key not in known and key not in blocked and not str(key).startswith("reference-section")
+            if key not in known and key not in blocked
         ]
         if unknown:
             report.warning(
@@ -645,27 +647,53 @@ def validate_manuscript(
                 line=None,
             )
 
-        # YAML 布尔开关写成字符串（"false"）：reader 已按字面理解，但布尔开关只接受
-        # YAML 真布尔——引号写法在不同工具里解释不一，这里按带行号的硬错误拦下，
-        # 让作者改成不带引号的 true/false。
-        _bool_keys = {"link-citations": fm_data.get("link-citations")}
+        # 1b2. crossref 是一个封闭的小配置：只认 eq-prefix 与 chapters，
+        # 拼错的子键不能静默变成「没写」。
         _cr = fm_data.get("crossref")
+        if _cr is not None and not isinstance(_cr, dict):
+            report.valid = False
+            report.error(
+                "gate.crossref.not_mapping",
+                t("gate.crossref.not_mapping", lang, kind=type(_cr).__name__),
+                line=None,
+            )
+        elif isinstance(_cr, dict):
+            unknown_crossref = sorted(set(map(str, _cr)) - {"eq-prefix", "chapters"})
+            if unknown_crossref:
+                report.valid = False
+                report.error(
+                    "gate.crossref.unknown",
+                    t("gate.crossref.unknown", lang, keys=", ".join(unknown_crossref)),
+                    line=None,
+                )
+
+        # YAML 布尔开关只接受 YAML 真布尔：字符串/数字在不同工具里解释不一，
+        # 这里按硬错误拦下，让作者改成不带引号的 true/false。
+        _bool_keys = {"link-citations": fm_data.get("link-citations")}
         if isinstance(_cr, dict):
             _bool_keys["crossref.chapters"] = _cr.get("chapters")
         for _k, _v in _bool_keys.items():
+            if _v is None or isinstance(_v, bool):
+                continue
+            line = None
+            if fm_raw:
+                leaf = _k.rsplit(".", 1)[-1]
+                for offset, raw_line in enumerate(fm_raw.splitlines(), start=2):
+                    m = re.match(rf"^\s*{re.escape(leaf)}\s*:", raw_line)
+                    if m:
+                        line = offset
+                        break
+            report.valid = False
             if isinstance(_v, str) and _v.strip().lower() in ("true", "false"):
-                line = None
-                if fm_raw:
-                    leaf = _k.rsplit(".", 1)[-1]
-                    for offset, raw_line in enumerate(fm_raw.splitlines(), start=2):
-                        m = re.match(rf"^\s*{re.escape(leaf)}\s*:", raw_line)
-                        if m:
-                            line = offset
-                            break
-                report.valid = False
                 report.error(
                     "gate.yaml.bool_string",
                     t("gate.yaml.bool_string", lang, key=_k, value=_v),
+                    line=line,
+                )
+            else:
+                report.error(
+                    "gate.yaml.bool_type",
+                    t("gate.yaml.bool_type", lang, key=_k, value=_v),
                     line=line,
                 )
 

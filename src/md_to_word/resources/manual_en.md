@@ -365,9 +365,9 @@ csl: apa.csl
 %% Abstract The abstract text …
 ```
 
-> **`title` / `subtitle` / `author` / `date` / `abstract` / `keywords` in YAML are rejected by the
-> pre-flight check**, and the error names the exact line to write instead. This is not a
-> compatibility gap. The only exception is `reference-section-title`, which only warns.
+> **`title` / `subtitle` / `author` / `date` / `abstract` / `keywords` / `reference-section-title`
+> in YAML are rejected by the pre-flight check**, and the error names the exact line to write
+> instead. This is not a compatibility gap.
 
 ### 2.8 Unsupported syntax
 

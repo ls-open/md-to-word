@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from md_to_word.spec import list_available_presets, parse_format, read_preset_content
+from md_to_word.spec.parser import parse_page_number
 
 
 def test_presets_exist():
@@ -80,6 +81,45 @@ Footer Content: {page}
     assert spec.table["align"] == "center"
     assert spec.table["valign"] == "center"
     assert spec.table["widths"]["top"] == 1.0
+
+
+@pytest.mark.parametrize("text", [
+    "Language: zh-CN",
+    "Latin Font: Times New Roman",
+    "Paper Size: A4",
+    "纸张：a4",
+    "对称页边距：yes",
+    "标点压缩：compressPunctuation",
+    "页眉内容：{numpages}",
+    "页眉内容：{styleref:Heading 1}",
+    "节：正文",
+])
+def test_undocumented_format_aliases_are_rejected(text: str) -> None:
+    """词表是封闭的：旧写法/外部工具写法一律按未知词报错，不做同义兼容。"""
+    with pytest.raises(ValueError):
+        parse_format(text)
+
+
+@pytest.mark.parametrize("word", ["regular", "normal"])
+def test_undocumented_bold_aliases_are_rejected(word: str) -> None:
+    with pytest.raises(ValueError, match=word):
+        parse_format(f"正文：宋体 五号 {word}")
+
+
+def test_page_number_parser_rejects_unconsumed_arguments() -> None:
+    assert parse_page_number("阿拉伯 起始1") == ("decimal", 1)
+    assert parse_page_number("阿拉伯 起始 2") == ("decimal", 2)
+    assert parse_page_number("decimal start 1") == ("decimal", 1)
+    for bad in ("阿拉伯 foo", "阿拉伯 起始", "阿拉伯 起始 x", "decimal start"):
+        with pytest.raises(ValueError):
+            parse_page_number(bad)
+
+
+def test_preset_names_do_not_accept_a_file_suffix() -> None:
+    from md_to_word.config import resolve_preset_path
+
+    assert resolve_preset_path("zh-academic") is not None
+    assert resolve_preset_path("zh-academic.txt") is None
 
 
 def test_unknown_keyword_raises_error():

@@ -139,7 +139,6 @@ _SHORTCODE_MARKERS = {
     "section": (_SECTION_RE, "gate.marker.section"),
 }
 _SHORTCODE_RE = re.compile(r"\{\{<\s*([A-Za-z][\w-]*)")
-_DIV_OPEN_RE = re.compile(r"^\s*:::\s*\{.*\}\s*$")
 _TABLE_ROW_RE = re.compile(r"^\s*\|")
 _HEADING_RE = re.compile(r"^\s*#{1,6}\s")
 
@@ -157,7 +156,7 @@ def _is_prose_line(line: str) -> bool:
         return False  # 列表项各自成段，不参与「折行段落」判断
     if not s.strip("."):  # mask_code_fences 用「.」占位；占位行不是正文
         return False
-    if s[0] in "|>!" or s.startswith(":::") or s.startswith("%%"):
+    if s[0] in "|>!" or s.startswith("%%"):
         return False
     return not (_MATH_ONLY_RE.match(line) or _MATH_INLINE_RE.match(line)
                 or any(rex.match(line) for rex, _ in _SHORTCODE_MARKERS.values()))
@@ -240,9 +239,6 @@ def block_marker_issues(text: str, lang: str = "zh") -> list:
                                      depth=int(match.group("depth")))))
             elif after_glued(i):
                 issues.append((no, t("gate.block.marker_no_blank", lang, label=label)))
-        elif _DIV_OPEN_RE.match(line):
-            if before_glued(i):
-                issues.append((no, t("gate.block.div_no_blank", lang)))
         elif IMAGE_LINE_RE.match(line.strip()):
             if before_glued(i):
                 issues.append((no, t("gate.block.image_no_blank_before", lang)))
@@ -789,6 +785,7 @@ _WIDE_STYLE_RE = re.compile(r"^\s*％％")
 _REF_LINK_RE = re.compile(r"\[(?!\^)[^\]]+\]\[[^\]]*\]")
 _REF_LINK_DEF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*\S")
 _EMPTY_HEADING_RE = re.compile(r"^\s*#{1,6}\s*$")
+_LATEX_TEXT_RE = re.compile(r"\\text(?:asciitilde|less|greater|backslash)\b")
 _HIGHLIGHT_RE = re.compile(r"==[^=\s][^=]*?==")
 _SPAN_ATTR_RE = re.compile(r"\[[^\]]*\]\{\s*(?P<attr>[.#][^}]*)\}")
 _PAREN_MATH_RE = re.compile(r"\\\(.+?\\\)")
@@ -806,7 +803,7 @@ def _looks_like_block_start(line: str) -> bool:
     return bool(
         not stripped
         or _LIST_ITEM_ANY_RE.match(line)
-        or stripped.startswith(("{{<", "%%", "|", "$$", "#", ":::", "!["))
+        or stripped.startswith(("{{<", "%%", "|", "$$", "#", "!["))
     )
 
 
@@ -852,6 +849,9 @@ def dialect_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
 
         if _HTML_TAG_RE.search(code_free) or _AUTOLINK_RE.search(code_free):
             issues.append((line_no, t("gate.dialect.html", lang)))
+            continue
+        if _LATEX_TEXT_RE.search(code_free):
+            issues.append((line_no, t("gate.dialect.latex_text", lang)))
             continue
         if _REF_LINK_RE.search(code_free) or _REF_LINK_DEF_RE.match(code_free):
             issues.append((line_no, t("gate.dialect.ref_link", lang)))

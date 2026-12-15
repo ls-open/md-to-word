@@ -85,6 +85,24 @@ def test_fenced_div_is_rejected(tmp_path) -> None:
     assert any("段落样式" in error for error in report.errors)
 
 
+def test_pandoc_custom_style_is_not_a_structure_trigger() -> None:
+    """`custom-style=` / `:::` 是 Pandoc 写法，不应驱动本工具的必填样式判断。"""
+    from md_to_word.template.checks import missing_styles_for_body
+
+    body = (
+        'text custom-style="Abstract" and custom-style="Table Caption"\n'
+        '::: {#refs}\n'
+    )
+    assert missing_styles_for_body(body, set()) == []
+
+
+def test_fenced_div_gets_no_layout_advice() -> None:
+    """`:::` 只有一条明确拒绝；不要再对它提「围栏块前加空行」这类排版要求。"""
+    from md_to_word.utils.skill_utils import block_marker_issues
+
+    assert block_marker_issues("正文\n::: {.note}\n") == []
+
+
 def test_style_names_are_collected_for_template_check() -> None:
     names = style_line_names("%% 摘要 正文\n\n%% 表格题注 表 1\n")
     assert names == [(1, "Abstract"), (3, "Table Caption")]

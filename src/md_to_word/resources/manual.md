@@ -299,8 +299,8 @@ csl: apa.csl
 %% 摘要 摘要正文……
 ```
 
-> **YAML 里写 `title` / `subtitle` / `author` / `date` / `abstract` / `keywords` 会被预检拦下**，
-> 报错直接给出该写成哪一行。这不是兼容性缺口。唯一例外是 `reference-section-title`，只提醒不拦。
+> **YAML 里写 `title` / `subtitle` / `author` / `date` / `abstract` / `keywords` / `reference-section-title` 会被预检拦下**，
+> 报错直接给出该写成哪一行。这不是兼容性缺口。
 
 ### 2.8 不支持的写法
 

@@ -44,7 +44,7 @@ _SIZE_PAT = rf"(?P<sz>{_SZ_ALT})|(?P<num>\d+(?:\.\d+)?)pt"
 _SIZE_RE = re.compile(_SIZE_PAT, re.IGNORECASE)
 
 _RE_DECOR_TOKEN = re.compile(r"\{([^{}]*)\}")
-_RE_STYLEREF = re.compile(r"^(?:样式标题|styleref|style-title)\s*[:：]\s*(.+?)\s*$", re.IGNORECASE)
+_RE_STYLEREF = re.compile(r"^(?:样式标题|style-title)\s*[:：]\s*(.+?)\s*$", re.IGNORECASE)
 
 
 def _set_once(props: dict, key: str, value: Any, what: str, desc: str) -> None:
@@ -100,7 +100,7 @@ _CLAUSE_TABLE: list[tuple[str, re.Pattern, Callable]] = [
     (_S, re.compile(r"加粗|bold", re.I), lambda p, m, d: _set_once(p, "bold", True, "加粗/bold", d)),
     (
         _S,
-        re.compile(r"不加粗|regular|normal|not-bold", re.I),
+        re.compile(r"不加粗|not-bold", re.I),
         lambda p, m, d: _set_once(p, "bold", False, "加粗/bold", d),
     ),
     (_S, re.compile(r"倾斜|italic", re.I), lambda p, m, d: _set_once(p, "italic", True, "倾斜/italic", d)),
@@ -419,7 +419,7 @@ def _consume(props: dict, words: list[str], mode: str, name: str, desc: str, lin
 
 _CLAUSE_WORD_HINT = re.compile(
     r"行距|段前|段后|缩进|加粗|倾斜|对齐|居中|边框|制表位|加入目录|不入目录|加入页眉|不入页眉|与下段同页|跨页重复|段中不分页|段前分页|孤行控制|颜色"
-    r"|line-spacing|space-before|space-after|indent|bold|regular|italic|left|right|center|justify|repeat-header|keep-with-next|join-toc|no-toc|join-header|no-header",
+    r"|line-spacing|space-before|space-after|indent|bold|italic|left|right|center|justify|repeat-header|keep-with-next|join-toc|no-toc|join-header|no-header",
     re.I,
 )
 
@@ -520,7 +520,7 @@ def _check_clause_preconditions(props: dict, style_name: str, desc: str, lineno:
     if props.get("join_toc") is False and props.get("join_header") is True:
         raise ValueError(
             f"{where}{who}: `no-toc` and `join-header` cannot be combined: under Word's standard TOC "
-            f"field (`TOC \\o \\u`), promoting a paragraph to `Heading 1` for `{{styleref:Heading 1}}` "
+            f"field (`TOC \\o \\u`), promoting a paragraph to `Heading 1` for `{{style-title:Heading 1}}` "
             f"automatically puts it into the TOC. Choose `join-toc join-header`, `no-toc no-header`, or "
             f"use a `{{{{< section >}}}}` break in Markdown if both are required.{tail}"
             if english
@@ -552,7 +552,7 @@ def decor_token_to_field(tok: str) -> Optional[str]:
     tok_clean = tok.strip().lower()
     if tok_clean in ("页码", "page"):
         return "PAGE   \\* MERGEFORMAT "
-    if tok_clean in ("总页数", "numpages", "total-pages"):
+    if tok_clean in ("总页数", "total-pages"):
         return "NUMPAGES   \\* MERGEFORMAT "
     m = _RE_STYLEREF.match(tok.strip())
     if m:
@@ -574,7 +574,7 @@ def parse_decor_content(text: str, lineno: Optional[int] = None, key: Optional[s
                 whose = f"{key}: " if key else ""
                 raise ValueError(
                     f'{where}{whose}unknown header/footer field "{{{tok}}}"; '
-                    "use {page}, {total-pages} or {styleref:<style name>}"
+                    "use {page}, {total-pages} or {style-title:<style name>}"
                 )
             where = f"第 {lineno} 行" if lineno else ""
             whose = f"「{key}」" if key else ""
@@ -591,26 +591,24 @@ def parse_decor_content(text: str, lineno: Optional[int] = None, key: Optional[s
 
 def parse_page_number(desc: str, lineno: Optional[int] = None) -> tuple[str, int]:
     tokens = desc.split()
-    if not (1 <= len(tokens) <= 3) or tokens[0] not in PAGE_NUMBER_FMT:
-        valid = " ".join(PAGE_NUMBER_FMT.keys())
-        if _english(desc):
-            raise ValueError(
-                f"Line {lineno}: unrecognised page-number format: {desc}\n"
-                f"  Write: Page Number: <format> [start <N>]; formats: {valid}"
-            )
-        raise ValueError(
-            f"第 {lineno} 行「页码/Page Number」格式不认识：{desc}\n  应写：页码：<格式> [起始<N>]；可用格式：{valid}"
-        )
+    valid = " ".join(PAGE_NUMBER_FMT.keys())
+    bad = ValueError(
+        f"Line {lineno}: unrecognised page-number format: {desc}\n"
+        f"  Write: Page Number: <format> [start <N>]; formats: {valid}"
+        if _english(desc)
+        else f"第 {lineno} 行「页码/Page Number」格式不认识：{desc}\n"
+        f"  应写：页码：<格式> [起始<N>]；可用格式：{valid}"
+    )
+    if not tokens or tokens[0] not in PAGE_NUMBER_FMT:
+        raise bad
     fmt = PAGE_NUMBER_FMT[tokens[0]]
-    start = 1
-    # 支持 起始1 或 start 1
-    if len(tokens) == 2:
-        m = re.fullmatch(r"(?:起始|start)(\d+)", tokens[1], re.I)
-        if m:
-            start = int(m.group(1))
-    elif len(tokens) == 3 and tokens[1].lower() == "start":
-        start = int(tokens[2])
-    return fmt, start
+    rest = " ".join(tokens[1:])
+    if not rest:
+        return fmt, 1
+    m = re.fullmatch(r"(?:起始|start)\s*(\d+)", rest, re.I)
+    if not m:
+        raise bad
+    return fmt, int(m.group(1))
 
 
 def parse_role_page_number(desc: str, lineno: Optional[int] = None) -> tuple[str, Optional[int]]:
@@ -711,7 +709,7 @@ def _line_paper(spec: TemplateSpec, desc: str, lineno: int) -> None:
 
 def _line_proofing_lang(spec: TemplateSpec, desc: str, lineno: int) -> None:
     if not re.fullmatch(r"[A-Za-z]{2}(?:-[A-Za-z]{2,4})?", desc):
-        raise _bad_value(lineno, "校对语言/Language", desc, "zh-CN / en-US")
+        raise _bad_value(lineno, "校对语言/Proofing Language", desc, "zh-CN / en-US")
     spec.proofing_lang = desc
 
 
@@ -910,15 +908,12 @@ _LINE_KEYS: dict[str, Callable[[TemplateSpec, str, int], None]] = {
     "表头": lambda s, d, ln: setattr(s, "table_header", parse_style_props("表头", d, ln)),
     # 英文
     "Font": lambda s, d, ln: setattr(s, "default_latin", d),
-    "Latin Font": lambda s, d, ln: setattr(s, "default_latin", d),
     "Margins": _line_margins,
     "Proofing Language": _line_proofing_lang,
-    "Language": _line_proofing_lang,
     "Punctuation Compression": _line_punctuation_compression,
     "Header Distance": _line_distance("header_distance", "Header Distance"),
     "Footer Distance": _line_distance("footer_distance", "Footer Distance"),
     "Paper": _line_paper,
-    "Paper Size": _line_paper,
     "Gutter": _line_gutter,
     "Mirror Margins": _line_mirror_margins,
     "Document Grid": _line_doc_grid,
@@ -926,7 +921,6 @@ _LINE_KEYS: dict[str, Callable[[TemplateSpec, str, int], None]] = {
     "Equation Number Format": _line_equation_format,
     "Appendix Equation Number Format": _line_appendix_equation_format,
     "Page Number": lambda s, d, ln: setattr(s, "page_number", parse_page_number(d, ln)),
-    "节": _line_section_role,
     "Table": lambda s, d, ln: setattr(s, "table", parse_table_props(d, ln)),
     "Table Header": lambda s, d, ln: setattr(s, "table_header", parse_style_props("表头", d, ln)),
     **{key: _line_decor(container, key) for key, container in DECOR_CONTENT_KEYS.items()},
@@ -1020,7 +1014,7 @@ def _parse_format(text: str, lang: Optional[str]) -> TemplateSpec:
         handler = _LINE_KEYS.get(key)
         if handler is not None:
             # 「分节：X」可以出现多次（每个角色一行），不算重复键
-            if key in seen_keys and key not in ("分节", "Section", "节"):
+            if key in seen_keys and key not in ("分节", "Section"):
                 if english:
                     raise ValueError(
                         f"Line {lineno}: `{key}` is declared twice (first at line "

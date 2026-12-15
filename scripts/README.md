@@ -12,7 +12,6 @@
 | `pdf_pages.py` | PDF 逐页转 PNG（pypdfium2，确定性写出），供发版与样例页图使用 | —（与导出时 PDF 图栅格化同一渲染器） |
 | `coverage.sh` | 本地覆盖率诊断：跑默认测试集并输出包内模块的 term-missing 报告（跳过已全覆盖的模块），不设阈值 | —（诊断工具，不是门禁） |
 | `read_reference_docx.py` | 从参考 `.docx` 反推 `format.txt` 草稿 | `md-to-word-template` |
-| `generate_template.py` | 只按要求文件生成样式模板，用来看产物长什么样 | —（导出时会临时生成） |
 | `check_md.py` | 单独跑导前预检 | —（每次导出都会跑） |
 | `bib_lint.py` | 单独体检 `.bib`：重复键、缺字段、作者没用 `and` 分隔、缩写没保护 | —（导出前自查，不进导出流程） |
 | `normalize_csl.py` | 规范化 CSL（剥掉 `<bibliography>` 上的直接格式属性） | —（用户自带 CSL 时自动执行） |

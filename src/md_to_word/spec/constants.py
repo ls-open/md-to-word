@@ -152,9 +152,7 @@ PAGE_SIZES_CM: dict[str, tuple[float, float]] = {
 }
 PAGE_SIZE_MAP: dict[str, str] = {
     "A4": "a4",
-    "a4": "a4",
     "Letter": "letter",
-    "letter": "letter",
 }
 
 
@@ -315,15 +313,9 @@ PAGE_NUMBER_FMT: dict[str, str] = {
 # ── 对称页边距与标点压缩（中英双语）──
 MIRROR_MARGINS_MAP: dict[str, bool] = {
     "开": True,
-    "是": True,
     "关": False,
-    "否": False,
     "on": True,
-    "true": True,
-    "yes": True,
     "off": False,
-    "false": False,
-    "no": False,
 }
 PUNCT_COMPRESSION_MAP: dict[str, str] = {
     "压缩": "compressPunctuation",
@@ -332,9 +324,6 @@ PUNCT_COMPRESSION_MAP: dict[str, str] = {
     "compress": "compressPunctuation",
     "none": "doNotCompress",
     "kana": "compressPunctuationAndJapaneseKana",
-    "compresspunctuation": "compressPunctuation",
-    "donotcompress": "doNotCompress",
-    "compresspunctuationandjapanesekana": "compressPunctuationAndJapaneseKana",
 }
 PUNCT_COMPRESSION_CN: dict[str, str] = {
     "compressPunctuation": "压缩",
