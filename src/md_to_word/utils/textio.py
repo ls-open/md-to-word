@@ -35,6 +35,28 @@ class TextDecodeError(ValueError):
 
 _JAPANESE_ENCODINGS = frozenset({"cp932", "shift_jis_2004", "euc-jp", "euc_jis_2004"})
 
+# 极短中文文本在 charset_normalizer 下 chaos/coherence 常同时为 0.0，检测器只能按
+# 内部顺序排序，会把 GB 稿的“引言/正文”判成 Big5，也会把 Big5 稿的“緒論”判成 GB。
+# 仅在检测器无法区分时，用简繁常用字集比较两种解码结果再决定；长文本仍完全交给检测器。
+_COMMON_CHINESE_CHARS = frozenset(
+    "的一是在不了有和人这中大为上个国我以要他时来用们生到作地于出就分对成会可主发年动同工也能下过子说产种面而方后多定行学法所民得经十三之进着等部度家电力里如水化高自二理起小物现实加量都两体制机当使点从业本去把性好应开它合还因由其些然前外天政四日那社义事平形相全表间样与关各重新线内数正心反你明看原又么利比或但质气第向道命此变条只没结解问意建月公无系军很情者最立想已通并提直题程展五果料象员革位入常文总次品式活设及管特件长求老头基资边流路级少图山统接知较将组见计别她手角期根论运农指几九区强放决西被干做必战先回则任取据处队南给色光门即保治北造百规热领七海口东导器压志世金增争济阶油思术极交受联什认六共权收证改清己美再采转更单风切打白教速花带安场身车例真务具万每目至达走积示议声报斗完类八离华名确才科张信马节话米整空元况今集温传土许步群广石记需段研界拉林律叫且究观越织装影算低持音众书布复容儿须际商非验连断深难近矿千周委素技备半办青省列习响约支般史感劳便团往酸历市克何除消构府称太准精值号率族维划选标写存候毛亲快效斯院查江型眼王按格养易置派层片始却专状育厂京识适属圆包火住调满县局照参红细引听该铁价严"
+    "測試體國學這為個們時來經開會發說對長實動問關表新現理點機業電間數正原"
+    "並付份依傳別則參台右告哩嚴域執失契字宣審寫將左帳序後截排控摘擊擎攔景架案档條極構標模樣決注混準漂無版献獻產確碼移稿積範約"
+    "納純級組結給統線編續考耗肉背致與苛英著號術裡複規言設註語調論譯讓词質跨輯逐連違邊針錄键門閘閱雙頁順題驅緒鍵詞章議附謝圖釋"
+    "繁內足夠香港嘅嚟檢判於落析討"
+)
+
+
+def _score_chinese_candidate(data: bytes, encoding: str) -> tuple[int, int]:
+    """统计解码文本命中高频简繁汉字的个数，供极短文本平局决胜。"""
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        return (-1, 0)
+    hits = sum(1 for ch in text if ch in _COMMON_CHINESE_CHARS)
+    # 命中数相同时优先 gb18030（大陆稿件为主且字符集更全）
+    return (hits, 1 if encoding == "gb18030" else 0)
+
 
 def _has_fullwidth_kana(text: str) -> bool:
     """全角假名是「这确实是日文」的强信号。
@@ -92,12 +114,20 @@ def _detect_legacy_encoding(data: bytes) -> str | None:
     # 直接丢掉会退到 GB18030，把 Big5 稿解成乱码。中文候选按检测器自己的
     # 排序取第一个：GB 稿 gb18030 在前，Big5 稿 big5 在前。
     chinese = [
-        canonical for canonical, match in supported
+        (canonical, match) for canonical, match in supported
         if canonical in ("big5", "big5hkscs", "gb18030")
         and (match.language or "").lower() == "chinese"
     ]
     if chinese:
-        return chinese[0]
+        top_encoding, top_match = chinese[0]
+        if len(chinese) > 1 and top_match.chaos == 0.0 and top_match.coherence == 0.0:
+            # 检测器认为候选都同样“干净”：把全部中文候选按常用字命中数排序，
+            # 不只看 chaos/coherence 也恰好为 0 的那几个；两者打平时取 gb18030。
+            return max(
+                (enc for enc, _match in chinese),
+                key=lambda enc: _score_chinese_candidate(data, enc),
+            )
+        return top_encoding
     return supported[0][0]
 
 

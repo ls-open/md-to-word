@@ -240,3 +240,11 @@ def test_heading_closing_hashes_need_whitespace() -> None:
     ]:
         heading = next(b for b in read_markdown(source).blocks if b.__class__.__name__ == "Heading")
         assert heading.inlines[0].value == expected
+
+
+def test_smart_quotes_close_after_non_text_inlines() -> None:
+    """行内代码、公式、引文、交叉引用后的闭引号不能误判成开引号。"""
+    for raw in ('"`foo`"', '"$x$"', '"[@a]"', '"@eq-1"'):
+        nodes = parse_inlines(raw, citation_keys={"a"})
+        assert nodes[0] == Text("“"), raw
+        assert nodes[-1] == Text("”"), raw
