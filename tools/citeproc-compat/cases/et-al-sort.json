@@ -1,0 +1,96 @@
+{
+  "name": "et-al-sort",
+  "styles": [
+    "acm-sig-proceedings",
+    "modern-language-association"
+  ],
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "brown2020a",
+      "type": "article-journal",
+      "title": "First study",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "3",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "brown_lee_kim",
+      "type": "book",
+      "title": "Three person work",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        },
+        {
+          "family": "Lee",
+          "given": "Lena"
+        },
+        {
+          "family": "Kim",
+          "given": "Kai"
+        }
+      ],
+      "publisher": "Example Press",
+      "issued": {
+        "date-parts": [
+          [
+            2019
+          ]
+        ]
+      }
+    },
+    {
+      "id": "brown_lee",
+      "type": "book",
+      "title": "Collaborative work",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        },
+        {
+          "family": "Lee",
+          "given": "Lena"
+        }
+      ],
+      "publisher": "Example Press",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "brown2020a"
+        },
+        {
+          "id": "brown_lee_kim"
+        },
+        {
+          "id": "brown_lee"
+        }
+      ]
+    }
+  ]
+}

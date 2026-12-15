@@ -53,6 +53,7 @@ from md_to_word.i18n import t
 from md_to_word.csl.model import (
     DISAMBIGUATE_KEYS as _DISAMBIGUATE_KEYS,
     FIRST_NAMES,
+    SUBSTITUTE_NAME_PARTS,
     _script_language,
 )
 from md_to_word.csl.string import LINE_BREAK
@@ -184,6 +185,15 @@ class CitationEngine:
         self._group_collapse_delimiter = profile.after_collapse_delimiter
         # 数字制的连续编号合并：方括号形态（GB/T、IEEE）与上标形态（Nature、AMA）
         self._numeric = profile.numeric
+        layout_el = profile.citation_layout
+        layout_attrs = set(layout_el.attrib) if layout_el is not None else set()
+        self._numeric_locator_delimiters = bool(
+            self._numeric
+            and profile.collapse == "citation-number"
+            and profile.citation_options.get("after-collapse-delimiter") is not None
+            and profile.after_collapse_delimiter != profile.layout[2]
+            and layout_attrs <= {"prefix", "suffix", "delimiter", "locale"}
+        )
         self._expand_pages = profile.page_range_format == "expanded"
         self._add_givenname = profile.add_givenname
         # by-cite 只按引用消歧；其余四种规则连「名字」一起消歧（APA 用的就是后者）
@@ -192,7 +202,10 @@ class CitationEngine:
         self._initials_only = profile.initials_only
         # 消歧补的首字母要跟样式一致（`.`/`. `/`""`，连字符缩写与否）。
         self._initialize_with = profile.initialize_with
+        self._initialize_with_set = profile.initialize_with_set
         self._initialize_with_hyphen = profile.initialize_with_hyphen
+        self._name_as_sort_order = profile.name_as_sort_order
+        self._sort_separator = profile.sort_separator
         # 数字制样式（29 份里 19 份）没有任何消歧设置：reserve() 的逐条探针渲染
         # 只为消歧服务，样式不用就可以整段跳过。
         self._needs_disambiguation = profile.needs_disambiguation
@@ -223,11 +236,16 @@ class CitationEngine:
         self._disambiguate_keys = set()
         if self._add_givenname:
             if self._rule_names:
-                for key, variant in name_variants(cited, self._by_key, initials_only=self._initials_only).items():
+                for key, variant in name_variants(
+                        cited, self._by_key, initials_only=self._initials_only,
+                        initialize_with_set=self._initialize_with_set).items():
                     self._variants[key] = variant
             else:
                 for group in groups({k: segments_text(self._render_single(k, self._variant(k))) for k in cited}):
-                    for key, variant in resolve_given_variants(group, self._by_key, initials_only=self._initials_only).items():
+                    for key, variant in resolve_given_variants(
+                            group, self._by_key,
+                            initials_only=self._initials_only,
+                            initialize_with_set=self._initialize_with_set).items():
                         self._variants[key] = variant
 
         if self._add_givenname and not self._rule_names:
@@ -408,6 +426,38 @@ class CitationEngine:
         }
         return [by_item[id(item)] for item in ordered]
 
+    def _render_numeric_with_locators(
+            self, requests: Sequence[CiteRequest]) -> list[tuple[str, dict]]:
+        """Numeric citation with locators and a distinct after-collapse delimiter.
+
+        citeproc-js uses the layout delimiter between cites unless both the
+        preceding and current cite carry a locator, in which case a numeric
+        style's `after-collapse-delimiter` separates them (ISO 690 numeric:
+        `(1, p. 3; 2, p. 4)`).
+        """
+        prefix, suffix, delimiter = self._layout
+        ordered = self._sort_pairs(requests)
+        pieces: list[tuple[CiteRequest, list[tuple[str, dict]]]] = []
+        for request in ordered:
+            text = self._render(
+                request.key, self._variant(request.key),
+                request.locator, request.prefix, request.label,
+            )
+            text = strip_suffix(strip_prefix(text, prefix), suffix)
+            pieces.append((request, text))
+
+        body: list[tuple[str, dict]] = []
+        for index, (request, text) in enumerate(pieces):
+            if index:
+                previous = pieces[index - 1][0]
+                if previous.locator and request.locator:
+                    body.append((self._profile.after_collapse_delimiter, {}))
+                else:
+                    body.append((delimiter, {}))
+            body.extend(text)
+        return merge_segments(
+            [(prefix, {})] + body + [(suffix, {})])
+
     def _split_author(self, key: str, segments: list[tuple[str, dict]]):
         """把一条渲染好的引用拆成「作者部分」与「年份部分」，供 collapse 归并。"""
         entry = self._by_key.get(key, {})
@@ -512,6 +562,8 @@ class CitationEngine:
                 hyphen=self._initialize_with_hyphen,
                 add_initials=variant.initials,
                 full_given_at=variant.full_given_at,
+                name_as_sort_order=self._name_as_sort_order,
+                sort_separator=self._sort_separator,
             )
             source = self._name_sources[cache_key] = CiteProcJSON(entries)
         return source
@@ -585,8 +637,15 @@ class CitationEngine:
                 self._by_key.get(request.key, {}).get("year-suffix")
                 for request in requests
             )
-            if self._collapse and len(requests) > 1:
+            if self._collapse and len(requests) > 1 and not self._numeric:
                 segments = self._render_group(requests)
+            elif (
+                self._numeric_locator_delimiters
+                and len(requests) > 1
+                and any(request.locator for request in requests)
+                and not narrative
+            ):
+                segments = self._render_numeric_with_locators(requests)
             elif (
                 needs_suffix
                 or any(
@@ -669,25 +728,37 @@ class CitationEngine:
         ordered = self._ordered_items()
         items = [item for _key, item in ordered]
         if self._substitute is None:
-            rendered = [(entry, None) for entry in self._style.render_bibliography(items)]
+            rendered = [(entry, None, None) for entry in self._style.render_bibliography(items)]
         else:
             # 重复作者替换要按相邻两条判断，所以逐条渲染并收下 names 输出
             rendered = [self._render_entry_with_names(item) for item in items]
         if len(rendered) != len(ordered):
             return [
                 (f"item{i}", to_segments(entry))
-                for i, (entry, _names) in enumerate(rendered)
+                for i, (entry, _names, _parts) in enumerate(rendered)
             ]
         output = []
-        previous_names = None
-        for (key, item), (entry, names) in zip(ordered, rendered):
+        previous_parts = None
+        for (key, item), (entry, names, parts) in zip(ordered, rendered):
             segments = self._finish_bibliography_entry(entry, key, item.number)
-            if names and names == previous_names:
-                segments = replace_first(segments, names, self._substitute)
+            if names and parts and parts == previous_parts:
+                substitute = self._substitute
+                if substitute and names:
+                    # Names ending in `et al.` already contributed the terminal
+                    # period that made the following `. ` delimiter collapse.
+                    # Keep that period when the substitute itself has none.
+                    tail = names.rstrip()
+                    stripped = substitute.rstrip()
+                    if (
+                        tail and tail[-1] in ".!?:"
+                        and stripped and stripped[-1] not in ".!?:"
+                    ):
+                        substitute = stripped + tail[-1]
+                segments = replace_first(segments, names, substitute)
                 if not self._substitute:
                     # 替身是空串：作者块删掉后，它留下的那次块内换行也一起去掉。
                     segments = _strip_leading_break(segments)
-            previous_names = names
+            previous_parts = parts
             output.append((key, segments))
         return output
 
@@ -695,16 +766,25 @@ class CitationEngine:
         """渲染一条文献表条目，同时记下它渲染出的第一段作者名。
 
         `subsequent-author-substitute` 比较的是**渲染结果**，不是原始条目数据：
-        样式把名缩写成首字母、把编者换成作者，判断都得跟着变。
+        样式把名缩写成首字母、把编者换成作者，判断都得跟着变。比较用的是实际
+        渲染出的姓名列表（不含 et al. / and / label），所以 `Brown, Alex` 与
+        `Brown, Alex, et al.` 按 citeproc-js 的口径视为同一组作者。
         """
         names: list[str] = []
+        name_parts: list[list[str]] = []
         token = FIRST_NAMES.set(names)
+        parts_token = SUBSTITUTE_NAME_PARTS.set(name_parts)
         try:
             rendered = self._style.render_bibliography([item])
         finally:
             FIRST_NAMES.reset(token)
+            SUBSTITUTE_NAME_PARTS.reset(parts_token)
         entry = rendered[0] if rendered else None
-        return entry, (names[0] if names else None)
+        return (
+            entry,
+            names[0] if names else None,
+            tuple(name_parts[0]) if name_parts else None,
+        )
 
     def _finish_bibliography_entry(self, entry, key: str, number: int):
         segments = _with_year_suffix_segments(

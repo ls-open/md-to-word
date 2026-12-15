@@ -88,6 +88,12 @@ GB/T 共 8 个样式。它的 allowlist 同时记录逐条目语言行为和 cit
   覆盖 APA / Chicago / MLA / Harvard；
 - `after-collapse-delimiter.json`：用 `styles/after-collapse-delimiter.csl` 让
   layout delimiter 与 `after-collapse-delimiter` 不同，检查组内与折叠组后的分隔符。
+- `chicago-contributors.json`：编者 + 译者同时在场的 `substitute` / `<choose>` 候选；
+- `mla-substitution.json`：MLA 的 `subsequent-author-substitute` 与 et-al 截断比较；
+- `given-name-disambiguation.json`：无 `initialize-with` 展开全名、GB/T 姓名顺序；
+- `iso-numeric-locators.json`：ISO 690 数字制带定位符时的 `after-collapse-delimiter`；
+- `ieee-online-report.json`：IEEE 报告 URL 的 `[Online]. Available`；
+- `et-al-sort.json`：ACM / MLA 的宏排序键 et-al 截断。
 
 ## 用例格式
 

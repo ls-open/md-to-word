@@ -159,11 +159,14 @@ def _suffix_index(label: str) -> int:
 def with_names(entries, key: str, *, initials_all: bool, full: bool = False,
                mark: str = ". ", hyphen: bool = True,
                add_initials: bool = True,
-               full_given_at: int | None = None) -> list:
+               full_given_at: int | None = None,
+               name_as_sort_order: str | None = None,
+               sort_separator: str = ", ") -> list:
     """这条引用的条目副本：按规则给首名（或全部名字）补首字母，或展开全名。
 
     `full_given_at` 是 by-cite 规则的第二档：把指定位次的作者改成
     「名 姓」并清空 given，样式无论长名还是短名都会原样印出全名。
+    样式的 `name-as-sort-order="all"`（如 GB/T）把展开后的名放在姓后面。
     """
     decorated = []
     for entry in entries:
@@ -174,6 +177,12 @@ def with_names(entries, key: str, *, initials_all: bool, full: bool = False,
         role = "author" if entry.get("author") else ("editor" if entry.get("editor") else None)
         if role:
             people = [dict(person) for person in entry[role]]
+
+            def expanded(family, given_text):
+                if name_as_sort_order == "all":
+                    return f"{family}{sort_separator}{given_text}".strip()
+                return f"{given_text} {family}".strip()
+
             targets = (
                 (set(range(len(people))) if initials_all else {0})
                 if (add_initials or full) else set()
@@ -185,7 +194,7 @@ def with_names(entries, key: str, *, initials_all: bool, full: bool = False,
                     given = person.get("given", "")
                     family = person.get("family")
                     if given and family:
-                        person["family"] = f"{given} {family}"
+                        person["family"] = expanded(family, given)
                         person["given"] = ""
             for index, person in enumerate(people):
                 if index not in targets:
@@ -193,21 +202,31 @@ def with_names(entries, key: str, *, initials_all: bool, full: bool = False,
                 given = person.get("given", "")
                 family = person.get("family")
                 if given and family:
-                    person["family"] = (
-                        (given + " " if full else initials(given, mark, hyphen))
-                        + family)
+                    given_text = (
+                        given if full
+                        else initials(given, mark, hyphen).strip())
+                    person["family"] = expanded(family, given_text)
             copy[role] = people
         decorated.append(copy)
     return decorated
 
 
 def resolve_given_variants(group: list[str], by_key: dict,
-                           *, initials_only: bool) -> dict[str, Variant]:
+                           *, initials_only: bool,
+                           initialize_with_set: bool = True) -> dict[str, Variant]:
     """同一同姓组（或同撞车引用组）里，按首字母子组决定补首字母还是展开全名。"""
     firsts = [((by_key[k].get("author") or by_key[k].get("editor") or [{}])[0]) for k in group]
     givens = {person.get("given", "") for person in firsts}
     if len(givens) < 2:
         return {}
+    if not initialize_with_set:
+        # CSL: without `initialize-with`, given names can only be expanded to
+        # full names (step 2 of the disambiguation rules); *-with-initials
+        # rules do not attempt expansion at all.
+        if initials_only:
+            return {}
+        variant = Variant(full_names=True)
+        return {key: variant for key in group}
     if initials_only:
         variant = Variant(initials=True)
         return {key: variant for key in group}
@@ -225,7 +244,8 @@ def resolve_given_variants(group: list[str], by_key: dict,
 
 
 def name_variants(cited: list[str], by_key: dict,
-                  *, initials_only: bool) -> dict[str, Variant]:
+                  *, initials_only: bool,
+                  initialize_with_set: bool = True) -> dict[str, Variant]:
     """第一作者同姓不同人的，补首字母；首字母也撞的，按子组展开全名。"""
     buckets: dict[str, list[str]] = {}
     for key in cited:
@@ -235,7 +255,9 @@ def name_variants(cited: list[str], by_key: dict,
 
     out: dict[str, Variant] = {}
     for group in buckets.values():
-        out.update(resolve_given_variants(group, by_key, initials_only=initials_only))
+        out.update(resolve_given_variants(
+            group, by_key, initials_only=initials_only,
+            initialize_with_set=initialize_with_set))
     return out
 
 

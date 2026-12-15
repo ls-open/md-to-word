@@ -24,6 +24,7 @@ def test_apa_profile_reads_root_and_citation_options() -> None:
     profile = _profile("apa")
     assert profile.page_range_format == "expanded"
     assert profile.initialize_with == ". "
+    assert profile.initialize_with_set is True
     assert profile.punctuation_in_quote is True
     assert profile.collapse == "year"
     assert profile.collapse_delimiter == ", "
@@ -47,6 +48,16 @@ def test_gbt_numeric_profile_reads_number_affixes() -> None:
 def test_gbt_author_date_profile_is_the_language_grouping_style() -> None:
     profile = _profile("chinese-gb7714-2015-author-date")
     assert profile.gbt_language_groups is True
+
+
+def test_profile_records_initialize_with_and_name_sort_order() -> None:
+    iso = _profile("iso690-author-date-en")
+    assert iso.initialize_with_set is False
+    assert iso.name_as_sort_order is None
+    gbt = _profile("chinese-gb7714-2015-author-date")
+    assert gbt.initialize_with_set is True
+    assert gbt.name_as_sort_order == "all"
+    assert gbt.sort_separator == " "
 
 
 def test_cite_request_coerces_the_historical_tuple_shape() -> None:

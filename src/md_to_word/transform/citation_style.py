@@ -79,7 +79,10 @@ class StyleProfile:
     initials_only: bool
     needs_disambiguation: bool
     initialize_with: str
+    initialize_with_set: bool
     initialize_with_hyphen: bool
+    name_as_sort_order: str | None
+    sort_separator: str
     et_al_use_first: int
     names_count: int
     number_affixes: tuple[str, str]
@@ -154,9 +157,19 @@ class StyleProfile:
                 or "disambiguate" in style_text
             ),
             initialize_with=initialize_with if initialize_with is not None else ". ",
+            initialize_with_set=initialize_with is not None,
             initialize_with_hyphen=(
                 initialize_hyphen is None
                 or initialize_hyphen.strip().lower() != "false"
+            ),
+            name_as_sort_order=(
+                root.get("name-as-sort-order")
+                or (citation.get("name-as-sort-order") if citation is not None else None)
+            ),
+            sort_separator=(
+                root.get("sort-separator")
+                or (citation.get("sort-separator") if citation is not None else None)
+                or ", "
             ),
             et_al_use_first=int(options.get("et-al-use-first", "1") or 1),
             names_count=(

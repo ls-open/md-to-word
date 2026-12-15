@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -525,12 +526,12 @@ def test_an_item_without_a_sort_key_goes_last() -> None:
     assert [key for key, _ in engine.bibliography_segments()] == ["smith", "anon"]
 
 
-def test_macro_sort_key_uses_all_authors_despite_et_al_display() -> None:
-    """正文把作者截成 et al.，排序键仍要用全部作者。
+def test_macro_sort_key_uses_style_et_al_truncation() -> None:
+    """样式的 et-al 截断同样作用于宏排序键（只去掉 et-al 术语本身）。
 
-    两条文献前三位作者相同、第 4 位不同（Adams / Brown），年份也相同。排序键
-    若继承文献表的 `et-al-min=4, et-al-use-first=3`，两个键完全相同，顺序就退回
-    引用顺序；按 CSL，排序键不能被 et-al 截断，Adams 必须排在 Brown 前。
+    两条文献前三位作者相同、第 4 位不同（Adams / Brown），年份也相同。GB/T
+    文献表 `et-al-min=4, et-al-use-first=3` 把排序键截成相同的前三位；顺序
+    保持引用顺序。与 citeproc-js 和 CSL 排序规则一致。
     """
     bib = """
 @article{brown, author={Smith, Alice and Jones, Bob and Lee, Carol and Brown, Dave}, title={Zeta study}, journal={J}, year={2020}}
@@ -540,7 +541,7 @@ def test_macro_sort_key_uses_all_authors_despite_et_al_display() -> None:
     engine.reserve(["brown", "adams"])
     for key in ("brown", "adams"):
         engine.cite([(key, "")])
-    assert [key for key, _ in engine.bibliography_segments()] == ["adams", "brown"]
+    assert [key for key, _ in engine.bibliography_segments()] == ["brown", "adams"]
 
 
 def test_repeated_author_is_replaced_in_mla_bibliography() -> None:
@@ -1374,11 +1375,11 @@ def test_sort_keys_ignore_names_labels(tmp_path: Path) -> None:
     assert _sorted_titles(tmp_path, body, items, ["b", "a"]) == ["B", "A"]
 
 
-def test_sort_keys_are_not_truncated_by_et_al(tmp_path: Path) -> None:
-    """et-al 只影响显示，不影响排序键：第二位作者仍参与比较。
+def test_sort_keys_follow_et_al_truncation(tmp_path: Path) -> None:
+    """宏排序键按样式的 et-al 设置截断姓名，但不把 et-al 术语拼进键。
 
-    `a` 是 Smith + Zeta，`b` 只有 Smith；`b` 的键是 `a` 的前缀，排在前。
-    以前排序键继承了 `et-al-min=2`，两个键都截成 `Smith, A`，顺序退回引用顺序。
+    `a` 是 Smith + Zeta，`b` 只有 Smith；`et-al-min=2` 让两者都截成
+    `Smith, A`，排序键相同，于是保持引用顺序（citeproc-js 同样如此）。
     """
     items = [
         {"id": "a", "type": "book", "title": "A",
@@ -1389,7 +1390,19 @@ def test_sort_keys_are_not_truncated_by_et_al(tmp_path: Path) -> None:
     ]
     body = ('<names variable="author">'
             '<name et-al-min="2" et-al-use-first="1"/></names>')
-    assert _sorted_titles(tmp_path, body, items, ["a", "b"]) == ["B", "A"]
+    assert _sorted_titles(tmp_path, body, items, ["a", "b"]) == ["A", "B"]
+
+    # `<key names-min/names-use-first>` can override the truncation for sorting.
+    style = tmp_path / "sort.csl"
+    style.write_text(
+        SORT_STYLE.replace("{body}", body).replace(
+            '<key macro="keynames"/>',
+            '<key macro="keynames" names-min="2" names-use-first="2"/>'),
+        encoding="utf-8")
+    engine = CitationEngine(json.dumps(items), style, lang="en")
+    for key in ("a", "b"):
+        engine.cite([(key, "")])
+    assert engine.bibliography() == ["B", "A"]
 
 
 def test_name_form_count_respects_the_et_al_threshold(tmp_path: Path) -> None:
@@ -1641,3 +1654,180 @@ def test_harvard_same_year_suffix_sort_is_a_locked_difference() -> None:
         bib, CSL / "harvard-cite-them-right.csl", lang="en")
     engine.reserve(["b", "a"])
     assert _text(engine, ("b", ""), ("a", "")) == "(Brown, 2020a, 2020b)"
+
+
+def test_names_delimiter_separates_multiple_variables(tmp_path: Path) -> None:
+    """`<names variable="editor translator" delimiter=". ">` 的分隔符只管变量之间。"""
+    csl = _synthetic(
+        tmp_path,
+        '<names variable="editor translator" delimiter=". "><name form="short"/></names>')
+    items = [{
+        "id": "b", "type": "book", "title": "Title",
+        "editor": [{"family": "Ed", "given": "E"}],
+        "translator": [{"family": "Tr", "given": "T"}],
+    }]
+    engine = CitationEngine(json.dumps(items), csl, lang="en")
+    engine.cite([("b", "")])
+    rendered = "".join(t for t, _ in dict(engine.bibliography_entries())["b"])
+    assert rendered == "Ed. Tr", rendered
+
+
+def test_substitute_choose_uses_first_nonempty_child(tmp_path: Path) -> None:
+    """`<substitute>` 里的 `<choose>` 分支列出的多个元素是候选，取首个非空。"""
+    csl = _synthetic(
+        tmp_path,
+        '<names variable="author"><name form="short"/>'
+        '<substitute><choose><if type="book">'
+        '<names variable="translator"/><names variable="editor"/>'
+        '</if></choose><text variable="title"/></substitute></names>')
+    items = [{
+        "id": "b", "type": "book", "title": "Title",
+        "editor": [{"family": "Ed", "given": "E"}],
+        "translator": [{"family": "Tr", "given": "T"}],
+    }]
+    engine = CitationEngine(json.dumps(items), csl, lang="en")
+    engine.cite([("b", "")])
+    assert engine.bibliography() == ["Tr"]
+
+
+def test_nonempty_nested_group_counts_as_variable(tmp_path: Path) -> None:
+    """非空子 group（即使只有静态术语）算外层 group 的有效变量，不能被空兄弟拖掉。"""
+    csl = _synthetic(
+        tmp_path,
+        '<group delimiter=". ">'
+        '<group><date variable="accessed" form="numeric"/></group>'
+        '<group prefix="[" suffix="]"><text term="online" '
+        'text-case="capitalize-first"/></group></group>')
+    items = [{"id": "b", "type": "book", "title": "Title"}]
+    engine = CitationEngine(json.dumps(items), csl, lang="en")
+    engine.cite([("b", "")])
+    assert engine.bibliography() == ["[Online]"]
+
+
+def test_direct_missing_variable_still_suppresses_group(tmp_path: Path) -> None:
+    """同一 group 里直接引用的变量为空时，静态术语仍按规范被抑制。"""
+    csl = _synthetic(
+        tmp_path,
+        '<text value="X"/><group delimiter=" "><text term="online" '
+        'text-case="capitalize-first"/><text variable="URL"/></group>'
+        '<text value="Y"/>')
+    items = [{"id": "b", "type": "book", "title": "Title"}]
+    engine = CitationEngine(json.dumps(items), csl, lang="en")
+    engine.cite([("b", "")])
+    assert engine.bibliography() == ["XY"]
+
+
+def test_ieee_report_url_keeps_online_marker() -> None:
+    """IEEE 的 URL 分支：accessed 为空时外层 group 仍要保留 `[Online]`。"""
+    items = [{
+        "id": "r", "type": "report", "title": "A Report",
+        "author": [{"literal": "Org"}], "publisher": "P",
+        "URL": "https://example.org/report",
+        "issued": {"date-parts": [[2023]]},
+    }]
+    engine = CitationEngine(json.dumps(items), CSL / "ieee.csl", lang="en")
+    engine.cite([("r", "")])
+    assert engine.bibliography()[0].endswith(
+        "[Online]. Available: https://example.org/report")
+
+
+def test_disambiguation_without_initialize_with_uses_full_given_names() -> None:
+    """ISO 690 未设 `initialize-with`：同年同姓消歧直接展开全名，不造首字母。"""
+    items = [
+        {"id": key, "type": "book", "title": f"Book {key}",
+         "author": [{"family": "Chen", "given": given}],
+         "publisher": "P", "issued": {"date-parts": [[year]]}}
+        for key, given, year in (
+            ("chen_w", "Wei", 2020),
+            ("chen_wl", "Wei-Ling", 2021),
+            ("chen_z", "Zhao", 2020),
+        )
+    ]
+    engine = CitationEngine(
+        json.dumps(items), CSL / "iso690-author-date-en.csl", lang="en")
+    ids = ["chen_w", "chen_wl", "chen_z"]
+    engine.reserve(ids)
+    assert _text(engine, *[(key, "") for key in ids]) == (
+        "(Wei Chen 2020; Chen 2021; Zhao Chen 2020)")
+
+
+def test_gbt_disambiguation_keeps_family_before_given() -> None:
+    """GB/T 的 `name-as-sort-order="all"`：补出的名跟在姓后，不变成 `W Chen`。"""
+    items = [
+        {"id": key, "type": "book", "title": f"Book {key}",
+         "author": [{"family": "Chen", "given": given}],
+         "publisher": "P", "issued": {"date-parts": [[year]]}}
+        for key, given, year in (
+            ("chen_w", "Wei", 2020),
+            ("chen_wl", "Wei-Ling", 2021),
+            ("chen_z", "Zhao", 2020),
+        )
+    ]
+    engine = CitationEngine(
+        json.dumps(items),
+        CSL / "chinese-gb7714-2015-author-date.csl", lang="zh")
+    ids = ["chen_w", "chen_wl", "chen_z"]
+    engine.reserve(ids)
+    assert _text(engine, *[(key, "") for key in ids]) == (
+        "(Chen W, 2020; Chen W L, 2021; Chen Z, 2020)")
+
+
+def test_mla_substitutes_repeated_author_with_et_al() -> None:
+    """MLA 按实际渲染姓名比较重复作者：`Brown, Alex` 与 `Brown, Alex, et al.` 同组。"""
+    items = [
+        {"id": "a", "type": "book", "title": "First",
+         "author": [{"family": "Brown", "given": "Alex"}],
+         "publisher": "P", "issued": {"date-parts": [[2020]]}},
+        {"id": "b", "type": "book", "title": "Second",
+         "author": [{"family": "Brown", "given": "Alex"},
+                    {"family": "Lee", "given": "Lena"},
+                    {"family": "Kim", "given": "Kai"}],
+         "publisher": "P", "issued": {"date-parts": [[2019]]}},
+        {"id": "c", "type": "book", "title": "Third",
+         "author": [{"family": "Brown", "given": "Alex"},
+                    {"family": "Lee", "given": "Lena"}],
+         "publisher": "P", "issued": {"date-parts": [[2018]]}},
+    ]
+    engine = CitationEngine(
+        json.dumps(items),
+        CSL / "modern-language-association.csl", lang="en")
+    ids = ["a", "b", "c"]
+    engine.reserve(ids)
+    for key in ids:
+        engine.cite([(key, "")])
+    rendered = [
+        "".join(text for text, _ in segments)
+        for _key, segments in engine.bibliography_segments()
+    ]
+    assert rendered[0].startswith("Brown, Alex."), rendered
+    assert rendered[1].startswith("———. Second."), rendered
+    assert rendered[2].startswith("Brown, Alex, and Lena Lee."), rendered
+
+
+def test_iso_numeric_uses_after_collapse_delimiter_for_locator_cites() -> None:
+    """ISO 690 numeric：相邻两条都带定位符时用 `; `，否则仍用 layout 的 `, `。"""
+    items = [
+        {"id": "a", "type": "article-journal", "title": "A",
+         "author": [{"family": "Adams", "given": "Ann"}],
+         "container-title": "J", "volume": "1", "page": "1-5",
+         "issued": {"date-parts": [[2020]]}},
+        {"id": "b", "type": "article-journal", "title": "B",
+         "author": [{"family": "Baker", "given": "Bob"}],
+         "container-title": "J", "volume": "2", "page": "6-10",
+         "issued": {"date-parts": [[2019]]}},
+    ]
+    engine = CitationEngine(
+        json.dumps(items), CSL / "iso690-numeric-en.csl", lang="en")
+    engine.reserve(["a", "b"])
+    both = _text(
+        engine,
+        ("a", "3", "", "page", False),
+        ("b", "4", "", "page", False),
+    ).replace(" ", " ")
+    assert both == "(1, p. 3; 2, p. 4)", both
+    one = _text(
+        engine,
+        ("a", "3", "", "page", False),
+        ("b", "", "", "page", False),
+    ).replace(" ", " ")
+    assert one == "(1, p. 3, 2)", one

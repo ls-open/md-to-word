@@ -113,6 +113,16 @@ DISAMBIGUATE_KEYS: ContextVar[frozenset[str]] = ContextVar(
 FIRST_NAMES: ContextVar[list[str] | None] = ContextVar(
     "md2word_first_names", default=None
 )
+# 当前 `<names>` 元素里实际渲染出的姓名列表（不含 et al. / and / label）。
+# citeproc-js 的 subsequent-author-substitute 也按这个列表比较，所以
+# “Brown, Alex” 与 “Brown, Alex, et al.” 视为同一位作者。
+ACTIVE_NAME_PARTS: ContextVar[list[str] | None] = ContextVar(
+    "md2word_active_name_parts", default=None
+)
+# 每条文献表条目渲染完后，收集第一段作者名单的姓名列表；由适配层设置。
+SUBSTITUTE_NAME_PARTS: ContextVar[list[list[str]] | None] = ContextVar(
+    "md2word_substitute_name_parts", default=None
+)
 
 # `display="block"` 只在文献表里有意义；正文引用不受影响。
 BLOCK_MODE: ContextVar[bool] = ContextVar("md2word_block_mode", default=False)
@@ -885,11 +895,10 @@ class Key(CitationStylesElement):
         elif 'macro' in self.attrib:
             layout = context.get_layout()
             # override name options
-            # 排序键不能继承正文的 and 连接词与 et-al 截断：前者会把 "and" 拼进
-            # 排序字符串，后者让第 4 位以后的作者不参与比较。显式写 names-min /
-            # names-use-first 的 key 仍在下面覆盖。
-            sort_options = {'name-as-sort-order': 'all', 'and': None,
-                            'et-al-min': '999'}
+            # 排序键不继承正文的 and 连接词（避免把 "and" 拼进排序字符串）；
+            # et-al 截断按样式（以及 key 上 names-min / names-use-first 的覆盖）
+            # 生效，与 CSL 规范一致；截断后的 et-al 术语本身不进入排序键。
+            sort_options = {'name-as-sort-order': 'all', 'and': None}
             for option in ('names-min', 'names-use-first', 'names-use-last'):
                 if option in self.attrib:
                     name = option.replace('names', 'et-al')
@@ -1544,10 +1553,18 @@ class Number(CitationStylesElement, FormatNumber, Formatted, Affixed,
 class Names(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
 
     def render(self, *args, **kwargs):
-        output = super().render(*args, **kwargs)
+        parts: list[str] = []
+        token = ACTIVE_NAME_PARTS.set(parts)
+        try:
+            output = super().render(*args, **kwargs)
+        finally:
+            ACTIVE_NAME_PARTS.reset(token)
         bucket = FIRST_NAMES.get()
         if bucket is not None and output is not None:
             bucket.append(str(output))
+            sub_bucket = SUBSTITUTE_NAME_PARTS.get()
+            if sub_bucket is not None:
+                sub_bucket.append(list(parts))
         return output
 
     def get_parent_delimiter(self, context=None):
@@ -1556,6 +1573,12 @@ class Names(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
         parent = _ancestor(context, 'citation', 'bibliography')
         if parent is None:
             raise IndexError('no enclosing citation or bibliography')
+        # The delimiter on this `<names>` element separates its name variables
+        # (e.g. `editor translator`); the inherited `names-delimiter` is only
+        # the fallback when the element does not set one of its own.
+        delimiter = self.get('delimiter')
+        if delimiter is not None:
+            return delimiter
         return parent.get_option('names-delimiter')
 
     def substitute(self):
@@ -1807,6 +1830,11 @@ class Name(CitationStylesElement, Formatted, Affixed, Delimited):
 
                 output.append(text)
 
+            if not sorting:
+                parts = ACTIVE_NAME_PARTS.get()
+                if parts is not None:
+                    parts.extend(str(part) for part in output)
+
             if sorting:
                 # 排序键里只按 name-delimiter 连姓名：不插 "and"，也不加 et-al 术语
                 # （citeproc-js 的 sort_key_flag 同样跳过这两样）。
@@ -1904,11 +1932,35 @@ class Et_Al(CitationStylesElement, Formatted, Affixed):
 
 class Substitute(CitationStylesElement, Parent):
 
+    @staticmethod
+    def _candidates(child, item, context):
+        """Rendering elements inside a `<choose>` are substitute alternatives too.
+
+        CSL styles commonly put several `<names>`/`<text>` elements inside one
+        `<choose><if>…</if></choose>` under `<substitute>` (e.g. Chicago lists
+        editor, translator and collection-editor this way). citeproc-js takes
+        the first non-empty one, not their concatenation.
+        """
+        if isinstance(child, Choose):
+            for branch in child.getchildren():
+                if isinstance(branch, If) and not branch.matches(item, context):
+                    continue
+                # The first matching branch decides; its children are tried in
+                # order and nested choose elements are flattened the same way.
+                for node in branch.getchildren():
+                    yield from Substitute._candidates(node, item, context)
+                return
+        else:
+            yield child
+
     def render(self, item, context=None, **kwargs):
         ctx = context if context is not None else self
         parent = self.getparent()
         parent_names = parent if _is_csl(parent, 'names') else None
+        candidates = []
         for child in self.getchildren():
+            candidates.extend(self._candidates(child, item, ctx))
+        for child in candidates:
             staging: dict[str, set[str]] = {}
             sub_group_frame = [False, False]
             sub_frames.append((parent_names, staging))
@@ -2086,6 +2138,7 @@ class Group(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
     def process(self, item, context=None, **kwargs):
         frame = [False, False]
         group_frames.append(frame)
+        rendered = False
         try:
             output = []
             delimiter = self.get("delimiter", "")
@@ -2102,13 +2155,24 @@ class Group(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
             output = [part for part in output if part is not None]
             success = (not frame[0]) or frame[1]
             if output and success:
+                rendered = True
                 return _join_blocks(output, self.get('delimiter', ''))
             raise VariableError
         finally:
             group_frames.pop()
             if group_frames:
-                group_frames[-1][0] = group_frames[-1][0] or frame[0]
-                group_frames[-1][1] = group_frames[-1][1] or frame[1]
+                if rendered:
+                    # A non-empty nested group counts as a non-empty variable
+                    # for the enclosing group (even when it only rendered
+                    # static text/terms, as IEEE's `[Online]` group does).
+                    group_frames[-1][0] = True
+                    group_frames[-1][1] = True
+                else:
+                    # A suppressed nested group still reports that a variable
+                    # was called inside it, so an enclosing group with only
+                    # static text (APA's "Original work published") is
+                    # suppressed as required by CSL.
+                    group_frames[-1][0] = group_frames[-1][0] or frame[0]
 
 
 class ConditionFailed(Exception):
@@ -2243,7 +2307,7 @@ class If(CitationStylesElement, Parent):
             results.append(result)
         return results
 
-    def render(self, item, context=None, delimiter="", **kwargs):
+    def matches(self, item, context=None) -> bool:
         results: list[bool] = []
         if "disambiguate" in self.attrib:
             want = str(self.get("disambiguate")).lower() == "true"
@@ -2262,12 +2326,13 @@ class If(CitationStylesElement, Parent):
             results += self._position(item, context)
         match_mode = self.get("match")
         if match_mode == "any":
-            result = any(results)
+            return any(results)
         elif match_mode == "none":
-            result = not any(results)
-        else:
-            result = all(results)
-        if not result:
+            return not any(results)
+        return all(results)
+
+    def render(self, item, context=None, delimiter="", **kwargs):
+        if not self.matches(item, context):
             raise ConditionFailed
         return self.render_children(item, context=context, delimiter=delimiter, **kwargs)
 

@@ -1,0 +1,88 @@
+{
+  "name": "given-name-disambiguation",
+  "styles": [
+    {
+      "style": "iso690-author-date-en"
+    },
+    {
+      "style": "chinese-gb7714-2015-author-date",
+      "locale": "zh-CN",
+      "lang": "zh"
+    }
+  ],
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "chen_w",
+      "type": "book",
+      "title": "Book chen_w",
+      "author": [
+        {
+          "family": "Chen",
+          "given": "Wei"
+        }
+      ],
+      "publisher": "P",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "chen_wl",
+      "type": "book",
+      "title": "Book chen_wl",
+      "author": [
+        {
+          "family": "Chen",
+          "given": "Wei-Ling"
+        }
+      ],
+      "publisher": "P",
+      "issued": {
+        "date-parts": [
+          [
+            2021
+          ]
+        ]
+      }
+    },
+    {
+      "id": "chen_z",
+      "type": "book",
+      "title": "Book chen_z",
+      "author": [
+        {
+          "family": "Chen",
+          "given": "Zhao"
+        }
+      ],
+      "publisher": "P",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "chen_w"
+        },
+        {
+          "id": "chen_wl"
+        },
+        {
+          "id": "chen_z"
+        }
+      ]
+    }
+  ]
+}

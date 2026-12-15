@@ -1,0 +1,77 @@
+{
+  "name": "iso-numeric-locators",
+  "style": "iso690-numeric-en",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "a",
+      "type": "article-journal",
+      "title": "A",
+      "author": [
+        {
+          "family": "Adams",
+          "given": "Ann"
+        }
+      ],
+      "container-title": "J",
+      "volume": "1",
+      "page": "1-5",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "type": "article-journal",
+      "title": "B",
+      "author": [
+        {
+          "family": "Baker",
+          "given": "Bob"
+        }
+      ],
+      "container-title": "J",
+      "volume": "2",
+      "page": "6-10",
+      "issued": {
+        "date-parts": [
+          [
+            2019
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "a",
+          "locator": "3",
+          "label": "page"
+        },
+        {
+          "id": "b",
+          "locator": "4",
+          "label": "page"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "a",
+          "locator": "3",
+          "label": "page"
+        },
+        {
+          "id": "b"
+        }
+      ]
+    }
+  ]
+}
