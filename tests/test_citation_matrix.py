@@ -1,4 +1,4 @@
-"""全条目类型 × 主流 CSL 样式矩阵回归测试（纯 Python `citeproc-py` + shim 层）。
+"""全条目类型 × 主流 CSL 样式矩阵回归测试（自有 `md_to_word.csl` 引擎）。
 
 覆盖主要 BibTeX 条目类型（article/book/inbook/incollection/inproceedings/proceedings/
 techreport/phdthesis/mastersthesis/online/software/dataset/patent/standard/booklet/

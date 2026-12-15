@@ -204,8 +204,8 @@ def test_group_authors_and_name_particles_survive() -> None:
 def test_terminal_punctuation_does_not_take_a_second_period() -> None:
     """标题以 `?`／`!`／`.`／`:` 结尾时，样式补的那个句点不再追加。
 
-    句点是 CSL 写在 `<group suffix=".">` 上的，citeproc-js 有一张合并表把它吃掉，
-    citeproc-py 没有——`What Aspects Are Automated?` 于是成了 `Automated?.`。
+    句点是 CSL 写在 `<group suffix=".">` 上的，渲染结束时要与标题已有的终止标点合并，
+    否则 `What Aspects Are Automated?` 会变成 `Automated?.`。
     书名走斜体时句点落在 `</i>` 后面、Chicago 这类加引号的落在右引号后面，
     合并都要看得穿。
     """
@@ -693,8 +693,8 @@ def test_translator_series_and_note_are_mapped() -> None:
 def test_numeric_entries_put_the_number_in_its_own_column() -> None:
     """`[1]` 与条目正文之间要有分隔，且是制表符：样式声明了 `second-field-align`。
 
-    GB/T 7714 的 `<layout>` 里序号后面故意不写空格，上游靠这个属性让排版器把序号
-    排成独立一栏。段落格式归要求文件管，所以这一栏由引擎按 CSL 自己的声明补。
+    GB/T 7714 的 `<layout>` 里序号后面故意不写空格，靠这个属性让排版器把序号
+    排成独立一栏。段落格式归要求文件管，所以这一栏由引擎按 CSL 声明补。
     """
     engine = CitationEngine(BIB, CSL / "chinese-gb7714-2015-numeric.csl", lang="zh")
     engine.cite([("adams2019", "")])
@@ -709,10 +709,10 @@ def test_author_date_entries_get_no_tab() -> None:
 
 
 def test_the_number_column_is_cut_at_the_style_declared_marker() -> None:
-    """序号那一栏的边界只认 CSL 声明的前后缀，不认 citeproc 的分片。
+    """序号那一栏的边界只认 CSL 声明的前后缀，不认文本分片。
 
-    citeproc-py 的分片是按文本节点切的：IEEE 给出的是 `'[1]J. Doe and J. Roe, '`，
-    序号和作者在同一个分片里。按分片切会把制表符插到作者后面（3.4.2 的回归）。
+    IEEE 给出的是 `'[1]J. Doe and J. Roe, '`，序号和作者在同一个分片里。
+    按分片切会把制表符插到作者后面（3.4.2 的回归）。
     """
     engine = CitationEngine(BIB, CSL / "chinese-gb7714-2015-numeric.csl", lang="zh")
     engine._first_field_column = True
@@ -792,8 +792,8 @@ def _synthetic(tmp_path: Path, body: str) -> Path:
 def test_number_range_is_plural_but_identifiers_are_not(tmp_path: Path) -> None:
     """`number = {3-5}` 是区间，标签要用复数；`TR-2023-04` / `3.5.0--rc1` 是编号，不是区间。
 
-    上游 0.12 的 `\\d+[^\\d.]+\\d+` 把 `3.5.0--rc1` 也判成复数；我们旧的补丁反过来
-    完全不认 `-`，于是真区间输出 `(number 3-5)`。
+    区间是「数字 分隔符 数字」，编号不是：`3.5.0--rc1` 是版本号，`TR-2023-04`
+    是报告编号，都不该按复数渲染；`3-5` 与 `1, 2` 才是真区间/列表。
     """
     csl = _synthetic(tmp_path, '<label variable="number"/><text variable="number" prefix=" "/>')
 

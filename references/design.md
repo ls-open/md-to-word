@@ -255,20 +255,19 @@ Word 的「文档网格」除了每页行数，还能指定每行字数，落点
 320 twips）配 15.6cm 版心（约 8845 twips），8845 ÷ 320 ≈ 27.6，自然落 28 字。所以要求
 文件里把字号写对就够了，网格只管「每页行数」这种与内容无关的度量。
 
-### 1.12 引文引擎：借版面，自己补处理阶段
+### 1.12 引文引擎：自有的 CSL 实现
 
-`citeproc-py` 只实现 CSL 的**版面与变量格式化**，不实现处理阶段：`disambiguate-add-names`、
-`add-givenname`、`add-year-suffix`、`givenname-disambiguation-rule` 在它的源码里只出现在默认值
-常量中，全库没有一处读取（`If.render` 还留着 `# TODO self.get('disambiguate')`）。缺的阶段
-做不对时产物**看不出来错**，所以由我们补：
+`src/md_to_word/csl/` 是项目自有的 CSL 1.0 引文引擎，语义规则直接写在引擎方法中。早期
+版本派生自 citeproc-py 0.12.2（许可与署名保留），后续处理阶段与规范修正都在自有源码中实现：
 
 | 阶段 | 在哪 |
 |:--|:--|
-| 文献表排序（`sort_bibliography()` 实测不生效） | `citations.py::_ordered_keys` |
-| 数字制合并 `[4,5,6]→[4–6]` | `_collapse_numeric_runs` |
-| 终止标点后不补句点（`Automated?.` → `Automated?`，引号包住的同样） | `_merge_duplicate_period` |
+| CSL 求值、排序、`<choose>` / `<substitute>` / group 抑制 | `csl/model.py` |
+| 样式画像（布局、标点、collapse、消歧开关等） | `csl/profile.py` |
 | 同年份后缀 `2020a/b`（写进条目数据的 `year-suffix`） | `CitationEngine.reserve` |
 | 同姓补首字母（条目副本）、同首作者补名字（样式副本）、分不开再加后缀 | `csl/disambiguation.py` |
+| 文献表排序与 GB/T 文种分组 | `csl/model.py` 的 `Sort`、`csl/sort_policy.py`、`transform/citations.py` |
+| 数字制合并 `[4,5,6]→[4–6]`、终止标点合并、年份折叠、叙述式转换 | `csl/output.py`、`transform/citations.py` |
 
 `reserve()` 必须在第一次渲染前调用（形态与后缀都进缓存），所以流水线先读模型、交出真正引用到
 的 key。首字母走条目副本（CSL 没有「只给第一个名字加首字母」的写法），补名字走样式副本（显示
@@ -549,8 +548,8 @@ CommonMark 允许词内 `*`（`5*6*78`），本工具**故意**不跟：乘号�
 
 症状：`[1]张三. …`，序号贴着条目正文。CSL 的 `<layout>` 里序号后面**故意不写空格**，
 靠 `second-field-align="flush"` 让排版器把序号排成独立一栏；本引擎原本把这个属性当段落
-直接格式剥掉，要求文件又只管缩进与行距——三方都没补这个分隔。补一句实情：`citeproc-py`
-解析它、渲染时不理，把属性原样加回去，产物也一个字不变。
+直接格式剥掉，要求文件又只管缩进与行距——三方都没补这个分隔。补一句实情：引擎读取
+`second-field-align`，但只把属性原样加回去，产物也一个字不变。
 
 解决：剥掉的只该是**格式**那半，结构那半要留。`csl_clean` 不再去掉 `second-field-align`，
 `citations` 读到它就按 citeproc 自己的分片边界（`entry[0]` 就是第一个字段）补一个制表符，
@@ -632,9 +631,9 @@ CommonMark 允许词内 `*`（`5*6*78`），本工具**故意**不跟：乘号�
 ### 2.34 引擎替换：借语法前端，自有语义核心
 
 Pandoc/Quarto 通道删除（2026-10-22：先全量对拍，再切默认，最后删通道）与 CSL 引擎自有化
-（2026-11-26：源码入库，规范修正直接写进方法，不再运行期 monkey-patch）是同一条判据：
-**借语法/标准前端，自有语义核心。** 依赖出现运行期补丁、语义与合同冲突、workaround 持续
-增长时，vendor/own；换不换用规范测试集判定（CSL 看 test-suite 通过率，不凭感觉）。现在唯一
+（2026-11-26：源码入库，规范修正直接写进引擎方法）是同一条判据：
+**借语法/标准前端，自有语义核心。** 依赖一旦语义与合同冲突、workaround 持续增长，就改为
+项目自有实现；换不换用规范测试集判定（CSL 看 test-suite 通过率，不凭感觉）。现在唯一
 同类边界是 `latex2mathml`（TeX→MathML）：保留为语法前端，`mathml2omml` 自有；支持子集写在
 手册 §2.3，已知怪癖与替换触发条件写在这里。
 

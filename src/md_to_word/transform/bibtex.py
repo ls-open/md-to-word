@@ -1,7 +1,7 @@
 """md_to_word.transform.bibtex — .bib → CSL-JSON。
 
-为什么要自己转：CSL 处理器（citeproc-py）要的是 CSL-JSON，而 BibTeX 到 CSL-JSON 的
-映射没有标准实现可用——自带的 BibTeX 读取器不产出 `issued`（只认裸 year）也不认
+为什么先转成 CSL-JSON：CSL 引擎读的是 CSL-JSON，而 BibTeX 到 CSL-JSON 的映射没有
+现成实现可用——常见的 BibTeX 读取器不产出 `issued`（只认裸 year）也不认
 `journaltitle`，喂给任何 CSL 样式都会抛 VariableError（实测）。这段映射自己写反而可控。
 
 只覆盖学术写作里真会用到的字段；认不出的字段丢弃而不是报错——文献库常常是作者从

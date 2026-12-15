@@ -3,7 +3,7 @@
 `year-suffix` 印成 `2020a, b, c`；只有 `year-suffix-ranged` 才把同年后缀连续的三条
 以上折成 `2020a–c`。`collapse="year"` 的样式不省后缀，数字制也不受影响。
 
-`citeproc-py` 不实现 collapse，这一段由 citations.py 补；两条不折（与 citeproc-js 一致）。
+分组折叠由 `CitationEngine` 编排、`csl/output.py` 负责年份串格式化；两条不折（与 citeproc-js 一致）。
 """
 
 from __future__ import annotations

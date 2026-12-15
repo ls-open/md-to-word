@@ -103,13 +103,13 @@ def item_language(item):
             return inferred
     return None
 
-# 消歧阶段由适配层写入；`<if disambiguate="true">` 在渲染期读取。
+# 消歧阶段由引文编排层写入；`<if disambiguate="true">` 在渲染期读取。
 DISAMBIGUATE_KEYS: ContextVar[frozenset[str]] = ContextVar(
     "md2word_disambiguate_keys", default=frozenset()
 )
 
 # 文献表渲染期间收集 `<names>` 的输出，供 `subsequent-author-substitute` 判断
-# 相邻两条的作者是否相同。适配层在渲染单条前后设置/复位。
+# 相邻两条的作者是否相同。引文编排层在渲染单条前后设置/复位。
 FIRST_NAMES: ContextVar[list[str] | None] = ContextVar(
     "md2word_first_names", default=None
 )
@@ -119,7 +119,7 @@ FIRST_NAMES: ContextVar[list[str] | None] = ContextVar(
 ACTIVE_NAME_PARTS: ContextVar[list[str] | None] = ContextVar(
     "md2word_active_name_parts", default=None
 )
-# 每条文献表条目渲染完后，收集第一段作者名单的姓名列表；由适配层设置。
+# 每条文献表条目渲染完后，收集第一段作者名单的姓名列表；由引文编排层设置。
 SUBSTITUTE_NAME_PARTS: ContextVar[list[list[str]] | None] = ContextVar(
     "md2word_substitute_name_parts", default=None
 )
@@ -2088,9 +2088,8 @@ class Label(CitationStylesElement, Formatted, Affixed, StrippedPeriods,
             except VariableError:
                 return False
             # 复数 = 整串就是「数字 分隔符 数字…」：`3-5` / `1, 2` / `1 & 2` / `1/2`。
-            # 上游 0.12 的 `\d+[^\d.]+\d+` 会匹配到 `3.5.0--rc1`（`--rc` 里带字母），
-            # 那是一条版本号不是区间；反过来我们的旧正则不认 `-`，`3-5` 又丢复数。
-            # 用整串匹配同时挡住 `TR-2023-04` 这类编号：它不是区间，不该复数。
+            # 用整串匹配：`3.5.0--rc1` 是版本号不是区间，`TR-2023-04` 是编号不是区间，
+            # 都不该按复数渲染。
             return bool(
                 re.fullmatch(
                     r"\d+(?:\s*[-–—,;，；/、&]\s*\d+)+",

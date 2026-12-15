@@ -13,15 +13,9 @@ vendored; each keeps its own license.
 - Copyright 2011–2013 Brecht Machiels. All rights reserved.
 - License: BSD-2-Clause-Views.
 - Full text: [`src/md_to_word/csl/LICENSE`](src/md_to_word/csl/LICENSE).
-- Upstream: <https://github.com/brechtm/citeproc-py>
-- Vendored copy: `src/md_to_word/csl/`. The unused `data/schema`,
-  `data/styles`, `data/locales/util` and `scripts` directories were removed.
-  Local compatibility changes are folded directly into `model.py`; the
-  upstream bodies are recoverable from the citeproc-py 0.12.2 tag.
-- Selectively carries two fixes from upstream 0.13.1 (2026-12-10):
-  abbreviated page-range expansion (`model.py`) and CSL-JSON source
-  initialization (`source/json.py`). Upstream 0.13's disambiguation module is
-  not ported; disambiguation lives in this project's `transform/` adapter.
+- Original project: <https://github.com/brechtm/citeproc-py>
+- Attribution applies to `src/md_to_word/csl/`, which was originally derived
+  from citeproc-py 0.12.2 and is maintained in-tree as part of this project.
 
 ## CSL locale files
 

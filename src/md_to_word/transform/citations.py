@@ -1,8 +1,7 @@
 """md_to_word.transform.citations — 文献引用的编译（CSL）。
 
-CSL 渲染由 `md_to_word.csl` 完成：引擎源码就在仓库里，归项目直接维护，语义规则
-直接写在引擎方法中，不靠运行期 monkey-patch。我们自己的 .bib 会先转成 CSL-JSON
-再交给引擎（见 transform/bibtex.py），不依赖外部读取器。
+CSL 渲染由 `md_to_word.csl` 完成：引擎是项目自有源码，语义规则直接写在引擎方法中。
+BibTeX / CSL-JSON 先解析成条目（见 transform/bibtex.py），再交给引擎。
 
 已知限制：叙述式引用（`@key` 作句子主语）仍是一次保守改写——把作者-年份制的年份移进
 括号；数字制下与括号式相同。`[-@key]`（只出年份）走条目级的 suppress-author：照常渲染
@@ -355,7 +354,8 @@ class CitationEngine:
         """逐条渲染再按样式的布局合起来：这条路上消歧形态与 collapse 归我们自己管。
 
         CSL 的 `collapse="year"`：同一括号里作者部分相同的几条，年份并到一处
-        （`(Kim & Park, 2019, 2020a)`）。citeproc-py 不实现 collapse，也不支持逐条换形态。
+        （`(Kim & Park, 2019, 2020a)`）。同一括号里各条可能需要不同的名字形态，因此逐条
+        渲染后再按样式布局合并。
         """
         prefix, suffix, delimiter = self._layout
         ordered = self._sort_pairs(requests)

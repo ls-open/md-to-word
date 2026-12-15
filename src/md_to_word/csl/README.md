@@ -1,9 +1,9 @@
 # CSL engine
 
-`md_to_word.csl` is the project's own CSL 1.0 citation engine. Its historical
-starting point was [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py)
-(BSD-2-Clause-Views, see `LICENSE`); the source is now maintained directly as
-first-party code, not as a vendored dependency with runtime patches.
+`md_to_word.csl` is the project's own CSL 1.0 citation engine, maintained
+directly as first-party code in this repository. Its historical starting point
+was [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py); the
+BSD-2-Clause-Views attribution and license text are kept in `LICENSE`.
 
 - `model.py` contains the CSL evaluation model: variables, names, dates,
   groups, choose/substitute, sorting and layout.
