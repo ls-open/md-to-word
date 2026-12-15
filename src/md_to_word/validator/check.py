@@ -33,7 +33,7 @@ from md_to_word.model.reader import (
     MarkdownError, inline_residue, parse_inlines, read_markdown,
 )
 from md_to_word.spec.constants import (
-    ROW_NAME_EN, YAML_KEYS, page_size_cm,
+    ROW_NAME_EN, STYLE_EN, YAML_KEYS, page_size_cm,
 )
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
 from md_to_word.utils.text_syntax import UNLISTED_ATTR_RE, strip_heading_closing_hashes
@@ -303,7 +303,7 @@ def required_style_issues(
             # 配置行（「表格：…」/「表头：…」）没有 Word 样式名可回显，英文稿另给一份名字
             t("gate.label.row_settings", lang, name=cn if lang != "en" else ROW_NAME_EN.get(cn, cn))
             if en.startswith("__ROW_")
-            else t("gate.label.style_def", lang, cn=cn, en=en)
+            else t("gate.label.style_def", lang, cn=cn, en=STYLE_EN.get(en, en))
         )
         issues.append((line_no, t("gate.style.required_missing", lang, feat=feat, label=label)))
 

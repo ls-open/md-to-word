@@ -3,7 +3,7 @@
 `--contract` 的人读速查在 `cli.contract_cheatsheet`；这里给程序与 Agent 一份
 同源的结构化版本：版本号、文档路径、预设指纹、样式词表、退出码、JSON 键。
 
-单一真相源：样式来自 `spec.constants.STYLE_MAP`，预设来自预设目录，退出码来自
+单一真相源：样式来自 `spec.constants.STYLE_CANONICAL`，预设来自预设目录，退出码来自
 `status`，JSON 键与 CLI 出口共用 `RESULT_JSON_KEYS`。这里不手写第二份名单。
 """
 

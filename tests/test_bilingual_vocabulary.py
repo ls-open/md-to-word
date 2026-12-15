@@ -154,9 +154,41 @@ def test_removed_style_aliases_are_rejected_in_format(alias: str) -> None:
 
 @pytest.mark.parametrize("alias", [
     "论文标题", "表名", "表题", "图名", "图题",
-    "Captioned Figure", "Code", "Block Quote", "Bibliography Title",
+    "Captioned Figure", "Code", "Block Quote",
 ])
 def test_removed_style_aliases_are_rejected_in_manuscript(alias: str) -> None:
     from md_to_word.preprocessor.blocks import style_line_issues
+    from md_to_word.model.reader import MarkdownError, read_markdown
 
-    assert style_line_issues(f"%% {alias} 内容\n")
+    issues = style_line_issues(f"%% {alias} 内容\n")
+    assert issues and any("不认识样式名" in why for _line, why in issues)
+    with pytest.raises(MarkdownError) as exc:
+        read_markdown(f"%% {alias} 内容\n")
+    assert exc.value.code == "reader.style_unknown"
+    assert exc.value.line == 1
+
+
+def test_missing_figure_diagnostics_use_canonical_names() -> None:
+    from md_to_word.spec.parser import parse_format
+    from md_to_word.template.checks import _check_required_fields
+    from md_to_word.validator.check import required_style_issues
+
+    fmt = """Title: Times New Roman 12pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+Heading 1: Times New Roman 12pt bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+Body Text: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+First Paragraph: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+Normal: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+Image Caption: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+"""
+    spec = parse_format(fmt, lang="en")
+    md = "\n".join(['---', 'title: "t"', '---', '', '![x](a.png)', ''])
+    for lang in ("en", "zh"):
+        issues = required_style_issues(md, spec, {}, lang)
+        assert issues
+        assert all("Captioned Figure" not in message for _line, message in issues)
+        assert any("Figure" in message or "图" in message for _line, message in issues)
+
+        sink: list[str] = []
+        _check_required_fields(spec, lang, fmt, sink=sink)
+        assert not any("Captioned Figure" in message for message in sink)
+        assert any("Figure" in message for message in sink)

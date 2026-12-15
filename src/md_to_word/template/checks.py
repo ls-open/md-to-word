@@ -362,7 +362,10 @@ def _check_required_fields(
     if missing_styles:
         say(logging.WARNING, t('template.missing_styles_header', lang))
         for style_name, alias in missing_styles:
-            say(logging.INFO, t('template.style_item', lang, alias=alias, style=style_name))
+            say(logging.INFO, t(
+                'template.style_item', lang, alias=alias,
+                style=_style_name(style_name, 'en'),
+            ))
         say(logging.INFO, t('template.missing_styles_hint', lang))
 
     if missing_rows:

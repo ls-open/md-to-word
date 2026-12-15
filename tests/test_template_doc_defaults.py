@@ -25,7 +25,9 @@ from docx import Document
 from docx.shared import Pt
 
 from md_to_word.template.builder import build_template
-from md_to_word.template.extractor import Ref, _build_draft, clauses_for, q, read_table
+from md_to_word.template.extractor import (
+    Ref, _build_draft, body_line_multiple, clauses_for, q, read_table,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PRESET = (REPO_ROOT / "src" / "md_to_word" / "presets" / "zh-academic.txt").read_text(encoding="utf-8")
@@ -210,3 +212,21 @@ def test_header_row_repeat_is_read_from_the_table_row(tmp_path):
 
     lines, doubt = read_table(Ref(path, "zh"))
     assert "跨页重复" in " ".join(lines), (lines, doubt)
+
+def test_body_line_multiple_reads_body_text_and_normal_fallback(tmp_path):
+    """反推文档网格时，正文样式（先 Body Text，后 Normal）的行距倍数要真的读到。"""
+    document = Document()
+    document.styles["Body Text"].paragraph_format.line_spacing = 1.5
+    document.add_paragraph("正文样本。")
+    path = tmp_path / "body-text.docx"
+    document.save(path)
+    assert body_line_multiple(Ref(path)) == 1.5
+
+    fallback = Document()
+    body_style = fallback.styles["Body Text"]
+    body_style.element.getparent().remove(body_style.element)
+    fallback.styles["Normal"].paragraph_format.line_spacing = 2.0
+    fallback.add_paragraph("正文样本。")
+    fallback_path = tmp_path / "normal-only.docx"
+    fallback.save(fallback_path)
+    assert body_line_multiple(Ref(fallback_path)) == 2.0

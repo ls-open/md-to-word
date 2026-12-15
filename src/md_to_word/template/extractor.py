@@ -656,10 +656,12 @@ def body_line_multiple(ref: Ref) -> float:
     复用样式读取那一套（不另写一遍 XML 解析），优先级与写入侧
     `template.core.body_line_spacing_multiple` 一致：先「正文」，退回「普通」。
     """
-    sid_of = {(w.replace(' ', '')).lower(): cn for cn, w in STYLE_MAP.items()}
-    for cn in ('正文', '普通'):
-        sid = next((s for s, c in sid_of.items() if c == cn), None)
-        if sid is None or sid not in ref.by_id:
+    for canonical in ('正文', '普通'):
+        target = STYLE_MAP.get(canonical)
+        if not target:
+            continue
+        sid = target.replace(' ', '').lower()
+        if sid not in ref.by_id:
             continue
         cs, _, _ = clauses_for(ref, sid)          # 丢弃 doubt：主流程还会再读一次
         for clause in cs:
