@@ -1,14 +1,13 @@
 # md-to-word Manual
 
-Journal papers, course reports, technical notes and theses — all in this one file. What a thesis
-adds is in §9.
+Journal papers, course reports, technical notes and theses — all in this one file.
 
 Chinese edition: `manual.md`
 
 Markdown → compliant Word (`.docx`). Content and layout are separate: Markdown is the source,
 every format decision is declared in the format file; export is deterministic — on the same
-platform, rerun the same source at any time and the output is byte-for-byte identical (see the
-note at the end of §6 for the cross-platform case).
+platform, rerun the same source at any time and the output is byte-for-byte identical; across
+platforms the compressed bytes may differ.
 
 `md-to-word --contract` prints the contract cheatsheet, the absolute paths of the getting-started
 guide and of this file, and the built-in preset paths.
@@ -19,13 +18,12 @@ One export combines **three input layers** (the third is optional):
 |:--|:--|:--|
 | **1. Content & inline spans** | Manuscript `*.md` | Body prose, headings (`#`), structure (`%% Style`, `{{< toc >}}`, `{{< section >}}`, `$$…$$ {#eq-}`), YAML (`bibliography:`, `csl:`, `crossref:`), and **inline formatting** (`**bold**`, `*italic*`, `~~strike~~`, `[text]{.underline}`, `^sup^`, `~sub~`, `` `code` ``, `[text](url)`, `[^1]`). |
 | **2. Styles & page setup** | Format `*.txt` (without `-f`, only a `format.txt` beside the manuscript is picked up; else a built-in preset) | Page geometry (`Paper`, `Margins`, `Gutter`, `Mirror Margins`), language/punctuation (`Proofing Language`, `Punctuation Compression`), header/footer content (`{page}`, `{total-pages}`, `{style-title:Heading 1}`), and **style-level** typography (fonts, sizes, paragraph `color#RRGGBB`, spacing, indents, tables). |
-| **3. Front-matter base** *(optional)* | `--base-template base.docx` | Preserves an existing institutional/publisher `.docx` cover, logos, and declarations verbatim in leading sections (`--keep-until` / `--cover-sections`). The base supplies front sections, theme and default font; document-wide settings must match the format (§9.3). |
+| **3. Front-matter base** *(optional)* | `--base-template base.docx` | Preserves an existing institutional/publisher `.docx` cover, logos, and declarations verbatim in leading sections (`--keep-until` / `--cover-sections`). The base supplies front sections, theme and default font; document-wide settings must match the format. |
 
 Rule of thumb: **write span-level tweaks (bolding two words, subscript) in `.md`; write paragraph/page rules (fonts, style-level colour, gutter, mirror margins, punctuation compression) in `format.txt`; preserve complex graphical covers via `--base-template`; complete only unsupported features (merged cells, inline per-word colour, multi-column, floating wrapped figures) in Word.**
 
 This manual has two layers: the **common path** is five chapters that take you to a finished
-export; the **reference** half is looked up when needed, not read through. First time: §1 install,
-§2 write, §3 adjust the format, §5 export; add §4 when there are references. Long-tail problems
+export; the **reference** half is looked up when needed, not read through. Long-tail problems
 are named by pre-flight and export errors (with a line number and the expected form), so the
 manual does not list them one by one.
 
@@ -75,14 +73,14 @@ md-to-word --contract                                         # cheatsheet + gui
 md-to-word --contract --lang en                               # same, in English (style names as written in the format file)
 md-to-word --contract --json                                  # the same contract, machine-readable (agents)
 md-to-word manuscript.md -o out.docx --verbose                # per-style log, for "the format had no effect"
-md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx   # see §9.3
+md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx
 ```
 
 - **Format source, in order**: explicit `-f` > explicit `--preset` > `format.txt` beside the manuscript > built-in preset (Chinese: `zh-academic`; other languages: `en-nature`). Passing `-f` and `--preset` together is a usage error (exit `2`) instead of a guess; other `.txt` files are not picked up. `--json`'s `format_source` records which one was used (`file:` / `preset:`).
 - **Three language settings are separate**: `--lang` is the message language only; the default preset follows the manuscript's language; the default CSL, cross-reference prefixes and equation-number appearance follow `doc_lang` (format `Proofing language:` first, otherwise the prose).
 - **Encoding**: manuscripts, format files and `.bib` files must be UTF-8 (with or without BOM); other encodings fail with an error asking you to save the file as UTF-8.
 
-**Exit codes**: `0` done; `1` manuscript/gate/dependency error; `2` usage error; `3` `.docx` written but `--pdf` not rendered. `0` means the gates passed, not that the layout was checked by eye (§5.3).
+**Exit codes**: `0` done; `1` manuscript/gate/dependency error; `2` usage error; `3` `.docx` written but `--pdf` not rendered. `0` means the gates passed, not that the layout was checked by eye.
 
 **`--json`**: for programs and agents. stdout carries one JSON object; progress and errors still go
 to stderr:
@@ -149,7 +147,7 @@ To style a paragraph, start the line with `%% Style Name content`:
 
 - Symbol, style name and content on the same line; **one line is one paragraph and a blank line
   ends it**; there is no closing symbol.
-- Style names come from the closed vocabulary in §3.4; a wrong name is an error with a line number.
+- Style names come from the closed vocabulary (the full list is available from `md-to-word --contract --json`); a wrong name is an error with a line number.
   **Heading styles (`Heading-1` etc.) cannot be written here**; the level is set by `#` only.
 - `Bibliography` cannot be written here either: the reference list is generated from a bibliography
   file (`.bib` or CSL-JSON) and is **inserted after the `%% References-Title` line**, so appendices
@@ -160,8 +158,8 @@ To style a paragraph, start the line with `%% Style Name content`:
   maps those paragraphs to `Heading-1` so the header's `{style-title:…}` field can find them while
   preserving every declared look property verbatim; `no-toc` and `join-header` **cannot** be combined.
 - Every block-level element (`$$` equation, first table row, standalone image line, short code,
-  `%%` line) **must be separated from adjacent body text by a blank line**; §2.5 has the table of
-  which side must be blank. `%% Table-Caption` may sit directly above the first table row.
+  `%%` line) **must be separated from adjacent body text by a blank line**. `%% Table-Caption` may
+  sit directly above the first table row.
 
 ### 2.3 Equations
 
@@ -173,7 +171,7 @@ literal percent as `\%` (pre-flight rejects a bare `%`). Inline `$…$` and disp
 exactly the same escaping rules.
 
 Write **variables, symbols and expressions** in running text as inline math (`$x$`); a backtick
-(`` `x` ``) becomes monospace code text (see §2.6) and will not read like prose.
+(`` `x` ``) becomes monospace code text and will not read like prose.
 
 ```markdown
 $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
@@ -182,7 +180,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - Refer to it in the body as `@eq-model1`; the rendered prefix follows the document language
   (`doc_lang`): `Equation` for English, 「式」 for Chinese. **The prefix is added by the engine**:
   write `see @eq-model1`, not `see Equation @eq-model1`, which would render `see Equation Equation 1`.
-  To override the prefix, write `crossref:` explicitly in YAML (§2.7); YAML wins.
+  To override the prefix, write `crossref:` explicitly in YAML; YAML wins.
 - **No brackets on cross-references**: `[@eq-model1]` is citation syntax and would be looked up as a bibliography entry; pre-flight rejects it and asks for `@eq-model1`.
 - **Numbering by chapter** (a thesis `(2-1)` rather than `(1)`): in YAML, put `chapters: true` on
   an indented line under `crossref:`. **`crossref: chapters: true` on a single line is not valid
@@ -222,8 +220,8 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 | Image caption | one line above or below the image: `%% Image-Caption Figure 1 System overview` | `Image-Caption` |
 
 - A caption is a **separate paragraph**, not a field attached to the table or image; a leading
-  `%%` is the only styling entry point. The writer adds "keep with next" to the first element of a
-  caption/figure/table pair, whatever the caption style declares (Word only has that one direction).
+  `%%` is the only styling entry point. A caption and its table/figure are kept on the same page
+  automatically, whatever the caption style declares (Word only has that one direction).
 - The image line describes the image itself only: the square brackets hold the accessible
   alternative text, and `{width=…}` is clamped to the text block (an over-wide value is clamped to
   the text-block width and reported as a reminder). Width may be absolute (`cm` / `mm` / `in` /
@@ -235,7 +233,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
   `.tif/.tiff`; formats Word cannot hold (`.svg`, `.webp`, `.eps`, `.emf`, `.wmf`) are blocked in
   pre-flight.
 - **Do not add a `{#fig-xxx}` label to an image line**: an image line accepts `width` only, so any
-  other attribute is stopped by pre-flight (§2.8). Type the figure number into the caption text instead.
+  other attribute is stopped by pre-flight. Type the figure number into the caption text instead.
 - Local formatting inside a caption is written directly in the text (`**Table 1**` for a bold
   number, `*Title*` for an italic title) and is preserved faithfully in the export.
 - Column widths are left alone by default (sized by content). **To set column-width ratios, make
@@ -357,7 +355,7 @@ of page 1, or it may come after a cover page; in YAML it can only be the former.
 | Bibliography, CSL style | YAML `bibliography:` / `csl:` |
 | Cross-reference prefixes, numbering by chapter | YAML `crossref:` (`eq-prefix`, `chapters`; figure/table cross-references are not supported) |
 | Whether citations are hyperlinked | YAML `link-citations:`, on by default; with `false` the in-text citation gets no hyperlink (the bibliography bookmark stays) |
-| Title, subtitle, author, date, abstract, keywords, references section title | body style lines, see §2.1 and §2.2 |
+| Title, subtitle, author, date, abstract, keywords, references section title | body style lines |
 
 Unknown keys are errors (a typo such as `bibliograph:` must not silently become “not written”).
 The frontmatter is delimited by `---`; both `---` and `...` end it.
@@ -387,7 +385,7 @@ the pre-flight check always stops them and gives an alternative:
 HTML tags and `<https://…>` autolinks, horizontal rules `---`, setext (`====`) headings,
 definition lists, task checkboxes `- [ ]`, tables without leading and trailing pipes, a block quote
 inside a block quote, full-width `％％`, four-space indented code blocks, inline maths spanning two lines, a second paragraph in a list item (blank line +
-indentation), a fenced code block directly after a list item's text (no blank line, see §6), a heading with no space after `#`, a heading with only `#` and no text, properties
+indentation), a fenced code block directly after a list item's text (no blank line), a heading with no space after `#`, a heading with only `#` and no text, properties
 other than `width` on an image line (such as `{align=right}`), image formats Word cannot hold
 (`.svg`, `.webp`, `.eps`, `.emf`, `.wmf` — save them as PNG, or reference a PDF), `==highlight==`,
 `[text]{.class}` (other than `.underline`), `\(...\)` inline maths (write `$...$`), `\[...\]` display
@@ -405,7 +403,7 @@ Three rules:
    space-after Npt indent Nchars`. When there is no paragraph spacing or indent, **still write it
    explicitly**: `space-before 0pt space-after 0pt indent 0`.
 2. **Assemble in complete sets by structure**: the five base lines are needed by every document
-   (§3.4); tables / figures / abstract and keywords / references / TOC / block quotes / footnotes
+   tables / figures / abstract and keywords / references / TOC / block quotes / footnotes
    are added in complete sets for the structures the manuscript actually uses. If a structure is
    used but its lines are missing, the pre-flight check reports it.
 3. **Start from a preset**: do not start from a blank file. Copy a built-in preset (its path is
@@ -441,7 +439,7 @@ is reported: it is neither silently dropped nor misread by another rule.
 | Left indent | `left-indent <number>chars` | `left-indent 2chars` | `indent-left 2chars`, `left-indent 2cm` |
 | Dot-leader tab | `dot-leader-tab` | add it to a hand-typed line: the page number is right-aligned at the end, with a dot leader | writing a position number; writing it on `TOC-1/2/3` has no effect |
 | Pagination control | `keep-with-next`, `page-break-before`, `keep-lines`, `widow-control` / `no-widow-control` | `Heading-1: … keep-with-next page-break-before` | — (`page-break-before` is more robust than a hand-written `{{< pagebreak >}}`: after content is added or removed the heading still starts on a new page automatically) |
-| TOC inclusion | `join-toc` / `no-toc` | `References-Title: … join-toc`, `Abstract-Title: … no-toc` | Required on `Abstract-Title` / `References-Title` whenever TOC styles are declared; invalid on body styles (`Body-Text` / `First-Paragraph` / `Normal` / `Compact`) or `Heading-1–6` (per-heading opt-out is §2.1) |
+| TOC inclusion | `join-toc` / `no-toc` | `References-Title: … join-toc`, `Abstract-Title: … no-toc` | Required on `Abstract-Title` / `References-Title` whenever TOC styles are declared; invalid on body styles (`Body-Text` / `First-Paragraph` / `Normal` / `Compact`) or `Heading-1–6` (per-heading opt-out uses `{.unlisted}`) |
 | Header inclusion | `join-header` / `no-header` | `References-Title: … join-header`, `Abstract-Title: … no-header` | Required on `Abstract-Title` / `References-Title` whenever headers use `{style-title:Heading ...}`; cannot combine with `no-toc`, and invalid on body styles or `Heading-1–6` |
 | Repeat across pages | `repeat-header` | `Table Header: … repeat-header` | writing it on any style line other than `Table Header:` (it describes the header row) |
 | No border | `no-border` (removes the bottom border built into the base template) | `Title: … no-border` | `border-bottom-none` — identical output to `no-border`, so only one spelling is kept |
@@ -459,7 +457,7 @@ is reported: it is neither silently dropped nor misread by another rule.
 | Table (required when the manuscript has tables) | `Table: <center\|left\|right> <three-line\|grid\|top-bottom\|none> [border-top/border-bottom/border-header <N>pt (rule widths)] [border-inside <N>pt (grid only)] [valign center\|top\|bottom] [cell-margin <N>cm] [space-after <N>pt] [no-row-split]` | `Table: center three-line border-top 1pt border-bottom 1pt border-header 0.25pt valign center` | writing `border-inside` for three-line or top-bottom (there are no inner rules); writing any border width for `none`; `cell-margin` applies to all four sides and is in cm, not pt; without it the default is Word's Normal Table (0.19 cm left/right, 0 top/bottom); `space-after` falls after the table, table notes included |
 | Paragraphs in tables | `Compact: <paragraph properties, same syntax as a style line>` | `Compact: Times New Roman 10pt center …` | — (the font, size and alignment of table text **can only come from this line**; without it a paragraph inherits the body's 2-character first-line indent) |
 | Header row (required when the manuscript has tables) | `Table Header: <paragraph properties> [repeat-header]` | `Table Header: Times New Roman 10pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0 repeat-header` | — |
-| Table width | **Do not declare it** — sized by content by default | — | to set column-width ratios, vary the dashes in the separator row (§2.4) |
+| Table width | **Do not declare it** — sized by content by default | — | to set column-width ratios, vary the dashes in the separator row |
 | Header / footer styles | `Header: <paragraph properties>` / `Footer: <paragraph properties>` | `Header: Times New Roman 9pt center line-spacing 1.0 space-before 0pt space-after 0pt indent 0` | putting content into a style line — the font segment is the only free text, so in `Header: Some University 9pt …` the words `Some University` are silently accepted as a font name |
 | Header / footer content | `Header Content:` / `Footer Content:`, plus `Even Header Content:` / `First Header Content:` / `Even Footer Content:` / `First Footer Content:` | `Header Content: {style-title:Heading 1}` | `{style-title:一级标题}` (only a Word style name is accepted); writing a content line without its style line counts as a missing required line |
 | Page number format | `Page Number: <decimal\|roman\|lowerRoman\|lowerLetter\|upperLetter> [start <N>]` | `Page Number: decimal start 1` | `Page Number: 1,2,3`; declaring it without `{page}` (the number appears only through header/footer content) |
@@ -476,7 +474,7 @@ Chinese spellings parse as well and may be mixed into the same line: `加粗` / 
 `页边距：`, `对称页边距：`, `西文字体：`, `校对语言：`, `标点压缩：`, `页眉距边界：`, `页脚距边界：`,
 `装订线：`, `文档网格：`, `页码：`, `表格：`, `表头：`, `页眉：`, `页脚：`, `页眉内容：`, `页脚内容：`,
 `公式编号：`, `公式编号格式：`, `附录公式编号格式：`, `脚注：`); the Chinese column of the vocabulary is
-in `manual.md` §3.1.
+in the Chinese manual.
 
 **Fields available in headers and footers** (closed set; anything else is an error): `{page}`,
 `{total-pages}`, `{style-title:<Word style name>}` (e.g. `{style-title:Heading 1}` = the current
@@ -514,14 +512,14 @@ in print preview.
 |:--|:--|
 | An empty directory, and you want to see output first | `md-to-word init` writes a complete preset as `format.txt` plus a `hello.md` that exports as-is; edit from there |
 | A reference `.docx` template | `md-to-word-template reference.docx -o format.txt` reverse-engineers a draft; **items it can read but not express are listed at its end**; hand-applied direct formatting is invisible — compare against the original line by line |
-| Format instructions in text or given verbally | fill in whatever the user stated explicitly; derive and fill the unmentioned required fields of the same set per §3.5 |
+| Format instructions in text or given verbally | fill in whatever the user stated explicitly; derive and fill the unmentioned required fields of the same set |
 | Nothing at all | use a built-in preset, export a standard `.docx` first, then adjust from feedback |
 
 Built-in presets: `zh-academic` (Chinese default), `zh-thesis` (generic degree thesis: 22-line grid, double-line chapter header, dot-leader TOC; adjust to the school's rules), `zh-tw-academic` (Traditional Chinese: `PMingLiU`
 body, `Microsoft JhengHei` headings, `zh-TW` proofing, no punctuation compression), `zh-report`
 (modern technical report, demonstration layout: the level-1 heading carries a brand colour —
 drop the colour for formal reports), `zh-gb9704` (GB/T 9704-2012 official-document body: A4,
-16pt 仿宋, 22 lines per page — not the red-header letterhead or 版记; see §6),
+16pt 仿宋, 22 lines per page — not the red-header letterhead or 版记),
 `en-nature` (default for other languages; generic single-column journal layout — the id is a
 historical name, not the Nature publisher template) and `en-apa-student` (APA 7 student paper). Without `--preset`, the default follows the
 manuscript's language only, never `--lang`.
@@ -564,8 +562,7 @@ There are no synonyms in either language: any name outside the lists above is an
    captions 1 pt smaller than the body or the same size in bold; Heading-1 is 2–3 pt larger than
    the body, the document title 4–6 pt larger.
 
-There is no separate table of values: the built-in presets are the single source of truth for the
-defaults.
+Defaults come from the built-in presets.
 
 ---
 
@@ -602,14 +599,11 @@ compliant `.docx` first, then fine-tune from feedback.
   `suppress-author` (style-level; the body's `[-@key]` is unaffected), `et-al-subsequent-*`,
   `gender` / `gender-form`, `display="indent"`,
   `givenname-disambiguation-rule="all-names"`, and
-  `subsequent-author-substitute-rule` rules other than `complete-all`. All 29 bundled styles
-  pass this check.
+  `subsequent-author-substitute-rule` rules other than `complete-all`.
 - **Numeric styles**: the engine puts a tab after `[n]`, which lands on the `Bibliography`
   hanging indent and lines the entry text up in a column.
 - **Without `csl:`**: Simplified Chinese manuscripts (`doc_lang=zh`) default to GB/T 7714-2015
-  numeric; Traditional Chinese (`zh-tw`) and other languages default to APA 7th (the criterion is
-  doc_lang: body language by default, overridden by a `Proofing language:` row in the format
-  file). The default is defined in one place; all entry points agree.
+  numeric; Traditional Chinese (`zh-tw`) and other languages default to APA 7th.
 - **Citation syntax**:
 
   | Syntax | Rendered as |
@@ -643,7 +637,7 @@ A `.docx` supplied by an institution, university or journal has two ways:
 - **Styles only** — read it into a format file and export as usual (below).
 - **Keep its cover too** — use that `.docx` as the base and pour the body in with `--base-template`.
   Styles still come from the format file; the base supplies the front matter and global document
-  settings (§9.3).
+  settings.
 
 ```
 md-to-word-template template.docx -o format.txt   # reverse-engineered draft; check it item by item
@@ -686,7 +680,7 @@ Check four places: first page / widest table page / equation-heavy page / refere
 ### 5.4 Theses
 
 Cover, front matter, section and page numbering, chapter-based equation numbers and double-ruled
-chapter headers are collected in §9. The `--base-template` path lives there too (§9.3).
+chapter headers are collected in the thesis chapter. The `--base-template` path is described there too.
 
 ---
 
@@ -711,7 +705,7 @@ field; different odd/even pages and a different first page, per-section page num
 margins, column-width ratios); native OMML equations and cross-references; figures and captions;
 `.bib` + CSL references; inline formatting (`**bold**`, `*italic*`, `~~strike~~`, `[text]{.underline}`,
 `^sup^`, `~sub~`, inline code, links); three-level lists and lists inside block quotes; footnotes;
-and preserving existing `.docx` covers/front matter via `--base-template` (§9.3).
+and preserving existing `.docx` covers/front matter via `--base-template`.
 
 **Sort the responsibility first**: the three tables below separate what this tool deliberately does
 not do, what Word/the format itself limits, and what is a configurable design parameter. Rows marked
@@ -723,7 +717,7 @@ stop the export instead of dropping content.
 local bold/italic/sub-superscript/underline/monospace is written directly in Markdown
 (`**bold**`, `*italic*`, `H~2~O`, `x^2^`, `[text]{.underline}`, `` `code` ``). Custom graphical
 covers, crests, signature pages and fill-in underlines: **pass an existing `.docx` via
-`--base-template` to keep the front matter verbatim while compiling the body** (§9.3); without a
+`--base-template` to keep the front matter verbatim while compiling the body**; without a
 `.docx` base, only plain-text covers (via `%%` + `{{< section >}}`) are possible, so merge graphical
 covers in Word.
 
@@ -819,7 +813,7 @@ numeric styles are untouched.
 
 Diagnostics already carry the line number, the original word and the expected form; they are not
 repeated here. The cases below raise no error at all — they only make the output wrong, and they
-are the ones §5.3's manual check most often misses.
+are the ones the visual check most often misses.
 
 | Symptom | Cause and fix |
 |:--|:--|
@@ -831,10 +825,10 @@ are the ones §5.3's manual check most often misses.
 | A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
 | Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
 | Declared "22 lines per page" but nothing changed | There is a ceiling: body-height ÷ line-height. Declarations beyond it do not take effect, and the pre-check says so |
-| Page numbers continue from the front matter | See §9.4: the body restarts from the format file's `start` |
+| Page numbers continue from the front matter | The body restarts from the format file's `start` |
 | Appendix equations numbered (1-1) | The appendix heading was written as a level-2 heading (`## Appendix A`) and treated as an ordinary subsection; write it as a level-1 (`#`) heading |
 | Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |
-| Two exports of the same manuscript differ | On one platform this should not happen; report a defect. Different bytes across platforms are not a defect (end of §6) |
+| Two exports of the same manuscript differ | On one platform this should not happen; report a defect. Different bytes across platforms are not a defect |
 
 ---
 
@@ -844,16 +838,11 @@ are the ones §5.3's manual check most often misses.
 
 Start from the `zh-thesis` preset and adjust it to the school's rules; the rest of this section covers each part.
 
-Covers, originality statements and the English cover: §9.2–§9.3. Roman front-matter numbers and a
-body starting at 1: §9.4 (syntax in §2.5). TOC and double-ruled chapter headers: §2.5; what enters
-the TOC: §2.5 and §3.4. Equations numbered by chapter and appendices: §2.3 and §9.5. GB/T 7714: §4.
-Three-line tables and repeating header rows: §2.4 and §3.1.
-
 ### 9.2 Cover and front matter
 
 A cover is usually a set (Chinese/English cover, originality statement, authorisation), and `format.txt` cannot express absolute positioning, text boxes or exact alignment in a fixed line grid. Three routes:
 
-1. `--base-template`: keep the school/journal `.docx` as front matter and replace the rest with our body (§9.3).
+1. `--base-template`: keep the school/journal `.docx` as front matter and replace the rest with our body.
 2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}` (or the name your format file declares); confirm first that this is allowed.
 3. Merge the cover in Word after export. Never paste an existing cover into the output: same-named styles are redefined and the body follows.
 
