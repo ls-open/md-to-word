@@ -31,6 +31,14 @@ def _message_lang(argv: list[str]) -> str:
     """
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("input", nargs="?")
+    # 与 build_parser 的取值选项保持一致：否则 `-o out.docx paper.md` 里的
+    # `out.docx` 会被 parse_known_args 当成位置参数 input，语言也跟着认错文件。
+    pre.add_argument("-o", "--output")
+    pre.add_argument("-f", "--format", dest="format_path")
+    pre.add_argument("--preset")
+    pre.add_argument("--base-template", dest="base_template")
+    pre.add_argument("--keep-until", dest="keep_until")
+    pre.add_argument("--cover-sections", dest="cover_sections")
     pre.add_argument("--lang", default="auto")
     known, _ = pre.parse_known_args(argv)
     text = ""

@@ -620,3 +620,17 @@ def test_traditional_proofing_defaults_to_apa_csl():
     assert default_csl_path_for_lang("zh-tw").name == "apa.csl"
     assert default_csl_path_for_lang("zh").name == "chinese-gb7714-2015-numeric.csl"
     assert default_csl_path_for_lang("en").name == "apa.csl"
+
+
+def test_message_lang_ignores_option_values_before_the_manuscript(tmp_path, monkeypatch) -> None:
+    """`-o out text.md` / `-f format.txt text.md` 的选项值不能被当成稿件路径。"""
+    from md_to_word.cli import _message_lang
+
+    (tmp_path / "paper.md").write_text("# Hello\n\nThis is English prose.\n", encoding="utf-8")
+    (tmp_path / "format.txt").write_text("正文: 宋体 12pt\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert _message_lang(["paper.md"]) == "en"
+    assert _message_lang(["-o", "out.docx", "paper.md"]) == "en"
+    assert _message_lang(["-f", "format.txt", "paper.md"]) == "en"
+    assert _message_lang(["--preset", "en-nature", "paper.md"]) == "en"

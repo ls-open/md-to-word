@@ -25,18 +25,25 @@ from md_to_word.config import (
 from md_to_word.contract import contract_payload
 from md_to_word.i18n import resolve_lang, t
 from md_to_word.spec.presets import list_available_presets
+from md_to_word.status import EXIT_USAGE
 from md_to_word.template.extractor import extract_spec_from_docx
 
 logger = logging.getLogger("md_to_word.mcp")
 
 # Detect MCP SDK version (mcp 2.x renamed FastMCP to MCPServer)
+_LEGACY_FASTMCP = False
 try:
     from mcp.server.mcpserver import MCPServer
 except ImportError:
     try:
         from mcp.server.fastmcp import FastMCP as MCPServer
+        _LEGACY_FASTMCP = True
     except ImportError:
         MCPServer = None
+
+
+class McpInputError(ValueError):
+    """调用方传入了无效参数：是工具用法错误，不是服务端内部异常。"""
 
 PRESET_METADATA: dict[str, dict[str, Any]] = {
     "zh-academic": {
@@ -196,7 +203,7 @@ def _resolve_format_source(format: str | None) -> tuple[Path | None, bool]:
             # 同上：交给 `resolve_format` 报 `pipeline.format_missing`。
             return candidate.resolve(), False
         if resolve_preset_path(cleaned):
-            raise ValueError(
+            raise McpInputError(
                 f"`format` accepted a preset name ({cleaned}). "
                 "Pass it as `preset`; `format` is a file path or raw format text."
             )
@@ -221,13 +228,21 @@ def create_mcp_server() -> Any:
             "    pip install \"md-to-word-docx[mcp]\" or pip install \"mcp>=1.0.0\""
         )
 
-    server = MCPServer(
-        name="md-to-word",
-        title="md-to-word Word Compiler",
-        description="Deterministic Markdown to Word (.docx) compiler with native formulas, tables, and CSL citations.",
-        version=md_to_word.__version__,
-        website_url="https://ls-open.github.io/md-to-word/",
-    )
+    if _LEGACY_FASTMCP:
+        # MCP 1.x 的 FastMCP 只认 name/instructions；title/description/version
+        # 等字段是 2.x 的 MCPServer 才有的。
+        server = MCPServer(
+            name="md-to-word",
+            instructions="Deterministic Markdown to Word (.docx) compiler with native formulas, tables, and CSL citations.",
+        )
+    else:
+        server = MCPServer(
+            name="md-to-word",
+            title="md-to-word Word Compiler",
+            description="Deterministic Markdown to Word (.docx) compiler with native formulas, tables, and CSL citations.",
+            version=md_to_word.__version__,
+            website_url="https://ls-open.github.io/md-to-word/",
+        )
 
     # ------------------------------------------------------------------
     # Tools
@@ -372,6 +387,28 @@ def create_mcp_server() -> Any:
                 "lang": result.lang,
                 "doc_lang": result.doc_lang,
             }
+        except McpInputError as exc:
+            from md_to_word.diagnostics import Diagnostic
+
+            message = str(exc)
+            return {
+                "success": False,
+                "returncode": EXIT_USAGE,
+                "output_docx": None,
+                "output_pdf": None,
+                "pdf_skip_reason": None,
+                "file_size_bytes": None,
+                "format_source": "format" if fmt_path else "none",
+                "notice": "",
+                "messages": [],
+                "warnings": [],
+                "errors": [message],
+                "diagnostics": [
+                    Diagnostic("error", "mcp.invalid_argument", message).as_dict()
+                ],
+                "lang": lang or "zh",
+                "doc_lang": "",
+            }
         except Exception as exc:
             logger.exception("Compilation failed: %s", exc)
             from md_to_word.diagnostics import Diagnostic
@@ -463,6 +500,21 @@ def create_mcp_server() -> Any:
                 # `doc_lang` 是文档语言。
                 "lang": result.lang,
                 "doc_lang": result.doc_lang,
+            }
+        except McpInputError as exc:
+            from md_to_word.diagnostics import Diagnostic
+
+            message = str(exc)
+            return {
+                "valid": False,
+                "errors": [message],
+                "warnings": [],
+                "diagnostics": [
+                    Diagnostic("error", "mcp.invalid_argument", message).as_dict()
+                ],
+                "format_source": "format" if fmt_path else "none",
+                "lang": lang or "zh",
+                "doc_lang": "",
             }
         except Exception as exc:
             logger.exception("Validation failed: %s", exc)
@@ -747,6 +799,21 @@ Workflow:
     return server
 
 
+def _serve(server: Any, transport: str, host: str, port: int, *, legacy_fastmcp: bool) -> None:
+    """按 SDK 版本启动服务：1.x 的 host/port 在 settings 上，2.x 可传 run() 参数。"""
+    if transport == "stdio":
+        server.run("stdio")
+        return
+    if legacy_fastmcp:
+        settings = getattr(server, "settings", None)
+        if settings is not None:
+            settings.host = host
+            settings.port = port
+        server.run(transport)
+        return
+    server.run(transport, host=host, port=port)
+
+
 def main() -> None:
     """CLI entry point for running the md-to-word MCP Server."""
     parser = argparse.ArgumentParser(
@@ -777,10 +844,8 @@ def main() -> None:
         sys.stderr.write(f"Error: {e}\n")
         sys.exit(1)
 
-    if args.transport == "stdio":
-        server.run("stdio")
-    else:
-        server.run(args.transport, host=args.host, port=args.port)
+    _serve(server, args.transport, args.host, args.port,
+           legacy_fastmcp=_LEGACY_FASTMCP)
 
 
 if __name__ == "__main__":

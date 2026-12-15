@@ -170,3 +170,19 @@ def test_failed_export_keeps_diagnostics_in_sync_with_human_lists(tmp_path: Path
             assert diag.message in result.warnings
         else:
             assert diag.message in result.errors
+
+
+def test_format_preset_conflict_wins_over_output_path_errors(tmp_path: Path) -> None:
+    """同一组 -f + --preset 不能因为 -o 路径也错了就从退出码 2 变成 1。"""
+    manuscript = _manuscript(tmp_path, "# 引言\n\n正文。\n")
+    preset = Path(__file__).resolve().parents[1] / "src/md_to_word/presets/zh-academic.txt"
+
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "missing" / "o.docx",
+        format_path=preset,
+        preset="zh-academic",
+    ))
+
+    assert result.returncode == 2
+    assert [d.code for d in result.diagnostics] == ["pipeline.format_preset_conflict"]

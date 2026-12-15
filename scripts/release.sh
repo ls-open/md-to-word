@@ -28,6 +28,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+CALLER_PWD="$PWD"
 cd "$ROOT"
 
 # Python：优先用仓库自己的 .venv，避免系统 python3 缺依赖；可用 PYTHON=… 覆盖。
@@ -61,6 +62,13 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
+
+if [ -n "$NOTES_FILE" ]; then
+    case "$NOTES_FILE" in
+        /*) ;;
+        *) NOTES_FILE="$CALLER_PWD/$NOTES_FILE" ;;
+    esac
+fi
 
 # 七份样例：目录 | 产物名 | 稿件 | 来源
 # 来源三选一：`format.txt`（同目录格式文件）、`-`（按语言选默认预设）、`preset:<名字>`

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 
 from lxml import etree
@@ -95,14 +96,19 @@ def _space_text(width: str) -> str:
 
     OOXML 没有间距元素，`\,` `\;` `\quad` 只能落成一个字符：细空格（1/6 em）、
     四分之一全角（1/4 em）、全身空格（1 em），够不到更多档。负间距（`\!`）没有对应
-    字符，返回空串——它只是让排版更紧，不是丢字。
+    字符，返回空串——它只是让排版更紧，不是丢字。`em`/`ex`/`pt`/`px`/`mu` 与百分比
+    按近似换算；宽度为 0 或无法识别的单位返回空串。
     """
     if width.startswith("negative"):
         return ""
-    try:
-        em = float(width[:-2]) if width.endswith("em") else 0.0
-    except ValueError:
+    match = re.fullmatch(r"\s*([0-9]*\.?[0-9]+)\s*(em|ex|pt|px|mu|%)?\s*", width)
+    if not match:
         return ""
+    unit = match.group(2) or "em"
+    em = float(match.group(1)) * {
+        "em": 1.0, "ex": 0.5, "pt": 0.1, "px": 0.0625,
+        "mu": 1.0 / 18.0, "%": 0.01,
+    }[unit]
     if em <= 0:
         return ""
     if em < 0.2:
@@ -124,7 +130,7 @@ def _source_facts(root) -> tuple:
         text = element.text or ""
         if name in _TEXT_ATOMS and text and not text.strip():
             spaces += 1
-        elif name == "mspace" and not (element.get("width") or "").startswith("negative"):
+        elif name == "mspace" and _space_text(element.get("width") or ""):
             spaces += 1
     return chars, spaces
 

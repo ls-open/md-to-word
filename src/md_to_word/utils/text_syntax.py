@@ -17,6 +17,19 @@ LABEL_CHARS = r"[\w:.\-]+"
 # 标题行尾的「不入目录」标记。
 UNLISTED_ATTR_RE = re.compile(r"\s*\{(?:\.unlisted|不入目录)\}\s*$")
 
+# CommonMark 的标题收尾井号：只有前面带空白的 `###` 才是标记，
+# `C#` / `优点#` 里的井号是标题正文。
+_HEADING_CLOSING_HASH_RE = re.compile(r"(?:^|[ \t]+)#+$")
+
+
+def strip_heading_closing_hashes(title: str) -> str:
+    """去掉 CommonMark 标题收尾的 `#` 序列，保留 `C#` 这类正文井号。"""
+    text = title.rstrip()
+    match = _HEADING_CLOSING_HASH_RE.search(text)
+    if match:
+        text = text[: match.start()].rstrip()
+    return text
+
 # 行内代码：整段是字面量，不是正文结构。
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 

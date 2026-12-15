@@ -79,3 +79,13 @@ def test_fenced_div_is_rejected(tmp_path) -> None:
 def test_style_names_are_collected_for_template_check() -> None:
     names = style_line_names("%% 摘要 正文\n\n%% 表题 表 1\n")
     assert names == [(1, "Abstract"), (3, "Table Caption")]
+
+
+def test_unknown_style_line_is_not_silently_dropped() -> None:
+    """预检会拦未知样式名；直接读取或 `--no-check` 时也不能把整行悄悄丢掉。"""
+    from md_to_word.model.reader import MarkdownError, read_markdown
+
+    with pytest.raises(MarkdownError) as exc:
+        read_markdown("正文。\n\n%% 乱写的名字 内容\n")
+    assert exc.value.code == "reader.style_unknown"
+    assert exc.value.line == 3

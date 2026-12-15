@@ -349,6 +349,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "图片「{path}」无法解码（{err}）；请确认文件没有损坏，或另存为 PNG/JPEG",
         "the image {path} could not be decoded ({err}); check that the file is intact or save it as PNG/JPEG",
     ),
+    "reader.style_unknown": (
+        "第 {line} 行：不认识样式名「{name}」；请写词表里的样式名，或改用 `# 标题`。",
+        "Line {line}: unknown style name \"{name}\"; use a style name from the vocabulary, or a `#` heading.",
+    ),
     "reader.quote_style_unsupported": (
         "第 {line} 行：引用块里不支持 `%% 样式行`。引用块只支持普通段落、列表与代码块；"
         "需要指定样式的段落请移出引用块。",

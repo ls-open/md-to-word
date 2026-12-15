@@ -560,3 +560,50 @@ def test_builtin_presets_have_one_line_metadata() -> None:
         for key in ("name", "name_en", "target", "target_en", "description"):
             assert meta.get(key), f"{pid} 缺 {key}"
         assert "typography" not in meta, f"{pid} 仍在手写排版摘要（第二真相源）"
+
+
+def test_mcp_format_preset_name_is_a_usage_error_not_internal_error() -> None:
+    """调用方把预设名传给 format 是参数错误，不能记成 mcp.internal_error。"""
+    async def _run():
+        server = create_mcp_server()
+        res = await server.call_tool(
+            "compile_markdown",
+            {"markdown": "# Title\n\nBody.\n", "format": "zh-academic"},
+        )
+        assert not res.is_error
+        data = res.structured_content
+        assert data["success"] is False
+        assert data["returncode"] == 2
+        assert data["diagnostics"][0]["code"] == "mcp.invalid_argument"
+
+        res = await server.call_tool(
+            "validate_manuscript",
+            {"markdown": "# Title\n\nBody.\n", "format": "zh-academic"},
+        )
+        data = res.structured_content
+        assert data["valid"] is False
+        assert data["diagnostics"][0]["code"] == "mcp.invalid_argument"
+    asyncio.run(_run())
+
+
+def test_mcp_serve_supports_both_sdk_transport_signatures() -> None:
+    """MCP 1.x 的 FastMCP.run 不收 host/port；2.x 的 MCPServer 需要显式传入。"""
+    from types import SimpleNamespace
+    from md_to_word.mcp.server import _serve
+
+    class _Server:
+        def __init__(self):
+            self.calls = []
+            self.settings = SimpleNamespace(host="old", port=0)
+
+        def run(self, *args, **kwargs):
+            self.calls.append((args, kwargs))
+
+    legacy = _Server()
+    _serve(legacy, "sse", "0.0.0.0", 9000, legacy_fastmcp=True)
+    assert legacy.calls == [(("sse",), {})]
+    assert legacy.settings.host == "0.0.0.0" and legacy.settings.port == 9000
+
+    modern = _Server()
+    _serve(modern, "streamable-http", "127.0.0.1", 8001, legacy_fastmcp=False)
+    assert modern.calls == [(("streamable-http",), {"host": "127.0.0.1", "port": 8001})]
