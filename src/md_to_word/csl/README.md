@@ -1,32 +1,30 @@
 # CSL engine
 
-`md_to_word.csl` is the project's CSL 1.0 rendering engine. It is derived from
-[citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py) (BSD-2-Clause-Views,
-see `LICENSE`) and is maintained here as first-party code.
+`md_to_word.csl` is the project's own CSL 1.0 citation engine. Its historical
+starting point was [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py)
+(BSD-2-Clause-Views, see `LICENSE`); the source is now maintained directly as
+first-party code, not as a vendored dependency with runtime patches.
 
-We keep it in the source tree instead of installing it as a dependency because
-the engine is modified directly. The base is the upstream 0.12.2 tag; two
-independent fixes from 0.13.1 (2026-12-10) were ported — abbreviated page-range
-expansion and CSL-JSON source initialization. Upstream 0.13's disambiguation
-module is not ported: disambiguation here lives in `transform/`.
-
-- `model.py` carries the CSL 1.0 fixes and the project's per-item language,
-  script inference and multi-layout support as a single implementation per
-  method; the upstream 0.12.2 tag is the comparison point.
-- `formatter/segments.py` is the output path: the engine returns `(text, format)`
-  runs directly. There is no HTML serialization/parse step.
+- `model.py` contains the CSL evaluation model: variables, names, dates,
+  groups, choose/substitute, sorting and layout.
+- `profile.py` reads style facts once (`StyleProfile`).
+- `disambiguation.py` implements the CSL disambiguation stages.
+- `output.py` contains run-level output normalization (numeric/year collapsing,
+  punctuation, year suffix, narrative conversion, page-range expansion and the
+  number column).
+- `sort_policy.py` contains GB/T 7714 language grouping, which CSL itself does
+  not express.
+- `formatter/segments.py` is the structured `(text, format)` output path; the
+  Word writer consumes these runs directly. There is no HTML serialization step.
+- `features.py` is the capability gate for CSL constructs this engine does not
+  support.
 - `data/locales/*.xml` is the bundled CSL locale set (CC BY-SA 3.0; see
   `THIRD_PARTY_NOTICES.md` at the repository root).
-- Unused upstream parts were removed: `data/schema`, `data/styles`,
-  `data/locales/util`, `scripts`, the BibTeX reader, and the plain/RST
-  formatters.
 
-When updating from upstream, diff against the upstream tag and port the
-changes selectively; do not replace this directory wholesale.
+The public citation API and document-level orchestration live in
+`md_to_word.transform.citations`; parsing BibTeX/CSL-JSON into entries stays in
+`md_to_word.transform.biblio`. Behavior is locked by the project's citation
+tests and the citeproc-js differential suite under `tools/citeproc-compat/`.
 
-The official CSL test suite (`citation-style-language/test-suite`) is a
-reference, not a compliance target. Cases that depend on citeproc-js
-specifics, use constructs this tool deliberately does not support, or
-conflict with this project's layout/output choices are not ported. A
-behavior is absorbed only when a focused test shows a real gap here; the
-engine's design and output are first-party decisions.
+License and provenance attribution are kept in `LICENSE` and
+`THIRD_PARTY_NOTICES.md`.

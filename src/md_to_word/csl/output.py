@@ -1,9 +1,9 @@
-"""Post-processing of structured CSL runs.
+"""Run-level output normalization for the CSL engine.
 
-These are the project's output-stage fixes: numeric-run collapsing, terminal
-punctuation, punctuation-in-quote, narrative citations, year suffixes,
-page-range expansion, and the number-column tab. They operate on
-`(text, format)` runs; they do not parse markup or touch the CSL evaluator.
+This is part of the project's CSL engine, not an outer patch layer: numeric-run
+and year collapsing, terminal punctuation, punctuation-in-quote, narrative
+citations, year suffixes, page-range expansion, and the number-column tab.
+It operates on `(text, format)` runs without parsing markup.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from md_to_word.csl.formatter.segments import (
     merge_segments, replace_first, segments_text, slice_segments, style_at,
     to_segments,
 )
-from md_to_word.transform.disambiguation import _suffix_index, _suffix_label
+from md_to_word.csl.disambiguation import _suffix_index, _suffix_label
 from md_to_word.utils.pages import pad_expanded_page_end
 
 

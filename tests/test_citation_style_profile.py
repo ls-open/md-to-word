@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from md_to_word.config import get_csl_dir
 from md_to_word.csl.frontend import CitationStylesStyle
-from md_to_word.transform.citation_style import StyleProfile
+from md_to_word.csl.profile import StyleProfile
 from md_to_word.transform.citations import CiteRequest
 
 CSL = get_csl_dir()

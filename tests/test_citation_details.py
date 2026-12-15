@@ -1149,7 +1149,7 @@ def test_numeric_collapse_does_not_touch_prefixes_or_locators() -> None:
 
 
 def test_possessive_apostrophe_is_not_a_closing_quote() -> None:
-    from md_to_word.transform.citation_postprocess import _punctuation_in_quote_segments
+    from md_to_word.csl.output import _punctuation_in_quote_segments
 
     segments = [("The Poets’", {}), (", J", {})]
     out = _punctuation_in_quote_segments(segments)
@@ -1157,7 +1157,7 @@ def test_possessive_apostrophe_is_not_a_closing_quote() -> None:
 
 
 def test_explicit_language_wins_over_script_guessing() -> None:
-    from md_to_word.transform.citation_sort import _language_group
+    from md_to_word.csl.sort_policy import _language_group
 
     assert _language_group({"language": "en", "title": "中文标题"}) == 2
     assert _language_group({"language": "ko", "title": "English title"}) == 4
