@@ -1,0 +1,192 @@
+{
+  "name": "sort-keys",
+  "styles": [
+    {
+      "style": "apa"
+    },
+    {
+      "style": "modern-language-association"
+    },
+    {
+      "style": "chicago-author-date"
+    },
+    {
+      "style": "chinese-gb7714-2015-author-date",
+      "locale": "zh-CN",
+      "lang": "zh"
+    }
+  ],
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "a",
+      "type": "article-journal",
+      "title": "Alpha Beta",
+      "author": [
+        {
+          "family": "Doe",
+          "given": "Jane"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "type": "article-journal",
+      "title": "Alpha.",
+      "author": [
+        {
+          "family": "Doe",
+          "given": "Jane"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "type": "article-journal",
+      "title": "Alpha Gamma",
+      "author": [
+        {
+          "family": "Doe",
+          "given": "Jane"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "d",
+      "type": "article-journal",
+      "title": "Alpha, Delta",
+      "author": [
+        {
+          "family": "Doe",
+          "given": "Jane"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "e",
+      "type": "article-journal",
+      "title": "One",
+      "author": [
+        {
+          "family": "Smith",
+          "given": "John"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "f",
+      "type": "article-journal",
+      "title": "Two",
+      "author": [
+        {
+          "family": "Smith-Jones",
+          "given": "Mary"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "a"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "b"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "c"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "d"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "e"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "f"
+        }
+      ]
+    }
+  ]
+}

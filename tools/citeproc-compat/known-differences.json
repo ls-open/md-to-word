@@ -1,20 +1,74 @@
 {
-  "gbt-author-date::order": "GB/T author-date groups Chinese/Japanese/Western/Russian entries by language, then sorts by code point; citeproc-js uses locale collation (pinyin for Chinese). This is a documented first-party collation choice (manual: Chinese author-date bibliographies), not a missing CSL feature.",
-  "apa-chinese-et-al::citation::0": "Per-item script/language inference chooses the Chinese term 等 for a Chinese title; citeproc-js always uses the style locale (et al.). The term choice is a documented first-party behavior. Citation 1 (English title) verifies that Chinese names still get a space before the English term.",
-  "all-styles/chinese-gb7714-2015-author-date::citation::2": "Per-entry language: an English entry under a Chinese GB/T style prints et al. (manual: Per-entry language, GB/T 8.1.2). citeproc-js uses the style locale only, so it prints 等 for every entry.",
-  "all-styles/chinese-gb7714-2015-author-date::citation::5": "Per-entry language: an English entry under a Chinese GB/T style prints et al. (manual: Per-entry language, GB/T 8.1.2). citeproc-js uses the style locale only, so it prints 等 for every entry.",
-  "all-styles/chinese-gb7714-2015-author-date::citation::6": "Per-entry language: an English entry under a Chinese GB/T style prints et al. (manual: Per-entry language, GB/T 8.1.2). citeproc-js uses the style locale only, so it prints 等 for every entry.",
-  "all-styles/iso690-numeric-en::bibliography::smith2020": "citeproc-js emits a doubled period for a book without a container (title suffix + macro suffix: '. .'). The engine's terminal-punctuation pass keeps the single period the CSL intends.",
-  "all-styles/iso690-numeric-en::bibliography::lee2021": "citeproc-js emits a doubled period for a book without a container (title suffix + macro suffix: '. .'). The engine's terminal-punctuation pass keeps the single period the CSL intends.",
-  "edge-cases/chicago-author-date::bibliography::wang2024": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
-  "edge-cases/harvard-cite-them-right::bibliography::wang2024": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
-  "edge-cases/iso690-author-date-en::bibliography::wang2024": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
-  "edge-cases/modern-language-association::bibliography::wang2024": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
-  "edge-cases/emerald-harvard::bibliography::wang2024": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
-  "edge-cases/chinese-gb7714-2015-author-date::citation::2": "Per-entry language: an English entry under a Chinese GB/T style prints Anon rather than 佚名; citeproc-js uses the style locale only.",
-  "edge-cases/chinese-gb7714-2015-author-date::citation::8": "Per-entry language (Anon rather than 佚名). Our editor substitution also keeps the editor-only book and the no-author webpage in separate author groups (`; `), while citeproc-js treats both as authorless and joins them with `, `.",
-  "edge-cases/chinese-gb7714-2015-author-date::bibliography::anon2022": "Per-entry language: an English entry under a Chinese GB/T style prints Anon rather than 佚名; citeproc-js uses the style locale only.",
-  "edge-cases/harvard-cite-them-right::citation::0": "The style's citation sort key is `year-date`, which includes `year-suffix`; this engine sorts after suffixes are assigned, so reversed input `[b, a]` renders a, b. citeproc-js sorts before assigning suffixes and keeps b, a. Intentional behavior locked by tests/test_citation_details.py::test_harvard_same_year_suffix_sort_is_a_locked_difference.",
-  "edge-cases/iso690-author-date-en::bibliography::anon2022": "citeproc-js emits a doubled period for a no-container entry ('. .'); the engine keeps the single period the CSL intends.",
-  "edge-cases/emerald-harvard::bibliography::anon2022": "citeproc-js emits a doubled comma for a no-author entry ('(2022), ,'); the engine keeps the single separator the CSL intends."
+  "gbt-author-date::order": {
+    "reason": "GB/T author-date groups Chinese/Japanese/Western/Russian entries by language, then sorts by code point; citeproc-js uses locale collation (pinyin for Chinese). This is a documented first-party collation choice (manual: Chinese author-date bibliographies), not a missing CSL feature.",
+    "signature": "1a7622c56847e61ad0cdbdf27c7207cb074ad887668d7605565c9f4037f63201"
+  },
+  "apa-chinese-et-al::citation::0": {
+    "reason": "Per-item script/language inference chooses the Chinese term 等 for a Chinese title; citeproc-js always uses the style locale (et al.). The term choice is a documented first-party behavior. Citation 1 (English title) verifies that Chinese names still get a space before the English term.",
+    "signature": "69bea5aefd63885a0c16e48363cc21c3e395202b4101f53768564465416142cc"
+  },
+  "all-styles/chinese-gb7714-2015-author-date::citation::2": {
+    "reason": "Per-entry language: an English entry under a Chinese GB/T style prints et al. (manual: Per-entry language, GB/T 8.1.2). citeproc-js uses the style locale only, so it prints 等 for every entry.",
+    "signature": "3939bae5654ab6c386a8988adf6e3e1ac030b5aedde6432e1665d048cf3bf02c"
+  },
+  "all-styles/chinese-gb7714-2015-author-date::citation::5": {
+    "reason": "Per-entry language: an English entry under a Chinese GB/T style prints et al. (manual: Per-entry language, GB/T 8.1.2). citeproc-js uses the style locale only, so it prints 等 for every entry.",
+    "signature": "a2405a2f9ab6e4fd5972748df120b53fad380a1a4595e3270c8c62267086ff60"
+  },
+  "all-styles/chinese-gb7714-2015-author-date::citation::6": {
+    "reason": "Per-entry language: an English entry under a Chinese GB/T style prints et al. (manual: Per-entry language, GB/T 8.1.2). citeproc-js uses the style locale only, so it prints 等 for every entry.",
+    "signature": "17b57376153c147f64bfc6b63e0d7e9c43f7fa6043566a8ac0ebc23d050f97c9"
+  },
+  "all-styles/iso690-numeric-en::bibliography::smith2020": {
+    "reason": "citeproc-js emits a doubled period for a book without a container (title suffix + macro suffix: '. .'). The engine's terminal-punctuation pass keeps the single period the CSL intends.",
+    "signature": "c0dc9732e8898269f8ab4b074c326b43797c5c82263525ca3ca0f6ffd9be7d42"
+  },
+  "all-styles/iso690-numeric-en::bibliography::lee2021": {
+    "reason": "citeproc-js emits a doubled period for a book without a container (title suffix + macro suffix: '. .'). The engine's terminal-punctuation pass keeps the single period the CSL intends.",
+    "signature": "df953ec00b177db6ece332aebed7a61bdc455fccf69ffbefacfd001e10f09fcc"
+  },
+  "edge-cases/chicago-author-date::bibliography::wang2024": {
+    "reason": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
+    "signature": "cbc0f5577dc69d8aabbf1884801a4bb69611a67caaee4fae61139018c8da48d0"
+  },
+  "edge-cases/harvard-cite-them-right::bibliography::wang2024": {
+    "reason": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
+    "signature": "a49b999188b094b517d9e79f08d34bae0c43adfbf9946f9f83367ca9e247396c"
+  },
+  "edge-cases/iso690-author-date-en::bibliography::wang2024": {
+    "reason": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
+    "signature": "8a70978d81b59424fe9c6483329b3aa4ac8b3f1153d109dd62d6a37490a446ac"
+  },
+  "edge-cases/modern-language-association::bibliography::wang2024": {
+    "reason": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
+    "signature": "99a06b28ea253628ae095c438a241374ce50a687280443742b3941d63b0656de"
+  },
+  "edge-cases/emerald-harvard::bibliography::wang2024": {
+    "reason": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",
+    "signature": "1c855bd1eadadf0bc7c082e9ab9325b1a5b648ee94341f28e0bf506109e30b6a"
+  },
+  "edge-cases/chinese-gb7714-2015-author-date::citation::2": {
+    "reason": "Per-entry language: an English entry under a Chinese GB/T style prints Anon rather than 佚名; citeproc-js uses the style locale only.",
+    "signature": "415f7cd9be1253a62a1f399bc45b1d21e753b6b30263939081632c22872a3499"
+  },
+  "edge-cases/chinese-gb7714-2015-author-date::citation::8": {
+    "reason": "Per-entry language (Anon rather than 佚名). Our editor substitution also keeps the editor-only book and the no-author webpage in separate author groups (`; `), while citeproc-js treats both as authorless and joins them with `, `.",
+    "signature": "9586d8d2ef7f0ad2a8a03bcf5c29464593f4066b93ce4d7dd543b0e25ce4ab9c"
+  },
+  "edge-cases/chinese-gb7714-2015-author-date::bibliography::anon2022": {
+    "reason": "Per-entry language: an English entry under a Chinese GB/T style prints Anon rather than 佚名; citeproc-js uses the style locale only.",
+    "signature": "480ff902eb075bbb906431856b4b43a4bfed27e84d74ade6760bf8340d3401b6"
+  },
+  "edge-cases/harvard-cite-them-right::citation::0": {
+    "reason": "The style's citation sort key is `year-date`, which includes `year-suffix`; this engine sorts after suffixes are assigned, so reversed input `[b, a]` renders a, b. citeproc-js sorts before assigning suffixes and keeps b, a. Intentional behavior locked by tests/test_citation_details.py::test_harvard_same_year_suffix_sort_is_a_locked_difference.",
+    "signature": "e8c7d33efaa78501b6e654fc30d3b3688ea5dc6067c405f33c7fb34a206d2d33"
+  },
+  "edge-cases/iso690-author-date-en::bibliography::anon2022": {
+    "reason": "citeproc-js emits a doubled period for a no-container entry ('. .'); the engine keeps the single period the CSL intends.",
+    "signature": "b4191546e5d3993fab46be8d79c9a8a0ed7da6403f819e50313dd1a729a6db9d"
+  },
+  "edge-cases/emerald-harvard::bibliography::anon2022": {
+    "reason": "citeproc-js emits a doubled comma for a no-author entry ('(2022), ,'); the engine keeps the single separator the CSL intends.",
+    "signature": "b81778c626f353e2d7ec22a4e4b1bbf276de3bd1cabfe1ef3bd5a19356805241"
+  }
 }

@@ -1,0 +1,212 @@
+{
+  "name": "numeric-collapse-gaps",
+  "styles": [
+    "acm-sig-proceedings",
+    "american-chemical-society",
+    "american-medical-association",
+    "bmj",
+    "cell",
+    "china-national-standard-gb-t-7714-2025-numeric",
+    "chinese-gb7714-2015-numeric",
+    "elsevier-vancouver",
+    "elsevier-with-titles",
+    "ieee",
+    "iso690-numeric-en",
+    "multidisciplinary-digital-publishing-institute",
+    "nature",
+    "sage-vancouver",
+    "science",
+    "springer-lecture-notes-in-computer-science",
+    "springer-mathphys-brackets",
+    "springer-vancouver",
+    "the-lancet"
+  ],
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "alpha",
+      "type": "article-journal",
+      "title": "Alpha",
+      "author": [
+        {
+          "family": "Alpha",
+          "given": "X"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "beta",
+      "type": "article-journal",
+      "title": "Beta",
+      "author": [
+        {
+          "family": "Beta",
+          "given": "X"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2021
+          ]
+        ]
+      }
+    },
+    {
+      "id": "gamma",
+      "type": "article-journal",
+      "title": "Gamma",
+      "author": [
+        {
+          "family": "Gamma",
+          "given": "X"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2022
+          ]
+        ]
+      }
+    },
+    {
+      "id": "delta",
+      "type": "article-journal",
+      "title": "Delta",
+      "author": [
+        {
+          "family": "Delta",
+          "given": "X"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2023
+          ]
+        ]
+      }
+    },
+    {
+      "id": "epsilon",
+      "type": "article-journal",
+      "title": "Epsilon",
+      "author": [
+        {
+          "family": "Epsilon",
+          "given": "X"
+        }
+      ],
+      "container-title": "Journal of Tests",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2024
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "alpha"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "beta"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "gamma"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "delta"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "epsilon"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "alpha"
+        },
+        {
+          "id": "beta"
+        },
+        {
+          "id": "gamma"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "alpha"
+        },
+        {
+          "id": "beta"
+        },
+        {
+          "id": "gamma"
+        },
+        {
+          "id": "epsilon"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "alpha"
+        },
+        {
+          "id": "beta",
+          "suppress-author": true
+        },
+        {
+          "id": "gamma"
+        }
+      ]
+    }
+  ]
+}
