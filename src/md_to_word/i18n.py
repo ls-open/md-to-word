@@ -152,12 +152,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "textio.label.format": ("格式文件", "format file"),
     "textio.label.bibliography": ("文献库", "bibliography"),
     "textio.unreadable": (
-        "无法读取{label}「{path}」：不是 UTF-8 / UTF-16 / GB18030 编码，请另存为 UTF-8 后重试",
-        "Cannot read the {label} {path}: expected UTF-8, UTF-16 or GB18030; save it as UTF-8 and retry",
-    ),
-    "textio.fallback": (
-        "「{label}」不是 UTF-8（按 {encoding} 读取）；建议另存为 UTF-8，便于 Git 比对与跨平台协作",
-        "The {label} is not UTF-8 (read as {encoding}); save it as UTF-8 for portable Git diffs and cross-platform work",
+        "无法读取{label}「{path}」：只支持 UTF-8（可带 BOM）文本，请另存为 UTF-8 后重试",
+        "Cannot read the {label} {path}: only UTF-8 text (with or without BOM) is supported; save it as UTF-8 and retry",
     ),
     "pipeline.read_failed": (
         "无法读取{label}「{path}」：{err}",

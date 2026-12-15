@@ -108,13 +108,12 @@ def test_findings_point_at_the_right_line() -> None:
     assert findings[0].line == 8, findings[0]
 
 
-def test_a_gb18030_library_is_read_like_the_exporter_reads_it(tmp_path) -> None:
-    """导出链路认 GB18030，体检器不能只认 UTF-8 就把它判成读不了。"""
+def test_a_gb18030_library_is_rejected_like_the_exporter(tmp_path) -> None:
+    """导出链路只收 UTF-8，体检器也必须明确拒绝旧编码而不是读成乱码。"""
     path = tmp_path / "gbk.bib"
     path.write_bytes(CLEAN.replace("A Study of Things", "中文标题").encode("gb18030"))
-    findings, failure = lint_bibtex_file(path)
-    assert failure is None, failure
-    assert not [f for f in findings if f.level == "error"]
+    _findings, failure = lint_bibtex_file(path)
+    assert failure is not None and "UTF-8" in failure
 
 
 def test_the_sample_libraries_are_clean() -> None:
