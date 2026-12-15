@@ -672,7 +672,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "⚠️ 必填样式缺失（将沿用 Word 默认值，可能不符合期刊要求）:",
         "⚠️ Missing required styles (Word defaults are used, which may not meet the journal requirements):",
     ),
-    "template.style_item": (" - {alias}（{style}）", " - {style}"),
+    "template.style_item": (" - {alias}（{style}）", " - {alias}"),
     "template.missing_styles_hint": (
         " 建议在 format.txt 中补充这些样式的定义",
         " Add these style definitions to format.txt",

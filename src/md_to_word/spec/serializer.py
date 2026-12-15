@@ -15,7 +15,7 @@ from docx.shared import Pt
 
 from md_to_word.spec.constants import (
     ALIGN_ENUM_CN, BORDER_TEXT, DECOR_CONTENT_KEYS, PAGE_NUMBER_FMT, PUNCT_COMPRESSION_CN,
-    STYLE_CN, TABLE_ALIGN_MAP, TABLE_STYLE_MAP, TABLE_VALIGN_MAP, TABLE_WIDTH_KEYS,
+    STYLE_CN, STYLE_MAP, TABLE_ALIGN_MAP, TABLE_STYLE_MAP, TABLE_VALIGN_MAP, TABLE_WIDTH_KEYS,
 )
 from md_to_word.spec.models import MinLineSpacing, TemplateSpec
 
@@ -148,7 +148,15 @@ def _style_line(style: dict) -> str:
     if "widow_control" in style:
         parts.append("孤行控制" if style["widow_control"] else "取消孤行控制")
 
-    name = STYLE_CN.get(style['style_name'], style['style_name'])
+    target = style['style_name']
+    if target in STYLE_CN:
+        name = STYLE_CN[target]
+    elif target in STYLE_MAP:
+        name = STYLE_CN[STYLE_MAP[target]]
+    elif target == '表头':
+        name = '表头'
+    else:
+        raise ValueError(f"unknown style_name in TemplateSpec: {target!r}")
     return f"{name}：" + " ".join(parts)
 
 

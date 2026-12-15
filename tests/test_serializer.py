@@ -175,3 +175,9 @@ def test_serialized_style_names_are_canonical_and_reparse(
     for internal in ("Captioned Figure：", "Footnote Text：", "Code："):
         assert internal not in text
     parse_format(text)
+
+def test_serializer_rejects_unknown_style_name() -> None:
+    spec = parse_format("正文：宋体 五号\n")
+    spec.styles[0]["style_name"] = "Bogus"
+    with pytest.raises(ValueError, match="Bogus"):
+        serialize_format(spec)
