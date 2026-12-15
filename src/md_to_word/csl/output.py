@@ -1,9 +1,9 @@
 """Run-level output normalization for the CSL engine.
 
-This is part of the project's CSL engine, not an outer patch layer: numeric-run
-and year collapsing, terminal punctuation, punctuation-in-quote, narrative
-citations, year suffixes, page-range expansion, and the number-column tab.
-It operates on `(text, format)` runs without parsing markup.
+This module handles output-level CSL behavior: numeric-run and year collapsing,
+terminal punctuation, punctuation-in-quote, narrative citations, year suffixes,
+page-range expansion, and the number-column tab. It operates on `(text, format)`
+runs without parsing markup.
 """
 
 from __future__ import annotations
@@ -81,8 +81,8 @@ _BARE_NUMERIC_RE = re.compile(r"(?<![\d.])(\d+(?:\s*,\s*\d+){2,})(?![\d.])")
 def _collapse_numeric_runs(text: str, bare: bool = False) -> str:
     """数字制的连续编号合并成区间：`[4,5,6]` → `[4–6]`。
 
-    GB/T 7714、IEEE 这类用方括号，Nature、AMA 这类直接写上标数字；citeproc-py 两种都
-    一个个列出来。三条以上连续才合并，`[4,5]` 保持原样。
+    GB/T 7714、IEEE 这类用方括号，Nature、AMA 这类直接写上标数字。三条以上连续才
+    合并，`[4,5]` 保持原样。
     """
 
     def merge(numbers: list[int], separator: str = ",") -> str:
@@ -316,7 +316,7 @@ def _punctuation_in_quote_segments(
 def _as_narrative(text: str, *, and_word: str | None = None) -> str:
     """把 `(Smith, 2024)` 改成 `Smith (2024)`；数字制 `[1]` 原样返回。
 
-    citeproc-py 不提供 CSL 的 author-in-text 形式，这是一次保守改写：只处理「整串被一对
+    这是对 CSL author-in-text 形式的一次保守改写：只处理「整串被一对
     圆括号包住、且括号里只有一个分号前的条目」的情形，其余原样返回，不做猜测。
     英文多作者叙述式在正文里写 `and` 而不写 `&`（APA §8.17），由 `and_word` 替换最末连接符。
     """
@@ -365,8 +365,8 @@ def _with_year_suffix_segments(segments: list[tuple[str, dict]],
     """样式没引用 `year-suffix` 变量时，按 CSL 默认位置把后缀补在年份后面。
 
     规范说后缀默认跟在「cite 与文献表里 cs:date 渲染出的第一个年份」后面，是否显式渲染
-    由样式决定；citeproc-py 两样都不做，所以缺了这一步的样式（如 elsevier-harvard）
-    后缀根本不出现，同一作者同年的文献就撞车。
+    由样式决定。样式没有显式渲染 `year-suffix` 时（如 elsevier-harvard），这里把后缀
+    补在第一个年份后面，避免同一作者同年的文献撞车。
     """
     suffix = entry.get("year-suffix")
     if not suffix:
