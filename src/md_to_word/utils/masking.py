@@ -21,7 +21,7 @@ _MATH_INLINE_RE = re.compile(r"\$[^$\n]+\$")
 _CITATION_KEY_RE = re.compile(r"@[\w:.\-]+")
 _LABEL_RE = re.compile(r"\{#[^}]*\}")
 _FRONTMATTER_RE = re.compile(
-    r"\A---[ \t]*\r?\n.*?^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", re.DOTALL | re.MULTILINE
+    r"\A\ufeff?---[ \t]*\r?\n.*?^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", re.DOTALL | re.MULTILINE
 )
 
 

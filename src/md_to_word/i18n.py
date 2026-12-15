@@ -365,6 +365,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "The blockquote starting at line {line} contains an unsupported block: "
         "a blockquote holds paragraphs, lists and code blocks only.",
     ),
+    "reader.yaml_parse_failed": (
+        "YAML 前置区无法解析（{err}）",
+        "the YAML frontmatter could not be parsed ({err})",
+    ),
     "reader.unclosed_code_fence": (
         "第 {line} 行打开的代码块没有收尾，后面的内容都成了代码",
         "the code block opened on line {line} is never closed, so everything after it becomes code",
@@ -737,13 +741,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "template.linkage.join_header_missing": (
         " - {alias}（{style}）：页眉/页脚使用了「{{样式标题:Heading …}}」，须显式写明「加入页眉」或「不入页眉」",
-        " - {style}: headers/footers use `{{styleref:Heading ...}}`, so add `join-header` or `no-header` explicitly",
+        " - {style}: headers/footers use `{{style-title:Heading ...}}`, so add `join-header` or `no-header` explicitly",
     ),
     "template.linkage.unknown_styleref": (
         " - 页眉/页脚里的「样式标题:{name}」不是可用的 Word 样式名；"
         "写「样式标题:{canonical}」这样的英文样式名（中文别名不认）",
-        " - header/footer `styleref:{name}` is not a Word style name; "
-        "write `styleref:{canonical}` (localized aliases are not accepted)",
+        " - header/footer `style-title:{name}` is not a Word style name; "
+        "write `style-title:{canonical}` (localized aliases are not accepted)",
     ),
     "template.linkage.conflict_no_toc_join_header": (
         " - {alias}（{style}）：「不入目录」与「加入页眉」在标准 Word 目录域（TOC \\o \\u）下冲突"
@@ -840,13 +844,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "template.styleref_unknown": (
         "页眉/页脚域 {{样式标题:{name}}} 指向的样式在模板里不存在。"
         "STYLEREF 只认 Word 样式名（如 Heading 1）。{hint}",
-        "The header/footer field {{styleref:{name}}} points to a style that is not in the template. "
+        "The header/footer field {{style-title:{name}}} points to a style that is not in the template. "
         "STYLEREF only accepts Word style names (e.g. Heading 1).{hint}",
     ),
     "template.styleref_alias_hint": (
         "\n  「{name}」是本工具的中文写法，对应 Word 样式名「{cn}」——域里要写后者：{{样式标题:{cn}}}",
         "\n  `{name}` is this tool's Chinese spelling; the Word style name is `{cn}` — "
-        "the field must use the latter: {{styleref:{cn}}}",
+        "the field must use the latter: {{style-title:{cn}}}",
     ),
     # 这条不带占位符，`{页码}` / `{page}` 都是语法字面量，按原样写
     "template.page_number_without_field": (
@@ -1110,7 +1114,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "参考文件使用了「{{样式标题:Heading …}}」动态章名页眉，但缺少本工具元数据（customXml/mdw_meta.xml），"
         "无法从第三方 .docx 自动判定「{name}」是否切换章名页眉；草稿已保守预设为「不入页眉」，"
         "若原模板在该节切换了页眉请改为「加入页眉」",
-        "the reference .docx uses a `{{styleref:Heading ...}}` header without tool metadata (`customXml/mdw_meta.xml`), "
+        "the reference .docx uses a `{{style-title:Heading ...}}` header without tool metadata (`customXml/mdw_meta.xml`), "
         "so header participation for `{name}` could not be verified from OOXML alone; defaulted to `no-header` "
         "— change to `join-header` if that section switches the running header",
     ),
@@ -1478,11 +1482,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "行 {line}: YAML 键 `{key}` 重复（前一次在第 {first} 行）；解析只保留后一条。",
         "Line {line}: YAML key `{key}` is duplicated (first at line {first}); only the last one survives.",
     ),
+    "gate.yaml.bool_type": (
+        "`{key}` 只接受 YAML 真布尔 true/false，这里写的是 {value!r}",
+        "`{key}` accepts a YAML boolean true/false, but got {value!r}",
+    ),
     "gate.yaml.bool_string": (
-        "YAML 的 `{key}` 写成了字符串 {value!r} 而不是布尔值；工具按字面「{value}」理解"
-        "（引号不改变含义）。请改写为不带引号的 true/false。",
-        "YAML `{key}` is a string {value!r}, not a boolean; it is read at face value "
-        "({value!r}). Write true/false without quotes.",
+        "YAML 的 `{key}` 写成了字符串 {value!r} 而不是布尔值；"
+        "请改写为不带引号的 true/false。",
+        "`{key}` in YAML is a string ({value!r}), not a boolean; "
+        "write true/false without quotes.",
     ),
     "gate.yaml.not_mapping": (
         "YAML frontmatter 必须是一组「键: 值」，现在解析出来的是 {kind}。",
@@ -1530,6 +1538,14 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "one line `%% References-Title References`",
     ),
     # ── 文献与交叉引用 ──
+    "gate.crossref.not_mapping": (
+        "`crossref:` 必须是映射（缩进写 `eq-prefix` / `chapters`），这里写的是 {kind}",
+        "`crossref:` must be a mapping (indent `eq-prefix` / `chapters`), but got {kind}",
+    ),
+    "gate.crossref.unknown": (
+        "`crossref:` 里只认 `eq-prefix` 与 `chapters`，不认识「{keys}」",
+        "`crossref:` accepts only `eq-prefix` and `chapters`; unknown key(s): {keys}",
+    ),
     "gate.csl.default": (
         "未写 csl:，按默认样式排版：{name}（简体中文稿 GB/T 7714，繁体与英文稿 APA）。",
         "No csl: given; using the default style: {name} (GB/T 7714 for Simplified Chinese, APA for Traditional Chinese and English).",
@@ -1615,9 +1631,9 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "line {line}: remote images are not supported ({path}); download it next to the "
         "manuscript and reference it locally",
     ),
-    "gate.bib.multiple": (
-        "`bibliography:` 只接受一个路径，这里写了 {count} 个",
-        "`bibliography:` accepts a single path, but {count} were given",
+    "gate.bib.single_path": (
+        "`bibliography:` 只接受一个路径字符串（如 `bibliography: references.bib`）",
+        "`bibliography:` accepts a single path string (e.g. `bibliography: references.bib`)",
     ),
     "gate.image.missing": (
         "行 {line}: 图片文件不存在「{path}」",
@@ -2060,10 +2076,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "gate.heading.number_depth": (
         "章节编号深度与 `#` 数量不匹配：`{hashes} {title}` 有 {level} 个 `#`，"
         "但编号 `{number}` 深度为 {depth}（常见原因：把论文主标题写成了 `# 标题`，"
-        "主标题应写在 YAML `title:` 中，正文一级章节用 `# 1. ...`）",
+        "主标题应写成正文的 `%% 文档标题 标题`，正文一级章节用 `# 1. ...`）",
         "the section number depth does not match the number of `#`: `{hashes} {title}` has {level} `#`, "
         "but the number `{number}` is {depth} level(s) deep (common cause: the paper title was written as "
-        "`# Title`; the title belongs in YAML `title:`, and top-level sections use `# 1. ...`)",
+        "`# Title`; write the title as a body line `%% Title Your title`, and top-level sections use `# 1. ...`)",
     ),
     "gate.heading.chapter_mismatch": (
         "一级标题「{title}」写的是第 {written} 章，但它是正文第 {actual} 个一级标题；"
@@ -2082,7 +2098,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "gate.heading.unlisted_with_styleref": (
         "第 {line} 行标题「{title}」标记了不入目录（{{.unlisted}} / {{不入目录}}）：因页眉使用了动态样式标题，"
         "该标题不进目录时也不会触发章名页眉切换（将沿用上一章页眉；若需切换页眉请用 `{{{{< section >}}}}` 分节）",
-        "Line {line}: heading `{title}` is marked `{{.unlisted}}` while headers/footers use `{{styleref:Heading ...}}`: "
+        "Line {line}: heading `{title}` is marked `{{.unlisted}}` while headers/footers use `{{style-title:Heading ...}}`: "
         "because unlisted headings do not map to built-in `Heading` styles, the running header will keep showing the "
         "previous chapter's title (use a section shortcode if this section needs a distinct header)",
     ),
@@ -2106,7 +2122,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "{label}短代码后无空行",
         "no blank line after the {label} shortcode",
     ),
-    "gate.block.div_no_blank": ("围栏块首行前无空行", "no blank line before the first line of the fenced block"),
     "gate.block.image_no_blank_before": ("图片行前无空行", "no blank line before the image line"),
     "gate.block.image_no_blank_after": ("图片行后无空行", "no blank line after the image line"),
     "gate.block.table_no_blank": ("表格首行前无空行", "no blank line before the first table row"),
@@ -2217,6 +2232,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "HTML tags are not supported; for a line break end the line with two spaces, for a page break "
         "use `{{< pagebreak >}}`, and write URLs bare or as `[text](url)`",
     ),
+    "gate.dialect.latex_text": (
+        "LaTeX 文本命令 `\\text…` 不是本工具的写法；直接写对应字符（如 `~`、`<`、`>`、`\\`）",
+        "LaTeX text commands such as `\\textasciitilde` are not part of this tool's syntax; "
+        "write the character directly (`~`, `<`, `>`, `\\`)",
+    ),
     "gate.dialect.ref_link": (
         "引用式链接（`[文字][ref]` 与 `[ref]: url`）不支持，请写成 `[文字](url)`",
         "reference-style links (`[text][ref]` and `[ref]: url`) are not supported; "
@@ -2319,15 +2339,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "gate.feat.heading6": ("六级标题 (######)", "level-6 heading (######)"),
     "gate.feat.toc": ("目录短代码 ({{< toc >}})", "toc shortcode ({{< toc >}})"),
     "gate.feat.block_text": ("引用块 (>)", "blockquote (>)"),
-    "gate.feat.abstract_title": ("摘要标题包裹", "abstract-title span"),
-    "gate.feat.abstract": ("摘要正文包裹", "abstract span"),
-    "gate.feat.keywords": ("关键词包裹", "keywords span"),
-    "gate.feat.references_title": ("参考文献标题包裹", "references-title span"),
-    "gate.feat.bibliography": ("参考文献区块", "bibliography block"),
     "gate.feat.bibliography_yaml": ("YAML bibliography 文献库", "`bibliography:` in YAML"),
     "gate.feat.image": ("图片 (![](...))", "image (![](...))"),
-    "gate.feat.table_caption": ("表格题注包裹", "table-caption span"),
-    "gate.feat.table_note": ("表注包裹", "table-note span"),
     "gate.feat.markdown_table": ("Markdown 表格 (|...|)", "Markdown table (|...|)"),
 }
 

@@ -250,6 +250,21 @@ def test_smart_quotes_close_after_non_text_inlines() -> None:
         assert nodes[-1] == Text("”"), raw
 
 
+def test_yaml_boolean_does_not_coerce_strings() -> None:
+    """字符串 "true" 不是 YAML 真布尔；直接读模型时也不能被当成 True。"""
+    model = read_markdown('---\ncrossref:\n  chapters: "true"\n---\n\n正文\n')
+    assert model.meta.chapters is False
+
+
+def test_malformed_yaml_is_not_silently_dropped() -> None:
+    """直接读模型时，坏 YAML 也必须报错，不能静默当成空配置。"""
+    from md_to_word.model.reader import MarkdownError
+
+    with pytest.raises(MarkdownError) as exc:
+        read_markdown("---\nbibliography: [unclosed\n---\n\n正文\n")
+    assert exc.value.code == "reader.yaml_parse_failed"
+
+
 def test_yaml_boolean_does_not_coerce_numbers() -> None:
     """YAML 布尔开关只认真布尔；数字 1/0 不再按 Python 真值兼容。"""
     model = read_markdown('---\ncrossref:\n  chapters: 1\n---\n\n正文\n')

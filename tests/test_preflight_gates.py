@@ -17,8 +17,8 @@ FIGURE = REPO_ROOT / "demo" / "01_chinese_thesis" / "figures" / "qa_pipeline.png
 
 BASE_YAML = '---\n---\n\n# 一 引言\n\n正文一段。\n'
 CROSSREF_YAML = (
-    '---\ncrossref:\n  eq-prefix: "式"\n  fig-prefix: "图"\n'
-    '  tbl-prefix: "表"\n---\n\n# 一 引言\n'
+    '---\ncrossref:\n  eq-prefix: "式"\n'
+    '---\n\n# 一 引言\n'
 )
 
 
@@ -165,8 +165,8 @@ def test_missing_reference_title_without_citations_is_not_reported(tmp_path: Pat
     assert not any(d.code == "gate.bib.title_missing" for d in report.diagnostics)
 
 
-def test_reference_section_title_in_yaml_only_warns(tmp_path: Path) -> None:
-    """YAML 的 reference-section-title 不是契约键：只提醒，不当作文献插点。"""
+def test_reference_section_title_in_yaml_is_an_error(tmp_path: Path) -> None:
+    """YAML 的 reference-section-title 不是契约键：和 title 等一样是内容性字段硬错误。"""
     bib = tmp_path / "refs.bib"
     bib.write_text(
         "@article{smith2024,\n  author={Smith, J.},\n  title={T},\n  year={2024},\n  journal={J}\n}\n",
@@ -181,8 +181,10 @@ def test_reference_section_title_in_yaml_only_warns(tmp_path: Path) -> None:
     )
 
     report = validate_manuscript(manuscript)
-    assert report.valid, report.errors
-    assert any("reference-section-title" in w for w in report.warnings), report.warnings
+    assert not report.valid
+    assert any(d.code == "gate.yaml.key_unused" and "reference-section-title" in d.message
+               for d in report.diagnostics), report.diagnostics
+    assert not any(d.code == "gate.yaml.unknown" for d in report.diagnostics), report.diagnostics
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -318,7 +320,7 @@ def _reference_title_report(tmp_path: Path, lang: str, title_line: str | None):
     ("en", "%% References-Title References"),
     ("zh", "%% 参考文献标题 参考文献"),
 ])
-def test_reference_section_title_accepts_every_vocabulary_spelling(
+def test_reference_section_title_accepts_canonical_spellings(
     tmp_path: Path, lang: str, title_line: str
 ) -> None:
     """词表里指向 `References Title` 的写法都算写了抬头——提醒不该对着已写的行喊。"""

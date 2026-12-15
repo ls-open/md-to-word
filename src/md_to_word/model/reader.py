@@ -115,15 +115,9 @@ _INLINE_RE = re.compile(
     + _emphasis("em", r"\*", r".+?", single=True)
 )
 
-# 反斜杠转义：`\*` 要出字面星号而不是被当成强调符号。CommonMark 只对 ASCII 标点生效。
-_ESCAPE_RE = re.compile(r"\\([%s])|\\text(asciitilde|less|greater|backslash)" % re.escape("".join(string.punctuation)))
+# 反斜杠转义：`\*` 要出字面星号而不是被当成强调符号。只对 ASCII 标点生效。
+_ESCAPE_RE = re.compile(r"\\([%s])" % re.escape("".join(string.punctuation)))
 _ESCAPED_STAR_RE = re.compile(r"\\\*")
-_TEXT_ESCAPES = {
-    "asciitilde": "~",
-    "less": "<",
-    "greater": ">",
-    "backslash": "\\",
-}
 _ESCAPE_HOLD = ""  # 转义字符的临时占位符，解析完再换回原字符
 
 
@@ -162,7 +156,7 @@ def _protect_escapes(text: str, taken: int = 0,
                 continue
         m = _ESCAPE_RE.match(text, i)
         if m:
-            literal = _TEXT_ESCAPES[m.group(2)] if m.group(2) else m.group(1)
+            literal = m.group(1)
             while candidate < 0x110000 and chr(candidate) in used:
                 candidate += 1
             placeholder = chr(candidate)
@@ -362,31 +356,26 @@ def _without_title(target: str) -> str:
 
 
 def _yaml_bool(value) -> bool:
-    """YAML 布尔开关：只认真布尔；字符串按字面 true/false 取，其余值一律 False。"""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().lower() == "true"
-    return False
+    """YAML 布尔开关只认 YAML 真布尔；字符串与数字都不猜。"""
+    return value is True
 
 
 def _metadata(raw: str) -> Metadata:
     try:
         data = yaml.safe_load(raw) if raw.strip() else {}
-    except yaml.YAMLError:
-        data = {}
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        line = 2 + (mark.line if mark is not None else 0)
+        raise MarkdownError(line, "reader.yaml_parse_failed", err=exc) from exc
     if not isinstance(data, dict):
         data = {}
     crossref = data.get("crossref") if isinstance(data.get("crossref"), dict) else {}
+    bibliography = data.get("bibliography")
     return Metadata(
-        # 预检已经对多路径报过错；这里只保证单元素列表也能用
-        bibliography=(raw_bib[0] if isinstance(raw_bib := data.get("bibliography"), list)
-                      and raw_bib else raw_bib),
+        # bibliography 只接受一个路径字符串；列表是 Pandoc 的多库写法，预检会拦。
+        bibliography=bibliography if isinstance(bibliography, str) else None,
         csl=data.get("csl"),
         crossref=crossref,
-        # 只认真布尔：chapters: "false"（字符串）在 Python 里是真值，会误开
-        # 按章编号并印出（1-1）——正常写法下不会出现，但出现时必须按字面
-        # 的布尔语义走，不许让引号改变含义。
         chapters=_yaml_bool(crossref.get("chapters")),
         link_citations=_yaml_bool(data.get("link-citations", True)),
     )

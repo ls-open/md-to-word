@@ -33,6 +33,11 @@ def test_frontmatter_may_end_with_three_dots() -> None:
     assert "bibliography" in front and body.strip() == "# 标题"
 
 
+def test_latex_text_commands_are_refused() -> None:
+    """`\textasciitilde` 是 LaTeX/Pandoc 的写法，不是本工具的转义语法。"""
+    assert dialect_issues("A \\textasciitilde B\n")
+
+
 def test_reference_links_are_refused_not_printed() -> None:
     text = "See [the docs][docs].\n\n[docs]: https://example.com/docs\n"
     lines = [line for line, _ in dialect_issues(text)]

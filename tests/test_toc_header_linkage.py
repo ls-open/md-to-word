@@ -83,7 +83,7 @@ def test_linkage_omission_fails_with_actionable_zh_and_en_errors(tmp_path: Path)
     assert "Abstract-Title" in err_zh and "References-Title" in err_zh
     assert "加入目录" in err_zh and "不入目录" in err_zh
 
-    # 2b) 英文有 TOC 样式但省略 join-toc/no-toc，且加了 {styleref:Heading 1} 省略 join-header/no-header
+    # 2b) 英文有 TOC 样式但省略 join-toc/no-toc，且加了 {style-title:Heading 1} 省略 join-header/no-header
     en_base = _without_linkage(EN_NATURE)
     en_fmt = tmp_path / "en_fmt.txt"
     en_fmt.write_text(

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import sys
 import tempfile
 
 from docx import Document
@@ -68,7 +67,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
     """主流程：生成模板
 
     `doc_lang`（`zh` / `en`）只在内置预设没有声明校对语言时兜底：注入底模时，校对语言
-    必须是一个显式值，不能沿用内置底模的 `en-US`。不传则保持旧行为（只写声明的值）。
+    必须是一个显式值，不能沿用内置底模的 `en-US`。不传则只写格式文件声明的值。
     """
     output_path = str(output_path)
     logger.debug('生成学术 Word 模板')
@@ -300,51 +299,3 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
         raise RuntimeError(t('template.theme_cleanup_failed', lang, err=e)) from e
 
     get_logger().info(t("template.built", lang, count=len(reqs)))
-
-
-def main():
-    if len(sys.argv) < 2 or sys.argv[1] in ('-h', '--help'):
-        print(__doc__)
-        sys.exit(0)
-
-    format_file = None
-    output_path = 'template.docx'
-
-    args = sys.argv[1:]
-    i = 0
-    while i < len(args):
-        arg = args[i]
-        if arg in ('-o', '--output'):
-            i += 1
-            if i < len(args):
-                output_path = args[i]
-        elif not arg.startswith('-') and format_file is None:
-            format_file = arg
-        else:
-            logger.error(f'错误: 不认识的参数 "{arg}"')
-            logger.error('用法: python3 scripts/generate_template.py format.txt -o template.docx')
-            sys.exit(1)
-        i += 1
-
-    if format_file is None:
-        logger.error('错误: 未提供格式要求文件')
-        logger.error('用法: python3 scripts/generate_template.py format.txt -o template.docx')
-        sys.exit(1)
-
-    if not os.path.exists(format_file):
-        logger.error(f'错误: 文件不存在 "{format_file}"')
-        sys.exit(1)
-
-    with open(format_file, 'r', encoding='utf-8') as f:
-        format_text = f.read()
-
-    try:
-        generate_template(format_text, output_path)
-    except TemplateError as exc:
-        logger.error(f'错误: {exc}')
-        sys.exit(1)
-    logger.info(t("template.styles_only", "zh"))
-
-
-if __name__ == '__main__':
-    main()
