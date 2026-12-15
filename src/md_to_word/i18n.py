@@ -1965,10 +1965,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "as body text. Write `%% Style Name content`",
     ),
     "gate.yaml.unknown": (
-        "YAML 里有认不出的键「{keys}」，会被忽略——它们不会让版面发生任何变化。"
-        "只认 bibliography、csl、crossref、link-citations",
-        "Unrecognised YAML keys ({keys}) are ignored and change nothing in the layout. Only "
-        "bibliography, csl, crossref and link-citations are read",
+        "YAML 里有认不出的键「{keys}」；只认 bibliography、csl、crossref、link-citations。"
+        "拼写错误会改变输出，直接报错而不是忽略",
+        "Unrecognised YAML keys ({keys}); only bibliography, csl, crossref and link-citations "
+        "are read. A typo would change the output, so this is an error rather than a warning",
     ),
     "gate.image.unreadable": (
         "行 {line}: 图片无法解码「{path}」（{err}）；请确认文件没有损坏，或另存为 PNG/JPEG",
@@ -2231,6 +2231,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "网址直接写或写成 `[文字](网址)`",
         "HTML tags are not supported; for a line break end the line with two spaces, for a page break "
         "use `{{< pagebreak >}}`, and write URLs bare or as `[text](url)`",
+    ),
+    "gate.dialect.link_title": (
+        "链接不能带 title（`[文字](网址 \"标题\")`）；Word 里没有对应落点，请删掉 title",
+        "link titles (`[text](url \"title\")`) are not supported; Word has no place for them, "
+        "so drop the title",
     ),
     "gate.dialect.latex_text": (
         "LaTeX 文本命令 `\\text…` 不是本工具的写法；直接写对应字符（如 `~`、`<`、`>`、`\\`）",

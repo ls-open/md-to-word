@@ -1,7 +1,8 @@
-"""外面稿子里常见的写法：能映射的就映射，映射不了的当场拦下。
+"""外面稿子里常见的写法：能无损翻译的就翻译，会丢信息的当场拦下。
 
-判据只有两条——**能无损翻译的就翻**（带 title 的链接、HTML 实体、`...` 结尾的 YAML），
-**翻不了的就拦住**（引用式链接、自动链接、远程图片），绝不原样印进 Word。
+判据只有两条——**能无损翻译的就翻**（HTML 实体、`...` 结尾的 YAML），
+**翻不了或会丢信息的就拦住**（带 title 的链接、引用式链接、自动链接、远程图片），
+绝不原样印进 Word。
 """
 
 from __future__ import annotations
@@ -12,10 +13,10 @@ from md_to_word.utils.skill_utils import (
 )
 
 
-def test_a_link_title_is_parsed_not_printed() -> None:
-    nodes = parse_inlines('See [docs](https://example.com "Docs").')
-    assert [type(n).__name__ for n in nodes] == ["Text", "Link", "Text"]
-    assert nodes[1].url == "https://example.com"
+def test_a_link_title_is_refused() -> None:
+    """title 在 Word 里没有落点；接受后只会丢掉，属于静默损失。"""
+    lines = [line for line, _ in dialect_issues('See [docs](https://example.com "Docs").\n')]
+    assert lines == [1]
 
 
 def test_html_entities_are_decoded() -> None:

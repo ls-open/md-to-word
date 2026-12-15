@@ -641,7 +641,8 @@ def validate_manuscript(
             if key not in known and key not in blocked
         ]
         if unknown:
-            report.warning(
+            report.valid = False
+            report.error(
                 "gate.yaml.unknown",
                 t("gate.yaml.unknown", lang, keys=", ".join(sorted(map(str, unknown)))),
                 line=None,

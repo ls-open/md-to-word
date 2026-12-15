@@ -786,6 +786,8 @@ _REF_LINK_RE = re.compile(r"\[(?!\^)[^\]]+\]\[[^\]]*\]")
 _REF_LINK_DEF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*\S")
 _EMPTY_HEADING_RE = re.compile(r"^\s*#{1,6}\s*$")
 _LATEX_TEXT_RE = re.compile(r"\\text(?:asciitilde|less|greater|backslash)\b")
+# 链接 title：`[文字](url "标题")`。Word 里没有落点，读入后只能丢掉，属于静默损失。
+_LINK_TITLE_RE = re.compile(r"\]\([^()\n]*\s+\"[^\"]*\"\s*\)")
 _HIGHLIGHT_RE = re.compile(r"==[^=\s][^=]*?==")
 _SPAN_ATTR_RE = re.compile(r"\[[^\]]*\]\{\s*(?P<attr>[.#][^}]*)\}")
 _PAREN_MATH_RE = re.compile(r"\\\(.+?\\\)")
@@ -852,6 +854,9 @@ def dialect_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
             continue
         if _LATEX_TEXT_RE.search(code_free):
             issues.append((line_no, t("gate.dialect.latex_text", lang)))
+            continue
+        if _LINK_TITLE_RE.search(code_free):
+            issues.append((line_no, t("gate.dialect.link_title", lang)))
             continue
         if _REF_LINK_RE.search(code_free) or _REF_LINK_DEF_RE.match(code_free):
             issues.append((line_no, t("gate.dialect.ref_link", lang)))
