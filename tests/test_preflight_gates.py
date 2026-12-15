@@ -247,7 +247,7 @@ def test_style_name_examples_follow_the_manuscript_language(tmp_path: Path) -> N
     en = "\n".join(_gate_report(tmp_path, "en"))
     zh = "\n".join(_gate_report(tmp_path, "zh"))
 
-    assert "Abstract / Keywords / Table Caption / Table Note / References Title" in en
+    assert "Abstract / Keywords / Table-Caption / Table-Note / References-Title" in en
     assert "摘要 / 关键词 / 表格题注 / 表注 / 参考文献标题" in zh
 
 
@@ -315,7 +315,7 @@ def _reference_title_report(tmp_path: Path, lang: str, title_line: str | None):
 
 
 @pytest.mark.parametrize("lang,title_line", [
-    ("en", "%% References Title References"),
+    ("en", "%% References-Title References"),
     ("zh", "%% 参考文献标题 参考文献"),
 ])
 def test_reference_section_title_accepts_every_vocabulary_spelling(
@@ -326,7 +326,7 @@ def test_reference_section_title_accepts_every_vocabulary_spelling(
     assert not any(d.code == "gate.bib.title_missing" for d in report.diagnostics), report.warnings
 
 
-@pytest.mark.parametrize("lang,missing", [("en", "References Title"), ("zh", "参考文献标题")])
+@pytest.mark.parametrize("lang,missing", [("en", "References-Title"), ("zh", "参考文献标题")])
 def test_missing_reference_section_title_errors_in_the_right_language(
     tmp_path: Path, lang: str, missing: str
 ) -> None:

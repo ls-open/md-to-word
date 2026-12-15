@@ -43,23 +43,18 @@ def hard_break(line: str) -> tuple[str, bool]:
     return trimmed, False
 
 
-# 长名优先：`摘要标题` 必须先于 `摘要` 命中，否则会被拆成 `摘要` + 内容「标题 …」
-_NAMES_BY_LENGTH = sorted(STYLE_MAP, key=len, reverse=True)
-
-
 def split_style_line(line: str) -> tuple[str, str] | None:
-    """`%% 摘要 本文…` → (摘要, 本文…)；不是样式行返回 None。"""
+    """`%% 摘要 本文…` → (摘要, 本文…)；不是样式行返回 None。
+
+    样式名不含空白：`%%` 后第一个空白之前是样式名，之后全部是正文。
+    不做前缀匹配，也不用猜多词样式名在哪里结束。
+    """
     m = _STYLE_LINE_RE.match(line)
     if not m:
         return None
     rest = m.group("rest").strip()
-    for name in _NAMES_BY_LENGTH:
-        if rest == name:
-            return name, ""
-        if rest.startswith(name) and rest[len(name) : len(name) + 1] in (" ", "\t", "　"):
-            return name, rest[len(name) :].strip()
-    # 认不出名字：把第一个词当名字返回，交给调用方报错（保留原文便于提示）
-    return rest.split(maxsplit=1)[0], rest.split(maxsplit=1)[1] if len(rest.split(maxsplit=1)) > 1 else ""
+    parts = rest.split(maxsplit=1)
+    return parts[0], parts[1].strip() if len(parts) > 1 else ""
 
 
 def resolve_style_name(name: str) -> str | None:

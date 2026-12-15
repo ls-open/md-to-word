@@ -427,7 +427,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "writer.bibliography_title_missing": (
         "正文有文献引用，但稿子里没有 `%% 参考文献标题` 这一行：文献条目无处安放"
         "（不会自动排到文末）。请在文献应出现的位置补这一行",
-        "the body cites sources, but the manuscript has no `%% References Title` line: "
+        "the body cites sources, but the manuscript has no `%% References-Title` line: "
         "the bibliography has nowhere to go (it is not appended at the end). "
         "Add the line where the references should appear",
     ),
@@ -733,7 +733,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         " - {alias}（{style}）：已声明目录样式，须显式写明「加入目录」或「不入目录」"
         "（常规选择：摘要标题写「不入目录」，参考文献标题写「加入目录」）",
         " - {style}: TOC styles are declared, so add `join-toc` or `no-toc` explicitly "
-        "(typical choice: `no-toc` for Abstract Title, `join-toc` for References Title)",
+        "(typical choice: `no-toc` for Abstract-Title, `join-toc` for References-Title)",
     ),
     "template.linkage.join_header_missing": (
         " - {alias}（{style}）：页眉/页脚使用了「{{样式标题:Heading …}}」，须显式写明「加入页眉」或「不入页眉」",
@@ -812,7 +812,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "未解析到任何样式要求；格式应为「样式名：属性」，"
         "如「一级标题：黑体 三号 加粗 不倾斜 左对齐 行距1.5倍 段前12磅 段后6磅 首行缩进0字符」。",
         "No style declarations were parsed; each line should read `Style: properties`, e.g. "
-        "`Heading 1: SimHei 16pt bold not-italic left line-spacing 1.5 space-before 12pt "
+        "`Heading-1: SimHei 16pt bold not-italic left line-spacing 1.5 space-before 12pt "
         "space-after 6pt indent 0`.",
     ),
     "template.required_missing": (
@@ -1522,12 +1522,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "gate.yaml.form.date": ("`%% 日期 2026 年 1 月`", "`%% Date January 2026`"),
     "gate.yaml.form.abstract": (
         "`%% 摘要标题 摘要` + 每段一行 `%% 摘要 正文…`",
-        "`%% Abstract Title Abstract` + one line per paragraph `%% Abstract Text...`",
+        "`%% Abstract-Title Abstract` + one line per paragraph `%% Abstract Text...`",
     ),
     "gate.yaml.form.keywords": ("一行 `%% 关键词 词一；词二`", "one line `%% Keywords word one; word two`"),
     "gate.yaml.form.reference_section_title": (
         "一行 `%% 参考文献标题 参考文献`",
-        "one line `%% References Title References`",
+        "one line `%% References-Title References`",
     ),
     # ── 文献与交叉引用 ──
     "gate.csl.default": (
@@ -1575,7 +1575,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "gate.bib.title_missing": (
         "有 bibliography，但正文没有 `%% 参考文献标题` 这一行：文献条目无处安放"
         "（不会自动排到文末）。请在文献应出现的位置补这一行",
-        "bibliography is declared, but the body has no `%% References Title` line: "
+        "bibliography is declared, but the body has no `%% References-Title` line: "
         "the bibliography has nowhere to go (it is not appended at the end). "
         "Add the line where the references should appear",
     ),
@@ -1964,7 +1964,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "把 `![](…)` 单独放一行，题注用 `%% 图片题注` 另起一段",
         "Line {line}: the image is not on its own line — an inline image does not become a figure "
         "paragraph, only a stray `!` is printed. Put `![](…)` on its own line and give the caption "
-        "its own `%% Image Caption` paragraph",
+        "its own `%% Image-Caption` paragraph",
     ),
     "gate.footnote.duplicate": (
         "行 {line}: 脚注 `[^{label}]` 重复定义（前一次在第 {first} 行）。"
@@ -2182,7 +2182,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "题注另起一行：`%% 图片题注 {text}`（写在图片上方或下方都可），"
         "`![](…)` 的方括号留空或写一句替代文字",
         "the text in square brackets is alt text, not a caption. Put the caption on its own line: "
-        "`%% Image Caption {text}` (above or below the image, either way), and leave `![](...)` "
+        "`%% Image-Caption {text}` (above or below the image, either way), and leave `![](...)` "
         "empty or give it a one-line alt text",
     ),
     # ── 折行与方言 ──

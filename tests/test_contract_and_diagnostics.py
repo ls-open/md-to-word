@@ -37,10 +37,10 @@ def test_contract_payload_comes_from_real_files() -> None:
     assert {"zh-academic", "zh-tw-academic", "zh-report", "en-nature"} <= ids
 
     styles = {s["style"]: s for s in payload["styles"]}
-    assert styles["Body Text"]["zh"] == "正文"
-    assert styles["Body Text"]["en"] == "Body Text"
-    assert styles["Heading 1"]["zh"] == "一级标题"
-    assert styles["Table Caption"]["zh"] == "表格题注"
+    assert styles["Body-Text"]["zh"] == "正文"
+    assert styles["Body-Text"]["en"] == "Body-Text"
+    assert styles["Heading-1"]["zh"] == "一级标题"
+    assert styles["Table-Caption"]["zh"] == "表格题注"
     assert styles["Figure"]["en"] == "Figure"
     assert styles["Footnote"]["en"] == "Footnote"
 

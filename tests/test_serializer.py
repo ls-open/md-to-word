@@ -130,10 +130,10 @@ def test_join_toc_round_trips_in_both_languages() -> None:
 
     en_lines = [
         line.replace("no-toc no-header", "join-toc join-header")
-        if line.startswith("Abstract Title:")
+        if line.startswith("Abstract-Title:")
         else (
             line.replace("join-toc join-header", "join-toc no-header")
-            if line.startswith("References Title:")
+            if line.startswith("References-Title:")
             else line
         )
         for line in (PRESETS / "en-nature.txt").read_text(encoding="utf-8").splitlines()
@@ -165,7 +165,7 @@ def test_join_toc_round_trips_in_both_languages() -> None:
     ("Figure: Times New Roman 12pt", "图："),
     ("Footnote: Times New Roman 12pt", "脚注："),
     ("SourceCode: Consolas 10pt", "代码："),
-    ("Table Caption: Times New Roman 12pt", "表格题注："),
+    ("Table-Caption: Times New Roman 12pt", "表格题注："),
 ])
 def test_serialized_style_names_are_canonical_and_reparse(
     line: str, canonical_prefix: str

@@ -319,7 +319,7 @@ def test_link_citations_false_writes_plain_citations(tmp_path: Path) -> None:
     build_template(
         (repo / "src" / "md_to_word" / "presets" / "en-nature.txt").read_text(encoding="utf-8"), tmp_path / "tpl.docx"
     )
-    md = "---\nbibliography: refs.bib\nlink-citations: false\n---\n\n# One\n\nSee [@a].\n\n%% References Title References\n"
+    md = "---\nbibliography: refs.bib\nlink-citations: false\n---\n\n# One\n\nSee [@a].\n\n%% References-Title References\n"
     from md_to_word.config import get_csl_dir
 
     engine = CitationEngine(

@@ -172,7 +172,10 @@ def _row_label(row: str, lang: str) -> str:
 
 
 _LINKED_SECTION_TITLES = ('Abstract Title', 'References Title')
-_STYLEREF_STYLE_NAMES = {k.lower(): v for k, v in STYLE_MAP.items()}
+_STYLEREF_STYLE_NAMES = {
+    **{k.lower(): v for k, v in STYLE_MAP.items()},
+    **{target.lower(): target for target in STYLE_MAP.values()},
+}
 
 
 def _has_toc_styles(req_by_style: dict) -> bool:
@@ -211,13 +214,13 @@ def _check_linkage_fields(spec, lang: str = "zh") -> list[str]:
         alias = req.get('alias') or _style_name(style_name, lang)
         if req.get('join_toc') is False and req.get('join_header') is True:
             errors.append(t('template.linkage.conflict_no_toc_join_header', lang,
-                            alias=alias, style=style_name))
+                            alias=alias, style=_style_name(style_name, 'en')))
         if has_toc and 'join_toc' not in req:
             errors.append(t('template.linkage.join_toc_missing', lang,
-                            alias=alias, style=style_name))
+                            alias=alias, style=_style_name(style_name, 'en')))
         if has_header and 'join_header' not in req:
             errors.append(t('template.linkage.join_header_missing', lang,
-                            alias=alias, style=style_name))
+                            alias=alias, style=_style_name(style_name, 'en')))
     return errors
 
 
@@ -254,8 +257,8 @@ def _check_required_fields(
     missing_styles = []     # (样式名, 别名)
     missing_rows = []       # (行名, 示例的消息 key)
 
-    for style_name, cn_alias in REQUIRED_STYLES.items():
-        alias = style_name if lang == "en" else cn_alias
+    for style_name, _cn_alias in REQUIRED_STYLES.items():
+        alias = _style_name(style_name, lang)
         if style_name not in req_by_style:
             missing_styles.append((style_name, alias))
             continue
@@ -291,11 +294,11 @@ def _check_required_fields(
     # 条件成套必填 1b：目录四级/五级可选，但声明了第 n 级就得连着声明到第 n-1 级
     for level, (s_name, _alias) in TOC_EXTRA_LEVELS.items():
         if s_name in req_by_style:
-            prev_name, prev_alias = (f'TOC {level - 1}', f'目录{["", "一", "二", "三", "四"][level - 1]}级')
+            prev_name = f'TOC {level - 1}'
             if prev_name not in req_by_style:
                 missing_styles.append((prev_name, t(
                     'template.style.toc_prev_level', lang,
-                    name=prev_name if lang == 'en' else prev_alias,
+                    name=_style_name(prev_name, lang),
                     this=_style_name(s_name, lang),
                 )))
 

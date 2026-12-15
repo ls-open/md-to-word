@@ -36,7 +36,7 @@ from md_to_word.spec.constants import (
     ALIGN_ENUM_VAL, ROW_NAME_EN, is_cjk_font,
 )
 from md_to_word.spec.parser import parse_format
-from md_to_word.i18n import t
+from md_to_word.i18n import style_name, t
 from md_to_word.utils.textio import TextDecodeError, read_text_file
 
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
@@ -725,7 +725,7 @@ def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
                 if ps.get(W + 'val') == style_id
             )
             if unpromoted:
-                shown = ROW_NAME_EN.get(name, name) if lang == 'en' else name
+                shown = style_name(name, lang)
                 problems.append((
                     t('audit.cat.header_promote', lang),
                     t('audit.msg.join_header_unpromoted', lang, name=shown, count=unpromoted),

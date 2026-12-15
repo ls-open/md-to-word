@@ -151,18 +151,18 @@ x-y=0
 \\end{{cases}}
 $$ {{#eq-cases}}
 
-%% Table Caption **Table 1** Three-line sample
+%% Table-Caption **Table 1** Three-line sample
 
 | Item | Value | Note |
 |:--|--:|:--|
 | Alpha | 42 | first row |
 | Beta | 3.14159 | second row |
 
-%% Table Note Note: used to check structure after base injection.
+%% Table-Note Note: used to check structure after base injection.
 
 ![](pic.png){{width=6cm}}
 
-%% Image Caption Figure 1 sample
+%% Image-Caption Figure 1 sample
 
 - First list item, cites @alpha.
   - Nested second level.
@@ -174,7 +174,7 @@ $$ {{#eq-cases}}
 code line with @alpha and 42
 ```
 
-%% References Title References
+%% References-Title References
 
 [^n]: A footnote sentence cites @alpha.
 """

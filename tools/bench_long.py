@@ -76,16 +76,16 @@ def _manuscript(chapters: int, paragraphs: int, equations: int,
             lines.append(f"Equation @{label} is referenced from the body.")
             lines.append("")
         for table in range(tables):
-            lines.append(f"%% Table Caption **Table {chapter}-{table + 1}** Benchmark table")
+            lines.append(f"%% Table-Caption **Table {chapter}-{table + 1}** Benchmark table")
             lines.append("")
             lines.append("| Item | Value | Note |")
             lines.append("|:--|--:|:--|")
             for row in range(4):
                 lines.append(f"| Row {row + 1} | {chapter * 10 + row} | Sample |")
             lines.append("")
-            lines.append(f"%% Table Note Table {chapter}-{table + 1} is synthetic.")
+            lines.append(f"%% Table-Note Table {chapter}-{table + 1} is synthetic.")
             lines.append("")
-    lines.append("%% References Title References")
+    lines.append("%% References-Title References")
     lines.append("")
     return "\n".join(lines), _bib(references)
 

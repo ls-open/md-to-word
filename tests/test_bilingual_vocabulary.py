@@ -33,7 +33,7 @@ def test_every_clause_has_an_english_alias() -> None:
 PAIRS = {
     "body": (
         "正文：宋体 小四 不加粗 不倾斜 左对齐 行距1.5倍 段前0磅 段后6磅 首行缩进2字符",
-        "Body Text: 宋体 12pt not-bold not-italic left line-spacing 1.5 "
+        "Body-Text: 宋体 12pt not-bold not-italic left line-spacing 1.5 "
         "space-before 0pt space-after 6pt indent 2chars",
     ),
     "hanging_indent": (
@@ -43,7 +43,7 @@ PAIRS = {
     ),
     "min_line_spacing": (
         "正文：宋体 小四 不加粗 不倾斜 左对齐 行距最小值25磅 段前0磅 段后0磅 首行缩进0字符",
-        "Body Text: 宋体 12pt not-bold not-italic left min-line-spacing 25pt "
+        "Body-Text: 宋体 12pt not-bold not-italic left min-line-spacing 25pt "
         "space-before 0pt space-after 0pt indent 0",
     ),
     "table_header": (
@@ -143,6 +143,8 @@ def test_style_vocabulary_has_exactly_one_chinese_and_one_english_name() -> None
         expected[en] = target
     assert STYLE_MAP == expected
     assert len(STYLE_MAP) == 2 * len(STYLE_CANONICAL)
+    assert all(not any(ch.isspace() for ch in name) for name in STYLE_MAP)
+    assert all(not any(ch.isspace() for ch in name) for name in STYLE_EN.values())
     assert not (set(REMOVED_STYLE_ALIASES) & set(STYLE_MAP))
 
 
@@ -174,11 +176,11 @@ def test_missing_figure_diagnostics_use_canonical_names() -> None:
     from md_to_word.validator.check import required_style_issues
 
     fmt = """Title: Times New Roman 12pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0
-Heading 1: Times New Roman 12pt bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
-Body Text: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
-First Paragraph: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+Heading-1: Times New Roman 12pt bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+Body-Text: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+First-Paragraph: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 Normal: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
-Image Caption: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+Image-Caption: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 """
     spec = parse_format(fmt, lang="en")
     md = "\n".join(['---', 'title: "t"', '---', '', '![x](a.png)', ''])

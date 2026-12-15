@@ -17,5 +17,5 @@ bash scripts/export.sh demo/03_english_paper/paper.md -o demo/03_english_paper/p
 `page-*.png` are rendered from `paper.pdf`, the Word proof; both are committed with the
 manuscript so a change in output shows up as a changed image.
 
-Style lines use the English vocabulary (`%% Abstract Title`, `%% Table Caption`,
-`%% Image Caption`, `%% References Title`); the Chinese names work identically.
+Style lines use the English vocabulary (`%% Abstract-Title`, `%% Table-Caption`,
+`%% Image-Caption`, `%% References-Title`); the Chinese names work identically.

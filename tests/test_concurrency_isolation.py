@@ -110,7 +110,7 @@ def test_required_field_details_go_only_to_the_callers_sink() -> None:
     zh_missing = "\n".join(
         line for line in zh_text.splitlines() if not line.startswith("文档标题："))
     en_missing = "\n".join(
-        line for line in en_text.splitlines() if not line.startswith("Heading 1:"))
+        line for line in en_text.splitlines() if not line.startswith("Heading-1:"))
 
     def check(text: str, lang: str) -> tuple[bool, list[str]]:
         spec = parse_format(text, lang=lang)
@@ -122,7 +122,7 @@ def test_required_field_details_go_only_to_the_callers_sink() -> None:
     en_errors, en_expected = check(en_missing, "en")
     assert zh_errors and en_errors
     assert any("文档标题" in line for line in zh_expected)
-    assert any("Heading 1" in line for line in en_expected)
+    assert any("Heading-1" in line for line in en_expected)
 
     results: dict[str, list[list[str]]] = {"zh": [], "en": []}
     errors: list[BaseException] = []

@@ -63,8 +63,8 @@ Font: Times New Roman
 Proofing Language: en-US
 
 Title: Times New Roman 18pt bold left line-spacing 1.5 space-before 0pt space-after 12pt indent 0
-Heading 1: Times New Roman 14pt bold left line-spacing 1.5 space-before 18pt space-after 6pt indent 0 keep-with-next
-Body Text: Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 6pt indent 0
+Heading-1: Times New Roman 14pt bold left line-spacing 1.5 space-before 18pt space-after 6pt indent 0 keep-with-next
+Body-Text: Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 6pt indent 0
 Table: center three-line border-top 1pt border-bottom 1pt border-header 0.5pt valign center
 Table Header: Times New Roman 10pt bold center repeat-header
 Bibliography: Times New Roman 9pt left line-spacing 1.0 hanging-indent 0.5in
@@ -90,8 +90,8 @@ def test_unknown_keyword_raises_error():
 
 def test_duplicate_style_raises_error():
     text = """
-Body Text: Times New Roman 12pt left
-Body Text: Arial 10pt right
+Body-Text: Times New Roman 12pt left
+Body-Text: Arial 10pt right
 """
     with pytest.raises(ValueError, match="declared twice"):
         parse_format(text)
@@ -240,9 +240,9 @@ Mirror Margins: on
 Proofing Language: zh-TW
 Punctuation Compression: none
 Title: Microsoft JhengHei/Times New Roman 18pt bold center line-spacing 1.5 space-before 0pt space-after 12pt indent 0
-Heading 1: Microsoft JhengHei/Times New Roman 14pt bold left line-spacing 1.5 space-before 12pt space-after 6pt indent 0
-Body Text: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 0pt indent 2chars
-First Paragraph: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 0pt indent 2chars
+Heading-1: Microsoft JhengHei/Times New Roman 14pt bold left line-spacing 1.5 space-before 12pt space-after 6pt indent 0
+Body-Text: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 0pt indent 2chars
+First-Paragraph: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 0pt indent 2chars
 Normal: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 0pt indent 2chars
 """
     )

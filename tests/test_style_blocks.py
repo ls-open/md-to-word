@@ -26,6 +26,15 @@ def test_longest_name_wins() -> None:
     assert split_style_line("%% 摘要标题 摘　要") == ("摘要标题", "摘　要")
 
 
+def test_style_name_is_first_whitespace_token() -> None:
+    """样式名不含空白：`%%` 后第一个词是样式名，后面全是正文。"""
+    assert split_style_line("%% Abstract-Title 摘要") == ("Abstract-Title", "摘要")
+    assert split_style_line("%% Table-Caption **Table 1** Caption") == (
+        "Table-Caption", "**Table 1** Caption"
+    )
+    assert split_style_line("%% Footnote Text body") == ("Footnote", "Text body")
+
+
 def test_non_style_lines_are_ignored() -> None:
     assert split_style_line("# 一 引言") is None
     assert split_style_line("% 不是样式行") is None

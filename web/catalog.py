@@ -61,11 +61,11 @@ TEMPLATES = {
             "abstract": "Abstract: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space before 0pt / Space after 6pt",
             "keywords": "Keywords: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 12pt",
             "intro_heading": "Section Heading: SimHei/Times New Roman 16pt · Bold · Center · Space before 18pt / Space after 12pt · Keep with next",
-            "body": "Body Text: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space before 0pt / Space after 0pt",
+            "body": "Body-Text: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space before 0pt / Space after 0pt",
             "equation": "Equation: Native OMML math equation · Centered · Numbering (#eq-1) aligned hard right · Double-click editable",
-            "table_caption": "Table Caption: SongTi/Times New Roman 10.5pt · Bold · Center · Space before 6pt / Space after 6pt · Keep with next",
+            "table_caption": "Table-Caption: SongTi/Times New Roman 10.5pt · Bold · Center · Space before 6pt / Space after 6pt · Keep with next",
             "table": "Table: Three-line table (Top 1.5pt / Bottom 1.5pt / Header 0.75pt) · Repeating header row",
-            "table_note": "Table Note: SongTi/Times New Roman 9pt · Center · Line spacing 1.0 · Space before 0pt / Space after 6pt",
+            "table_note": "Table-Note: SongTi/Times New Roman 9pt · Center · Line spacing 1.0 · Space before 0pt / Space after 6pt",
             "conclusion_heading": "Conclusion Heading: SimHei/Times New Roman 16pt · Bold · Center · Space before 18pt / Space after 12pt · Keep with next",
             "conclusion_body": "Conclusion Body: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space 0pt",
             "references": "References: SongTi/Times New Roman 10.5pt · Justified · Line spacing 1.25 · Hanging indent 0.5 in · GB/T 7714 numeric",
@@ -115,11 +115,11 @@ TEMPLATES = {
             "abstract": "Abstract: PMingLiU/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space after 6pt",
             "keywords": "Keywords: PMingLiU/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 12pt",
             "intro_heading": "Section Heading: Microsoft JhengHei/Times New Roman 16pt · Bold · Center · Space before 18pt / Space after 12pt · Keep with next",
-            "body": "Body Text: PMingLiU/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space 0pt",
+            "body": "Body-Text: PMingLiU/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space 0pt",
             "equation": "Equation: Native OMML math equation · Centered · Numbering (#eq-1) aligned hard right · Double-click editable",
-            "table_caption": "Table Caption: PMingLiU/Times New Roman 10.5pt · Bold · Center · Space before 6pt / Space after 6pt · Keep with next",
+            "table_caption": "Table-Caption: PMingLiU/Times New Roman 10.5pt · Bold · Center · Space before 6pt / Space after 6pt · Keep with next",
             "table": "Table: Three-line table (Top 1.5pt / Bottom 1.5pt / Header 0.75pt) · Center · Repeating header row",
-            "table_note": "Table Note: PMingLiU/Times New Roman 9pt · Center · Line spacing 1.0 · Space after 6pt",
+            "table_note": "Table-Note: PMingLiU/Times New Roman 9pt · Center · Line spacing 1.0 · Space after 6pt",
             "conclusion_heading": "Conclusion Heading: Microsoft JhengHei/Times New Roman 16pt · Bold · Center · Space before 18pt / Space after 12pt",
             "conclusion_body": "Conclusion Body: PMingLiU/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 2 chars · Space 0pt",
             "references": "References: PMingLiU/Times New Roman 10.5pt · Left · Line spacing 1.25 · Hanging indent 0.5 in",
@@ -169,11 +169,11 @@ TEMPLATES = {
             "abstract": "Executive Summary: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 6pt",
             "keywords": "Keywords: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 12pt",
             "intro_heading": "Section Heading: SimHei/Times New Roman 16pt · Bold · Center · Color #1F4E79 · Space before 18pt / Space after 12pt",
-            "body": "Body Text: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 6pt",
+            "body": "Body-Text: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 6pt",
             "equation": "Equation: Native OMML math equation · Centered · Numbering (#eq-1) aligned hard right · State optimization",
-            "table_caption": "Table Caption: SongTi/Times New Roman 10.5pt · Bold · Center · Space before 6pt / Space after 6pt · Keep with next",
+            "table_caption": "Table-Caption: SongTi/Times New Roman 10.5pt · Bold · Center · Space before 6pt / Space after 6pt · Keep with next",
             "table": "Grid Table: Top/Bottom 0.75pt · Inside grid 0.5pt · Centered text · Repeating header row",
-            "table_note": "Table Note: SongTi/Times New Roman 9pt · Center · Line spacing 1.0 · Space before 0pt / Space after 6pt",
+            "table_note": "Table-Note: SongTi/Times New Roman 9pt · Center · Line spacing 1.0 · Space before 0pt / Space after 6pt",
             "conclusion_heading": "Conclusion Heading: SimHei/Times New Roman 16pt · Bold · Center · Color #1F4E79 · Space before 18pt / Space after 12pt",
             "conclusion_body": "Conclusion Body: SongTi/Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 6pt",
             "references": "References: SongTi/Times New Roman 10.5pt · Justified · Line spacing 1.25 · Hanging indent 0.5 in",
@@ -223,11 +223,11 @@ TEMPLATES = {
             "abstract": "Abstract: Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space before 0pt / Space after 6pt",
             "keywords": "Keywords: Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 12pt",
             "intro_heading": "Section Heading: Times New Roman 14pt · Bold · Left · Space before 18pt / Space after 6pt · Keep with next",
-            "body": "Body Text: Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 6pt",
+            "body": "Body-Text: Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 6pt",
             "equation": "Equation: Native OMML math equation · Centered · Numbering (#eq-1) aligned hard right · Double-click editable",
-            "table_caption": "Table Caption: Times New Roman 11pt · Bold · Left · Space before 6pt / Space after 6pt · Keep with next",
+            "table_caption": "Table-Caption: Times New Roman 11pt · Bold · Left · Space before 6pt / Space after 6pt · Keep with next",
             "table": "Table: Three-line table (Top 1pt / Bottom 1pt / Header 0.5pt) · Centered · Repeating header row",
-            "table_note": "Table Note: Times New Roman 10pt · Left · Space before 0pt / Space after 6pt",
+            "table_note": "Table-Note: Times New Roman 10pt · Left · Space before 0pt / Space after 6pt",
             "conclusion_heading": "Conclusion Heading: Times New Roman 14pt · Bold · Left · Space before 18pt / Space after 6pt · Keep with next",
             "conclusion_body": "Conclusion Body: Times New Roman 12pt · Justified · 1.5 line spacing · Indent 0 · Space after 6pt",
             "references": "References: Times New Roman 11pt · Left · Line spacing 1.25 · Hanging indent 0.5 in · APA 7 author-date",
@@ -257,8 +257,8 @@ def _assemble_markdown(
     title_tag = "%% Title" if is_en else "%% 文档标题"
     abstract_tag = "%% Abstract" if is_en else "%% 摘要"
     keywords_tag = "%% Keywords" if is_en else "%% 关键词"
-    table_cap_tag = "%% Table Caption" if is_en else "%% 表格题注"
-    table_note_tag = "%% Table Note" if is_en else "%% 表注"
+    table_cap_tag = "%% Table-Caption" if is_en else "%% 表格题注"
+    table_note_tag = "%% Table-Note" if is_en else "%% 表注"
     ref_title = "References" if is_en else (
         "參考文獻" if template_id == "zh-tw-journal" else "参考文献"
     )

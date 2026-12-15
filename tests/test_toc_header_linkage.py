@@ -49,7 +49,7 @@ def _without_toc_or_styleref(spec_text: str) -> str:
 def _without_linkage(spec_text: str) -> str:
     return "\n".join(
         _strip_clauses(line)
-        if line.startswith(("摘要标题：", "参考文献标题：", "Abstract Title:", "References Title:"))
+        if line.startswith(("摘要标题：", "参考文献标题：", "Abstract-Title:", "References-Title:"))
         else line
         for line in spec_text.splitlines()
     ) + "\n"
@@ -80,7 +80,7 @@ def test_linkage_omission_fails_with_actionable_zh_and_en_errors(tmp_path: Path)
     )
     assert res_zh.returncode != 0
     err_zh = "\n".join(res_zh.errors)
-    assert "Abstract Title" in err_zh and "References Title" in err_zh
+    assert "Abstract-Title" in err_zh and "References-Title" in err_zh
     assert "加入目录" in err_zh and "不入目录" in err_zh
 
     # 2b) 英文有 TOC 样式但省略 join-toc/no-toc，且加了 {styleref:Heading 1} 省略 join-header/no-header
@@ -101,7 +101,7 @@ def test_linkage_omission_fails_with_actionable_zh_and_en_errors(tmp_path: Path)
     assert res_en.returncode != 0
     err_en = "\n".join(res_en.errors)
     assert "join-toc" in err_en and "join-header" in err_en
-    assert "Abstract Title" in err_en and "References Title" in err_en
+    assert "Abstract-Title" in err_en and "References-Title" in err_en
 
 
 # 3. 解析期前置条件拦阻
@@ -118,7 +118,7 @@ def test_parse_preconditions_reject_invalid_targets_and_conflicts() -> None:
     for clause in ("join-toc", "no-toc", "join-header", "no-header"):
         with pytest.raises(ValueError, match="TOC hierarchy|does not apply|unlisted"):
             parse_format(
-                f"Heading 2: Times New Roman 12pt bold not-italic left line-spacing 1.5 "
+                f"Heading-2: Times New Roman 12pt bold not-italic left line-spacing 1.5 "
                 f"space-before 0pt space-after 0pt indent 0 {clause}\n"
             )
 
@@ -136,7 +136,7 @@ def test_parse_preconditions_reject_invalid_targets_and_conflicts() -> None:
         )
     with pytest.raises(ValueError, match="no-toc.*join-header"):
         parse_format(
-            "References Title: Times New Roman 14pt bold not-italic left line-spacing 1.5 "
+            "References-Title: Times New Roman 14pt bold not-italic left line-spacing 1.5 "
             "space-before 12pt space-after 6pt indent 0 no-toc join-header\n"
         )
 
@@ -173,7 +173,7 @@ def test_inspector_audits_join_header_meta_and_paragraph_promotion(tmp_path: Pat
     d.save(bad_meta)
     probs_meta = audit(bad_meta, fmt_path, lang="zh")
     assert any(cat == "页眉联动" and "mdw_meta.xml" not in msg for cat, msg in probs_meta) or any(
-        cat == "页眉联动" and "References Title" in msg for cat, msg in probs_meta
+        cat == "页眉联动" and "References-Title" in msg for cat, msg in probs_meta
     ), probs_meta
 
     # 4d) document.xml 里若段落还保留 ReferencesTitle（未升级为 Heading1），对账必须抓出来
@@ -194,7 +194,7 @@ def test_inspector_audits_join_header_meta_and_paragraph_promotion(tmp_path: Pat
                 data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
             zout.writestr(item, data)
     probs_unp = audit(unpromoted, fmt_path, lang="zh")
-    assert any(cat == "页眉联动" and "References Title" in msg for cat, msg in probs_unp), probs_unp
+    assert any(cat == "页眉联动" and "参考文献标题" in msg for cat, msg in probs_unp), probs_unp
 
 
 # 5. Extractor 往返与第三方参考模板保守推断
@@ -205,7 +205,7 @@ def test_extractor_round_trips_presets_with_valid_drafts(tmp_path: Path, preset_
     draft = extract_spec_from_docx(tpl)
     # 草稿不能只是「能解析」：正文样式与必填项都得真的被读出来，否则往返测试
     # 对一份几乎空白的草稿也会放行。
-    assert "正文：" in draft or "Body Text:" in draft, draft[:400]
+    assert "正文：" in draft or "Body-Text:" in draft, draft[:400]
     assert "首行缩进" in draft, draft[:400]
     # 抽出的草稿可直接解析并重新生成模板，不再因联动缺失挂掉
     parse_format(draft)
@@ -396,7 +396,7 @@ def test_explicit_toc_depth_requires_the_matching_style(tmp_path: Path) -> None:
     fmt.write_text(ZH_ACADEMIC, encoding="utf-8")
     report = validate_manuscript(md, spec_path=fmt)
     assert not report.valid
-    assert any("TOC 4" in e or "目录四级" in e for e in report.errors), report.errors
+    assert any("TOC-4" in e or "目录四级" in e for e in report.errors), report.errors
 
 
 def test_toc_depth_is_capped_at_the_five_styled_levels(tmp_path: Path) -> None:

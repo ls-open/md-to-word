@@ -145,7 +145,7 @@ def test_exports_are_byte_identical_across_processes(tmp_path: Path) -> None:
         "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n"
         "# Introduction\n\nFirst [@a], second [@b].\n\n"
         "$$E=mc^2$$ {#eq-energy}\n\nSee @eq-energy.\n\n"
-        "%% References Title References\n",
+        "%% References-Title References\n",
     )
     digests = []
     for seed in ("0", "424242"):
@@ -350,7 +350,7 @@ def test_format_proofing_language_wins_over_mixed_prose(tmp_path: Path) -> None:
         "---\nbibliography: r.bib\n---\n\n# Introduction\n\nEnglish body. "
         + "中文引文" * 40
         + " See [@smith2024].\n\n$$E=mc^2$$ {#eq-a}\n\nSee @eq-a.\n\n"
-        "%% References Title References\n",
+        "%% References-Title References\n",
     )
     out = tmp_path / "o.docx"
     result = run_export_pipeline(
@@ -402,7 +402,7 @@ def test_template_errors_carry_the_missing_style_details(tmp_path: Path) -> None
     )
     assert result.returncode == 1
     joined = "\n".join(result.errors)
-    assert "正文" in joined and "Body Text" in joined, joined
+    assert "正文" in joined and "Body-Text" in joined, joined
 
 
 def test_validate_only_catches_unsupported_math(tmp_path: Path, capsys) -> None:
