@@ -148,6 +148,19 @@ def test_section_numbers_cited_elsewhere_stay_put() -> None:
         assert not missing, f"{lang} 手册缺了对外引用的章节编号：{missing}"
 
 
+def test_agent_documents_do_not_use_section_number_cross_references() -> None:
+    """Agent 文档不应靠“§9.3”跳转；规则就地写清，或用命令/小节标题指路。"""
+    repo_root = Path(md_to_word.__file__).resolve().parents[2]
+    docs = (
+        repo_root / "SKILL.md",
+        RESOURCES / "guide.md",
+        RESOURCES / "manual.md",
+        RESOURCES / "manual_en.md",
+    )
+    hits = [path.name for path in docs if "§" in path.read_text(encoding="utf-8")]
+    assert not hits, f"这些 Agent 文档还有 § 章节引用：{hits}"
+
+
 def test_every_flag_is_documented_somewhere() -> None:
     """加了参数却没人写进文档，用户看 `--help` 也只有一行，出了事只能来问。
 

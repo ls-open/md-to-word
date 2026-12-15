@@ -5,15 +5,15 @@ engine is deterministic — on the same platform, the same manuscript and the sa
 produce a byte-identical file on every run — so do not substitute a hand-written python-docx script; run this pipeline.
 
 **Read this before the first run.** Check the engine with `md-to-word --version`; if it is missing,
-install it with `pip install md-to-word-docx`. Flags alone are not enough: the manuscript has a
-contract (§2) and the format file a closed vocabulary (§3), neither guessable from `--help`.
+install it with `pip install md-to-word-docx`. Flags alone are not enough: the manuscript contract
+and the format vocabulary are closed, and neither is guessable from `--help`.
 
 **This file is the order of work; the facts live in the manual.** `md-to-word --contract` prints the
 manual's path (following the manuscript's language), the built-in preset paths and a one-screen
 summary; `--contract --json` returns the same facts as one object (version, preset paths and
 `sha256`, style names, exit codes, the exact `--json` keys). A spelling outside the vocabulary is a
-hard error with a line number: read the manual rather than guess. The manual's §9 is the thesis
-part. An identical copy of this file ships as `guide.md` (`md-to-word --guide --lang en`); one copy
+hard error with a line number: read the manual rather than guess. The manual's thesis part covers
+degree theses. An identical copy of this file ships as `guide.md` (`md-to-word --guide --lang en`); one copy
 is enough — without `--lang en`, `--guide` prints the shorter Chinese quickstart for human readers.
 
 ## 1. The work, in order
@@ -28,11 +28,11 @@ Before editing files, understand how **three inputs combine** to produce the fin
 
 Workflow:
 
-1. **Confirm requirements & decide format** (§3): choose a built-in preset (`zh-academic` / `zh-thesis` / `zh-tw-academic` / `zh-report` / `zh-gb9704` / `en-nature` / `en-apa-student`), edit a copy of one, or use the user's `format.txt`.
-2. **Normalize the manuscript**: map structures beyond standard Markdown (title/abstract lines, captions, TOC, page breaks, section breaks, numbered equations) using the contract in §2, and keep inline emphasis/super/sub/code/links directly in Markdown. Write a new file; never overwrite the user's source if adapting one.
-3. **Export** (§4), adding `--base-template` only when an existing `.docx` cover/front-matter template must be preserved untouched (§3, manual §9.3).
-4. **Read the gates** (§4), fix reported line numbers, and re-run until exit code is `0`.
-5. **Report** (§5): state the format/preset/CSL used, relay any warnings, and note that visual layout still needs a check in Word.
+1. **Confirm requirements & decide format**: choose a built-in preset (`zh-academic` / `zh-thesis` / `zh-tw-academic` / `zh-report` / `zh-gb9704` / `en-nature` / `en-apa-student`), edit a copy of one, or use the user's `format.txt`.
+2. **Normalize the manuscript**: map structures beyond standard Markdown (title/abstract lines, captions, TOC, page breaks, section breaks, numbered equations) using the manuscript contract, and keep inline emphasis/super/sub/code/links directly in Markdown. Write a new file; never overwrite the user's source if adapting one.
+3. **Export**, adding `--base-template` only when an existing `.docx` cover/front-matter template must be preserved untouched (see the manual's base-template section).
+4. **Read the gates**, fix reported line numbers, and re-run until exit code is `0`.
+5. **Report**: state the format/preset/CSL used, relay any warnings, and note that visual layout still needs a check in Word.
 
 Nothing here accepts arbitrary Markdown and returns a finished document: a preset supplies
 formatting, not missing structure. Pre-flight stops with a line number instead of emitting a
@@ -62,7 +62,7 @@ these are the ones that come up in almost every document:
 | `%% Image-Caption …` / `%% 图片题注 …` | caption for a figure |
 | `%% References-Title …` / `%% 参考文献标题 …` | the bibliography heading |
 
-Full list: manual §3.4.
+Full list: run `md-to-word --contract --json`.
 
 **Paragraphs** — one line is one paragraph; consecutive lines are never joined. A break *inside* a
 paragraph (an address, verse, a long title) is written as a backslash or two spaces at the end of the
@@ -97,7 +97,7 @@ below it*; that name's page numbering, header and footer are declared once in th
 (`Section: body`, `body page-number: …`, `body header: …`, `body footer: …`). A marker at the very
 start names the first section without adding a blank page; never add a page break next to one.
 
-**Unsupported Markdown is blocked with a replacement, never printed literally** — the list is manual §2.8.
+**Unsupported Markdown is blocked with a replacement, never printed literally** — pre-flight names the replacement for each case.
 
 ## 3. The format file
 
@@ -120,7 +120,7 @@ manuscript, or a target `.docx` worth reverse-engineering.
    for others; `en-nature`'s id is a historical name, not the Nature publisher template), or
    explicitly `--preset zh-thesis` (degree thesis, adjust to the school), `--preset zh-tw-academic` (Traditional Chinese), `zh-report` (demonstration layout,
    branded heading colour — not a default delivery preset), `zh-gb9704` (official-document body,
-   not the red-header letterhead or 版记) or `en-apa-student` (APA 7 student paper). Use as-is when the user has no custom template or spec; details: manual §3.3.
+   not the red-header letterhead or 版记) or `en-apa-student` (APA 7 student paper). Use as-is when the user has no custom template or spec.
 2. **Copy and edit a preset** — change only the lines the user mentioned. Field order is fixed: font,
    size, bold, italic, alignment, line spacing, space before, space after, indent. Every style line
    must be complete; missing fields are errors.
@@ -130,12 +130,12 @@ manuscript, or a target `.docx` worth reverse-engineering.
 
 Each property has one canonical spelling in Chinese and one in English (Traditional Chinese
 key names are not accepted in `format.txt`, even for `zh-TW` manuscripts); synonyms and anything
-else are hard errors with a line number (manual §3.1). `format.txt` in these instructions means *the format file* —
+else are hard errors with a line number. `format.txt` in these instructions means *the format file* —
 any filename works, `-f` takes it.
 
 `bibliography:` accepts BibTeX / BibLaTeX (`.bib`) **or CSL-JSON** (Zotero, Mendeley and Crossref
 exports) — the file content decides, not the extension. Citation style comes from `csl:` with a
-bundled name (manual §7) or a path to the user's own CSL. Without `csl:`, the document language
+bundled name (the manual lists the built-in CSL styles) or a path to the user's own CSL. Without `csl:`, the document language
 (`doc_lang`; a `Proofing language:` row in the format file wins over the prose) picks GB/T 7714
 numeric for Simplified Chinese and APA 7th for Traditional Chinese and other languages.
 
@@ -189,7 +189,7 @@ text — names in the body, cover and headers still need to be replaced. With `-
 identifying base is reported in the result when the flag is absent; that metadata otherwise travels
 into the output verbatim.
 
-Two gate levels, split by "would the mistake be visible afterwards" (criteria: manual §5):
+Two gate levels, split by "would the mistake be visible afterwards":
 
 - **Blocking** — invisible afterwards (dropped content, literal syntax, unmapped formatting); fix the line, never `--no-check`.
 - **Warning** — visible but non-compliant (over-wide image, distant caption, skipped level); report it.
@@ -210,7 +210,7 @@ skipped. Messages follow the manuscript's language.
 ## 6. Boundaries
 
 - **Covers & front matter**: custom graphical covers/declarations cannot be authored in `format.txt`
-  alone — for an existing cover follow manual §9.3; new covers are merged in Word
+  alone — for an existing cover follow the manual's base-template section; new covers are merged in Word
   afterwards.
 - **Tables & layout**: merged cells, diagonal headers, cell shading, multi-column layouts, and
   text-wrapped floating figures are not supported in Markdown; complete those in Word after export.
@@ -230,7 +230,7 @@ skipped. Messages follow the manuscript's language.
   and may show `Error! The style is not specified.` in a `STYLEREF` chapter header — Microsoft Word
   is the acceptance target. Check the delivered file in the software the recipient will use.
 
-Full statements: manual §6 (limits) and §8 (wrong output with no error).
+The manual's capability-limits and wrong-output sections have the full statements.
 
 ## 7. Scope
 
@@ -243,7 +243,7 @@ interface in both directions is a Markdown file plus a `format.txt`.
 
 Command and flag names (`init`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`, `-f`, `-o`),
 exit codes `0`–`3`, the `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
-`textio.*`), the §2 contract, the §3 vocabulary, the preset names `zh-academic` and `en-nature`
+`textio.*`), the manuscript contract, the format vocabulary, the preset names `zh-academic` and `en-nature`
 (plus `zh-thesis`, `zh-tw-academic`, `zh-report`, `zh-gb9704`, `en-apa-student`), and the fixed file name
 `format.txt` are stable. Message wording, package layout and the version number may change — pass
 `--json` and read the keys, never the prose.
