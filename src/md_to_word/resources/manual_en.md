@@ -299,6 +299,8 @@ declared stops the export and lists the declared ones.
   three-level numbering definition (Enter, changing the level and changing the number format all
   still work in Word); **two spaces of indentation is the next level, at most three levels**; the
   fourth level and beyond merge into the third. Lists inside block quotes are supported too.
+- **Equivalent spellings**: list markers `*` / `+` / `1)` and `~~~` code fences are accepted;
+  a closing `###` on a heading line is ignored. They land in the same structure, not separate syntax.
 - **Block quotes**: write `> ` as usual; the format file must declare a `Block-Text:` style
   line (the built-in presets already do).
 - **Code blocks**: a ``` fence lands in `SourceCode`; the base template already gives it a
@@ -306,6 +308,9 @@ declared stops the export and lists the declared ones.
   `SourceCode:` line**; write one only to change size or colour. Inline `` `code` `` uses
   `VerbatimChar`; its font is fixed in the base template as Consolas/宋体 and is **not in the
   format file** — change that character style in Word to alter it.
+- **HTML comments**: `<!-- … -->` is removed before export and never reaches Word; comments
+  inside code blocks are kept verbatim. HTML tags themselves are not supported; HTML entities such
+  as `&amp;` are decoded to characters.
 - **Footnotes**: write `[^1]` in the body plus `[^1]: the note text`; **nothing has to be declared
   in the format file** (without it the style is inferred from the body: same font and
   alignment as the body, one size smaller, single line spacing, superscript number). Inline
@@ -331,6 +336,8 @@ declared stops the export and lists the declared ones.
   `~~strikethrough~~`, `[underline]{.underline}`, `H~2~O`, `x^2^` — the renderer writes them
   straight as character properties; no declaration in the format file is needed and they do
   not conflict with style-level settings.
+- **Links**: write `[text](url)`; a title (`[text](url "title")`) is not supported — Word has no
+  place for it, and pre-flight rejects it.
 - **Asterisks are read on both ends**: `(1*S*,2*R*)` and `y = 4054.1*x*` are italic; only when
   **both** runs touch a letter or digit is it multiplication and printed literally (`2*3*4`,
   `a*b*c`) — CommonMark reads that as italics, this engine deliberately does not. Write `\*` (a
@@ -351,6 +358,9 @@ of page 1, or it may come after a cover page; in YAML it can only be the former.
 | Cross-reference prefixes, numbering by chapter | YAML `crossref:` (`eq-prefix`, `chapters`; figure/table cross-references are not supported) |
 | Whether citations are hyperlinked | YAML `link-citations:`, on by default; with `false` the in-text citation gets no hyperlink (the bibliography bookmark stays) |
 | Title, subtitle, author, date, abstract, keywords, references section title | body style lines, see §2.1 and §2.2 |
+
+Unknown keys are errors (a typo such as `bibliograph:` must not silently become “not written”).
+The frontmatter is delimited by `---`; both `---` and `...` end it.
 
 ```markdown
 ---

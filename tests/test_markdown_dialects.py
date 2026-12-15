@@ -17,6 +17,7 @@ CASES = [
     ("html 标签", "第一行<br>第二行\n", True),
     ("html 注释里的标签样式", "文字 <span>标</span> 文字\n", True),
     ("裸 URL 尖括号", "见 <https://example.com> 说明\n", True),
+    ("链接 title", '见 [docs](https://example.com "Docs")。\n', True),
     ("横向分隔线", "上一段。\n\n---\n\n下一段。\n", True),
     ("星号分隔线", "上一段。\n\n***\n\n下一段。\n", True),
     ("setext 标题", "标题文字\n====\n", True),

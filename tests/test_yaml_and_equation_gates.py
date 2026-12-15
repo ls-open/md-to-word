@@ -58,6 +58,15 @@ def test_bibliography_must_be_a_single_path_string(tmp_path: Path) -> None:
     assert "gate.bib.single_path" in _codes(report), report.errors
 
 
+def test_unknown_top_level_yaml_key_is_an_error(tmp_path: Path) -> None:
+    report = _validate(
+        tmp_path,
+        "---\nbibliograph: refs.bib\n---\n\n# 一\n\n正文。\n",
+    )
+    assert not report.valid
+    assert "gate.yaml.unknown" in _codes(report), report.errors
+
+
 def test_crossref_unknown_subkeys_are_an_error(tmp_path: Path) -> None:
     report = _validate(
         tmp_path,
