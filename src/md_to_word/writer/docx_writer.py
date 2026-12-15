@@ -850,8 +850,6 @@ class _Writer:
         paragraph = self._new_paragraph(style_name)
         self.inlines(paragraph, block.inlines)
         self._after_heading = True
-        if block.bibliography:
-            self._write_bibliography()
 
     def _paragraph(self, block: Paragraph) -> None:
         """未指定样式的正文，按契约分流：紧跟标题的第一段用 First Paragraph，其余 Body Text。"""
@@ -1778,9 +1776,7 @@ def write_docx(
     不传时取 `Document.doc_lang`（读取阶段写入）；两处都没有则报错，不按正文猜。
 
     手工构造模型（不经 `read_markdown`）时，写出器只认模型字段：附录一级标题要设
-    `Heading.appendix_label`；`Heading.bibliography=True` 只是手工构造模型时的兼容
-    入口，读取器只代填 `appendix_label`，不再填 `bibliography`——文献插点认的是正文里
-    的 `%% 参考文献标题` 行。直接构造 `Heading` 时两者默认为「不是附录 / 不是文献标题」。
+    `Heading.appendix_label`；文献插点认的是正文里的 `%% 参考文献标题` 行。
     """
     if header_styles is None:
         effective_header_styles = read_header_styles_meta(template) or set()
