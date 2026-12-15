@@ -60,6 +60,10 @@ class MarkdownError(ValueError):
 
 _QUOTE_LINE_RE = re.compile(r"^\s*>\s?")
 
+# 非文本内联节点（代码、公式、脚注、引文、交叉引用）在正文里等于一个词字符：
+# 紧跟其后的引号要按闭引号/撇号判断，不能因为前一个可见字符是开引号就再开一次。
+_INLINE_WORD_CHAR = "x"
+
 
 def _indent_width(indent: str) -> int:
     """缩进宽度（制表符按四空格算）：Markdown 用缩进表达列表嵌套。"""
@@ -284,9 +288,11 @@ def parse_inlines(
         if kind == "code":
             tick = 2 if raw.startswith("``") and raw.endswith("``") and len(raw) > 4 else 1
             nodes.append(Code(_restore(raw[tick:-tick], hold)))
+            state.prev = _INLINE_WORD_CHAR
         elif kind == "math":
             # 公式段在 `_protect_escapes` 里整段跳过，不含占位符；反斜杠原样交给 LaTeX。
             nodes.append(Math(raw[1:-1]))
+            state.prev = _INLINE_WORD_CHAR
         elif kind == "strongem":
             nodes.append(Strong(children=(Emphasis(children=sub(raw[3:-3])),)))
         elif kind == "strong":
@@ -302,8 +308,10 @@ def parse_inlines(
             nodes.append(Link(children=sub(label), url=_without_title(url)))
         elif kind == "footnote":
             nodes.append(FootnoteRef(label=raw[2:-1]))
+            state.prev = _INLINE_WORD_CHAR
         elif kind == "citation":
             nodes.append(_parse_citation_body(raw, narrative=False))
+            state.prev = _INLINE_WORD_CHAR
         elif kind == "crossref":
             # 句末的 `@eq-a.` / `@eq-a:`：标点不是标签的一部分，否则标签名带上它，
             # 查不到就报「标签不存在」。剥下来的标点要原样还回去。
@@ -326,6 +334,9 @@ def parse_inlines(
                 nodes.append(CrossRef(target=key))
             if trailing:
                 nodes.append(Text(trailing))
+                state.prev = trailing[-1]
+            else:
+                state.prev = _INLINE_WORD_CHAR
             pos = end
             continue
         elif kind == "sup":
