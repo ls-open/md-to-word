@@ -1,0 +1,35 @@
+{
+  "name": "ieee-online-report",
+  "style": "ieee",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "r",
+      "type": "report",
+      "title": "A Report",
+      "author": [
+        {
+          "literal": "Org"
+        }
+      ],
+      "publisher": "P",
+      "URL": "https://example.org/report",
+      "issued": {
+        "date-parts": [
+          [
+            2023
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "r"
+        }
+      ]
+    }
+  ]
+}

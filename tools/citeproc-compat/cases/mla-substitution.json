@@ -1,0 +1,99 @@
+{
+  "name": "mla-substitution",
+  "style": "modern-language-association",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "a",
+      "type": "book",
+      "title": "First",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "publisher": "P",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "type": "book",
+      "title": "Second",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        },
+        {
+          "family": "Lee",
+          "given": "Lena"
+        },
+        {
+          "family": "Kim",
+          "given": "Kai"
+        }
+      ],
+      "publisher": "P",
+      "issued": {
+        "date-parts": [
+          [
+            2019
+          ]
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "type": "book",
+      "title": "Third",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        },
+        {
+          "family": "Lee",
+          "given": "Lena"
+        }
+      ],
+      "publisher": "P",
+      "issued": {
+        "date-parts": [
+          [
+            2018
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "a"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "b"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "c"
+        }
+      ]
+    }
+  ]
+}

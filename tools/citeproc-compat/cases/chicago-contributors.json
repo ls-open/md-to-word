@@ -1,0 +1,48 @@
+{
+  "name": "chicago-contributors",
+  "style": "chicago-author-date",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "book_ed",
+      "type": "book",
+      "title": "Handbook of Applied Methods",
+      "editor": [
+        {
+          "family": "Stensaker",
+          "given": "Bjorn"
+        },
+        {
+          "family": "Harvey",
+          "given": "Lee"
+        }
+      ],
+      "translator": [
+        {
+          "family": "胡",
+          "given": "晓姣"
+        }
+      ],
+      "edition": "3",
+      "volume": "2",
+      "publisher": "Routledge",
+      "publisher-place": "London",
+      "issued": {
+        "date-parts": [
+          [
+            2022
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "book_ed"
+        }
+      ]
+    }
+  ]
+}
