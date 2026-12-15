@@ -1,0 +1,132 @@
+{
+  "name": "after-collapse-delimiter",
+  "style": "styles/after-collapse-delimiter.csl",
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "a",
+      "type": "article-journal",
+      "title": "A",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "J",
+      "volume": "1",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "type": "article-journal",
+      "title": "B",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "J",
+      "volume": "2",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2021
+          ]
+        ]
+      }
+    },
+    {
+      "id": "c",
+      "type": "article-journal",
+      "title": "C",
+      "author": [
+        {
+          "family": "Chen",
+          "given": "Carol"
+        }
+      ],
+      "container-title": "J",
+      "volume": "3",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2019
+          ]
+        ]
+      }
+    },
+    {
+      "id": "d",
+      "type": "article-journal",
+      "title": "D",
+      "author": [
+        {
+          "family": "Brown",
+          "given": "Alex"
+        }
+      ],
+      "container-title": "J",
+      "volume": "4",
+      "page": "1-9",
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      }
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "a"
+        },
+        {
+          "id": "b"
+        },
+        {
+          "id": "c"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "a"
+        },
+        {
+          "id": "b"
+        },
+        {
+          "id": "d"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "d"
+        },
+        {
+          "id": "a"
+        },
+        {
+          "id": "c"
+        }
+      ]
+    }
+  ]
+}

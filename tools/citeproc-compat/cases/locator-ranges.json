@@ -1,0 +1,69 @@
+{
+  "name": "locator-ranges",
+  "styles": [
+    "apa",
+    "chicago-author-date",
+    "modern-language-association",
+    "harvard-cite-them-right"
+  ],
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "smith2020",
+      "type": "book",
+      "title": "A Book",
+      "author": [
+        {
+          "family": "Smith",
+          "given": "Ann"
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2020
+          ]
+        ]
+      },
+      "publisher": "P"
+    }
+  ],
+  "citations": [
+    {
+      "items": [
+        {
+          "id": "smith2020",
+          "locator": "3-5",
+          "label": "chapter"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "smith2020",
+          "locator": "3, 4",
+          "label": "chapter"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "smith2020",
+          "locator": "12-14",
+          "label": "page"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "id": "smith2020",
+          "locator": "3-5, 8",
+          "label": "chapter"
+        }
+      ]
+    }
+  ]
+}
