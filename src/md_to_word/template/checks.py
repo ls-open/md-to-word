@@ -172,6 +172,8 @@ def _row_label(row: str, lang: str) -> str:
 
 
 _LINKED_SECTION_TITLES = ('Abstract Title', 'References Title')
+# STYLEREF 域写的是 Word 内部样式名（如 `Heading 1`），不是输入词表的连字符正典名。
+# 合法值是内部名本身；词表名只用于在报错里给出可替换的 Word 样式名建议。
 _STYLEREF_STYLE_NAMES = {
     **{k.lower(): v for k, v in STYLE_MAP.items()},
     **{target.lower(): target for target in STYLE_MAP.values()},
