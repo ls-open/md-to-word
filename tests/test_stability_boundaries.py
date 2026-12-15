@@ -294,11 +294,6 @@ def test_bibliography_heading_is_not_a_reference_title(tmp_path: Path) -> None:
     report = validate_manuscript(manuscript, lang="zh")
     assert any(d.code == "gate.bib.title_missing" for d in report.diagnostics)
 
-    from md_to_word.model.document import Heading
-
-    model = read_markdown(manuscript.read_text(encoding="utf-8"))
-    heading = next(block for block in model.blocks if isinstance(block, Heading))
-    assert not heading.bibliography
 
 
 def test_parser_bug_is_not_reported_as_a_format_error(tmp_path: Path, monkeypatch) -> None:

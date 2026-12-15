@@ -4,7 +4,7 @@ Exposes deterministic Word compilation, style inspection,
 and preflight manuscript validation to AI agents (Claude Desktop, Claude Code,
 Cursor, LibreChat, Antigravity, etc.).
 
-Compatible with both modern MCP 2.x (MCPServer) and 1.x (FastMCP).
+Targets the MCP 2.x SDK (`MCPServer`).
 """
 
 from __future__ import annotations
@@ -30,19 +30,12 @@ from md_to_word.template.extractor import extract_spec_from_docx
 
 logger = logging.getLogger("md_to_word.mcp")
 
-# Detect MCP SDK version (mcp 2.x renamed FastMCP to MCPServer)
-_LEGACY_FASTMCP = False
 try:
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
 except ImportError:
-    try:
-        from mcp.server.fastmcp import FastMCP as MCPServer
-        from mcp.server.fastmcp.exceptions import ToolError
-        _LEGACY_FASTMCP = True
-    except ImportError:
-        MCPServer = None
-        ToolError = ValueError  # type: ignore[assignment,misc]
+    MCPServer = None
+    ToolError = ValueError  # type: ignore[assignment,misc]
 
 
 class McpInputError(ValueError):
@@ -228,24 +221,16 @@ def create_mcp_server() -> Any:
     if MCPServer is None:
         raise RuntimeError(
             "MCP Python SDK is not installed. Please install it with:\n"
-            "    pip install \"md-to-word-docx[mcp]\" or pip install \"mcp>=1.0.0\""
+            "    pip install \"md-to-word-docx[mcp]\" or pip install \"mcp>=2.0.0\""
         )
 
-    if _LEGACY_FASTMCP:
-        # MCP 1.x 的 FastMCP 只认 name/instructions；title/description/version
-        # 等字段是 2.x 的 MCPServer 才有的。
-        server = MCPServer(
-            name="md-to-word",
-            instructions="Deterministic Markdown to Word (.docx) compiler with native formulas, tables, and CSL citations.",
-        )
-    else:
-        server = MCPServer(
-            name="md-to-word",
-            title="md-to-word Word Compiler",
-            description="Deterministic Markdown to Word (.docx) compiler with native formulas, tables, and CSL citations.",
-            version=md_to_word.__version__,
-            website_url="https://ls-open.github.io/md-to-word/",
-        )
+    server = MCPServer(
+        name="md-to-word",
+        title="md-to-word Word Compiler",
+        description="Deterministic Markdown to Word (.docx) compiler with native formulas, tables, and CSL citations.",
+        version=md_to_word.__version__,
+        website_url="https://ls-open.github.io/md-to-word/",
+    )
 
     # ------------------------------------------------------------------
     # Tools
@@ -805,17 +790,10 @@ Workflow:
     return server
 
 
-def _serve(server: Any, transport: str, host: str, port: int, *, legacy_fastmcp: bool) -> None:
-    """按 SDK 版本启动服务：1.x 的 host/port 在 settings 上，2.x 可传 run() 参数。"""
+def _serve(server: Any, transport: str, host: str, port: int) -> None:
+    """启动服务：stdio 不带网络参数，SSE/HTTP 使用指定 host/port。"""
     if transport == "stdio":
         server.run("stdio")
-        return
-    if legacy_fastmcp:
-        settings = getattr(server, "settings", None)
-        if settings is not None:
-            settings.host = host
-            settings.port = port
-        server.run(transport)
         return
     server.run(transport, host=host, port=port)
 
@@ -850,8 +828,7 @@ def main() -> None:
         sys.stderr.write(f"Error: {e}\n")
         sys.exit(1)
 
-    _serve(server, args.transport, args.host, args.port,
-           legacy_fastmcp=_LEGACY_FASTMCP)
+    _serve(server, args.transport, args.host, args.port)
 
 
 if __name__ == "__main__":

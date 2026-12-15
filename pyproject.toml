@@ -50,15 +50,15 @@ Issues = "https://github.com/ls-open/md-to-word/issues"
 
 [project.optional-dependencies]
 mcp = [
-    "mcp>=1.0.0",
+    "mcp>=2.0.0",
 ]
 test = [
     "pytest>=7.0",
     "pytest-cov>=5.0",
-    "mcp>=1.0.0",
+    "mcp>=2.0.0",
 ]
 all = [
-    "mcp>=1.0.0",
+    "mcp>=2.0.0",
     "pytest>=7.0",
     "pytest-cov>=5.0",
 ]
