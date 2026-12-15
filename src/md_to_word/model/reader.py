@@ -362,16 +362,12 @@ def _without_title(target: str) -> str:
 
 
 def _yaml_bool(value) -> bool:
-    """YAML 布尔开关：仅真布尔与 "true"/"false" 字符串按字面取；其余走 bool()。"""
+    """YAML 布尔开关：只认真布尔；字符串按字面 true/false 取，其余值一律 False。"""
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
-        low = value.strip().lower()
-        if low == "false":
-            return False
-        if low == "true":
-            return True
-    return bool(value)
+        return value.strip().lower() == "true"
+    return False
 
 
 def _metadata(raw: str) -> Metadata:
@@ -390,8 +386,7 @@ def _metadata(raw: str) -> Metadata:
         crossref=crossref,
         # 只认真布尔：chapters: "false"（字符串）在 Python 里是真值，会误开
         # 按章编号并印出（1-1）——正常写法下不会出现，但出现时必须按字面
-        # 的布尔语义走，不许让引号改变含义。字符串 "false" 一律当 False；
-        # 其余非布尔值（数字等）走 bool() 兼容旧稿。
+        # 的布尔语义走，不许让引号改变含义。
         chapters=_yaml_bool(crossref.get("chapters")),
         link_citations=_yaml_bool(data.get("link-citations", True)),
     )
