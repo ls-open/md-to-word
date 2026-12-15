@@ -650,7 +650,7 @@ def test_table_caption_stays_with_its_table_without_the_declaration(tmp_path: Pa
     template = tmp_path / "t.docx"
     build_template(fmt, template)
     out = write_docx(
-        read_markdown("---\n---\n\n%% Table Caption **表 1** 示例\n\n"
+        read_markdown("---\n---\n\n%% Table-Caption **表 1** 示例\n\n"
                       "| 列一 | 列二 |\n| --- | --- |\n| 甲 | 乙 |\n"),
         template,
         tmp_path / "o.docx",

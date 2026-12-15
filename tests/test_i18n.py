@@ -85,7 +85,7 @@ def test_style_examples_follow_the_message_language() -> None:
     from md_to_word.i18n import style_examples
 
     assert style_examples("zh") == "摘要 / 关键词 / 表格题注 / 表注 / 参考文献标题"
-    assert style_examples("en") == "Abstract / Keywords / Table Caption / Table Note / References Title"
+    assert style_examples("en") == "Abstract / Keywords / Table-Caption / Table-Note / References-Title"
 
 
 def test_style_name_uses_canonical_language_spelling() -> None:

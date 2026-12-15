@@ -84,10 +84,10 @@ def contract_cheatsheet(lang: str = "zh") -> str:
 1. Headings: # / ## / … / ###### (at most six levels), consecutive levels, never skipped.
 2. One line is one paragraph. To style a paragraph, start the line with
    `%% Style Name content` (no closing fence):
-       %% Abstract Title Abstract
+       %% Abstract-Title Abstract
        %% Abstract This paper proposes ...
-       %% Table Caption **Table 1** Comparison of methods
-       %% Image Caption Figure 1 System overview
+       %% Table-Caption **Table 1** Comparison of methods
+       %% Image-Caption Figure 1 System overview
 3. A numbered equation is `$$formula$$ {{#eq-label}}`, referred to as `@eq-label`.
    Citations are `[@key]`, with `bibliography: refs.bib` and `csl: apa.csl` in the YAML.
 
@@ -105,7 +105,7 @@ Style names (a wrong name stops the export with a line number):
 Format: without -f only a file named exactly `format.txt` beside the manuscript is
 used, otherwise the built-in preset chosen by the manuscript's language (zh-academic for Chinese,
 en-nature otherwise). One style per line, for example
-`Body Text: Times New Roman 12pt not-bold not-italic justify line-spacing 1.5 space-before 0pt space-after 0pt indent 0`.
+`Body-Text: Times New Roman 12pt not-bold not-italic justify line-spacing 1.5 space-before 0pt space-after 0pt indent 0`.
 Starting from a preset is recommended: copy the file below next to the manuscript and change only the lines you need.
 
 Getting-started guide (identical to SKILL.md at the skill entry; one copy suffices): {guide}

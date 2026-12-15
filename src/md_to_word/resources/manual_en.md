@@ -140,7 +140,7 @@ mapped.
 To style a paragraph, start the line with `%% Style Name content`:
 
 ```markdown
-%% Abstract Title Abstract
+%% Abstract-Title Abstract
 
 %% Abstract This paper proposes a method …
 
@@ -150,18 +150,18 @@ To style a paragraph, start the line with `%% Style Name content`:
 - Symbol, style name and content on the same line; **one line is one paragraph and a blank line
   ends it**; there is no closing symbol.
 - Style names come from the closed vocabulary in §3.4; a wrong name is an error with a line number.
-  **Heading styles (`Heading 1` etc.) cannot be written here**; the level is set by `#` only.
+  **Heading styles (`Heading-1` etc.) cannot be written here**; the level is set by `#` only.
 - `Bibliography` cannot be written here either: the reference list is generated from a bibliography
-  file (`.bib` or CSL-JSON) and is **inserted after the `%% References Title` line**, so appendices
+  file (`.bib` or CSL-JSON) and is **inserted after the `%% References-Title` line**, so appendices
   and acknowledgements can follow the references normally.
-- Whether `%% Abstract Title` and `%% References Title` enter the TOC or drive
+- Whether `%% Abstract-Title` and `%% References-Title` enter the TOC or drive
   `{style-title:Heading 1}` running headers is explicitly declared in the format file via
   `join-toc`/`no-toc` and `join-header`/`no-header` (no hidden promotion). Choosing `join-header`
-  maps those paragraphs to `Heading 1` so the header's `{style-title:…}` field can find them while
+  maps those paragraphs to `Heading-1` so the header's `{style-title:…}` field can find them while
   preserving every declared look property verbatim; `no-toc` and `join-header` **cannot** be combined.
 - Every block-level element (`$$` equation, first table row, standalone image line, short code,
   `%%` line) **must be separated from adjacent body text by a blank line**; §2.5 has the table of
-  which side must be blank. `%% Table Caption` may sit directly above the first table row.
+  which side must be blank. `%% Table-Caption` may sit directly above the first table row.
 
 ### 2.3 Equations
 
@@ -214,12 +214,12 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 
 | Element | How to write it | Style it lands in |
 |:--|:--|:--|
-| Table caption | one line above the table: `%% Table Caption **Table 1** Comparison of methods` | `Table Caption` |
-| Table note | one line below the table: `%% Table Note Note: …` | `Table Note` |
+| Table caption | one line above the table: `%% Table-Caption **Table 1** Comparison of methods` | `Table-Caption` |
+| Table note | one line below the table: `%% Table-Note Note: …` | `Table-Note` |
 | Image | `![](path/img.png){width=14cm}` | `Figure` |
 | Image (percentage of text block) | `![](path/img.png){width=50%}` | `Figure` |
 | Image (vector PDF) | `![](path/fig.pdf){width=14cm}` | `Figure` |
-| Image caption | one line above or below the image: `%% Image Caption Figure 1 System overview` | `Image Caption` |
+| Image caption | one line above or below the image: `%% Image-Caption Figure 1 System overview` | `Image-Caption` |
 
 - A caption is a **separate paragraph**, not a field attached to the table or image; a leading
   `%%` is the only styling entry point. The writer adds "keep with next" to the first element of a
@@ -255,7 +255,7 @@ Only three are recognised, **each on its own line** and separated from body text
 | Marker | Effect |
 |:--|:--|
 | `{{< pagebreak >}}` | page break |
-| `{{< toc >}}` / `{{< toc 2 >}}` | table-of-contents field; the depth follows the `TOC 1/2/3` styles declared in the format file, or is given directly by the number (1–5; writing N requires the matching `TOC N` style) |
+| `{{< toc >}}` / `{{< toc 2 >}}` | table-of-contents field; the depth follows the `TOC-1/2/3` styles declared in the format file, or is given directly by the number (1–5; writing N requires the matching `TOC N` style) |
 | `{{< section >}}` | plain section break; the section uses the format file's global settings |
 | `{{< section body >}}` | names **the section below it**; page numbering, header and footer come from that name's declarations in the format file |
 
@@ -281,7 +281,7 @@ declared stops the export and lists the declared ones.
   once when the document is opened; **to be fully accurate press F9 once more**.
 - Entries come from the **outline level**: `#` headings have one natively (opt a single heading out
   by appending `{.unlisted}` or `{不入目录}`); non-heading section-title styles use `join-toc` /
-  `no-toc` (not valid on body styles or `Heading 1–6`).
+  `no-toc` (not valid on body styles or `Heading-1–6`).
 
 **Which side must be blank** (varies by marker; each case was checked against the output):
 
@@ -295,11 +295,11 @@ declared stops the export and lists the declared ones.
 
 ### 2.6 Lists, block quotes, code and inline formatting
 
-- **Lists**: `- ` / `1. ` land in `Body Text`; numbering and indentation come from the engine's
+- **Lists**: `- ` / `1. ` land in `Body-Text`; numbering and indentation come from the engine's
   three-level numbering definition (Enter, changing the level and changing the number format all
   still work in Word); **two spaces of indentation is the next level, at most three levels**; the
   fourth level and beyond merge into the third. Lists inside block quotes are supported too.
-- **Block quotes**: write `> ` as usual; the format file must declare a `Block Text:` style
+- **Block quotes**: write `> ` as usual; the format file must declare a `Block-Text:` style
   line (the built-in presets already do).
 - **Code blocks**: a ``` fence lands in `SourceCode`; the base template already gives it a
   monospace font, zero indentation, single line spacing and left alignment, so **it works without a
@@ -403,7 +403,7 @@ Three rules:
    explicitly mentioned.
 
 **Comments**: a whole line starting with `#` is a comment; **a `#` inside a line is not** — in
-`Body Text: Times New Roman 12pt #bold` the `#bold` is reported as an unknown word (the only
+`Body-Text: Times New Roman 12pt #bold` the `#bold` is reported as an unknown word (the only
 in-line use of `#` is colour, `color#1F4E79`).
 
 ### 3.1 Vocabulary (one canonical spelling per property per language)
@@ -429,10 +429,10 @@ is reported: it is neither silently dropped nor misread by another rule.
 | Space before / after | `space-before <number>pt` `space-after <number>pt` | `space-before 0pt space-after 6pt` | — |
 | Indent (required; one kind per line) | `indent <number>chars` (Chinese manuscripts) / `indent <number>in` (English) / `hanging-indent <number>in` | `indent 2chars`, `indent 0` | `indent 1cm`, **writing both first-line and hanging indent on the same line** |
 | Left indent | `left-indent <number>chars` | `left-indent 2chars` | `indent-left 2chars`, `left-indent 2cm` |
-| Dot-leader tab | `dot-leader-tab` | add it to a hand-typed line: the page number is right-aligned at the end, with a dot leader | writing a position number; writing it on `TOC 1/2/3` has no effect |
-| Pagination control | `keep-with-next`, `page-break-before`, `keep-lines`, `widow-control` / `no-widow-control` | `Heading 1: … keep-with-next page-break-before` | — (`page-break-before` is more robust than a hand-written `{{< pagebreak >}}`: after content is added or removed the heading still starts on a new page automatically) |
-| TOC inclusion | `join-toc` / `no-toc` | `References Title: … join-toc`, `Abstract Title: … no-toc` | Required on `Abstract Title` / `References Title` whenever TOC styles are declared; invalid on body styles (`Body Text` / `First Paragraph` / `Normal` / `Compact`) or `Heading 1–6` (per-heading opt-out is §2.1) |
-| Header inclusion | `join-header` / `no-header` | `References Title: … join-header`, `Abstract Title: … no-header` | Required on `Abstract Title` / `References Title` whenever headers use `{style-title:Heading ...}`; cannot combine with `no-toc`, and invalid on body styles or `Heading 1–6` |
+| Dot-leader tab | `dot-leader-tab` | add it to a hand-typed line: the page number is right-aligned at the end, with a dot leader | writing a position number; writing it on `TOC-1/2/3` has no effect |
+| Pagination control | `keep-with-next`, `page-break-before`, `keep-lines`, `widow-control` / `no-widow-control` | `Heading-1: … keep-with-next page-break-before` | — (`page-break-before` is more robust than a hand-written `{{< pagebreak >}}`: after content is added or removed the heading still starts on a new page automatically) |
+| TOC inclusion | `join-toc` / `no-toc` | `References-Title: … join-toc`, `Abstract-Title: … no-toc` | Required on `Abstract-Title` / `References-Title` whenever TOC styles are declared; invalid on body styles (`Body-Text` / `First-Paragraph` / `Normal` / `Compact`) or `Heading-1–6` (per-heading opt-out is §2.1) |
+| Header inclusion | `join-header` / `no-header` | `References-Title: … join-header`, `Abstract-Title: … no-header` | Required on `Abstract-Title` / `References-Title` whenever headers use `{style-title:Heading ...}`; cannot combine with `no-toc`, and invalid on body styles or `Heading-1–6` |
 | Repeat across pages | `repeat-header` | `Table Header: … repeat-header` | writing it on any style line other than `Table Header:` (it describes the header row) |
 | No border | `no-border` (removes the bottom border built into the base template) | `Title: … no-border` | `border-bottom-none` — identical output to `no-border`, so only one spelling is kept |
 | Bottom border | `border-bottom-<single\|double\|even-double\|thick-thin\|triple>` `[border-width <N>pt]` | `Header: … border-bottom-double border-width 1.5pt` | `underline` (that is a character property); `border-width` on its own (nowhere to land without a bottom border) |
@@ -481,11 +481,11 @@ in print preview.
   `line-spacing 20` means 20×, not 20 pt — write `line-spacing 20pt` for an exact height.
 - **Indent is a required field on every style line**: omitting it fails at template generation; it
   does not silently inherit `Normal`.
-- **`Figure` and `Image Caption` are two different styles**: `Figure` is the paragraph holding the
-  image (its alignment is controlled by its style line); `Image Caption` is the caption text.
+- **`Figure` and `Image-Caption` are two different styles**: `Figure` is the paragraph holding the
+  image (its alignment is controlled by its style line); `Image-Caption` is the caption text.
   When the alignment of `Figure:` is not `center`, the image sits left or right and looks like
   "the image is not centred".
-- **`Compact` governs table paragraphs only**; **list items go through `Body Text`** and do not
+- **`Compact` governs table paragraphs only**; **list items go through `Body-Text`** and do not
   follow `Compact` (otherwise every item would be centred line by line).
 - **TOC entry styles take effect**: font and indentation survive a TOC update; the dot leader and
   page number are generated by the TOC itself, so `dot-leader-tab` does nothing for TOC entries.
@@ -518,11 +518,11 @@ manuscript's language only, never `--lang`.
 
 ### 3.4 Style names (closed vocabulary)
 
-`Title` `Subtitle` `Author` `Date` `Abstract` `Abstract Title` `Keywords` `Heading 1`
-`Heading 2` `Heading 3` `Heading 4` `Heading 5` `Heading 6` `Body Text` `First Paragraph`
-`Normal` `Compact` `Table Caption` `Table Note` `Figure` `Image Caption` `Bibliography`
-`References Title` `Block Text` `Header` `Footer` `Footnote` `SourceCode` `TOC Heading` `TOC 1`
-`TOC 2` `TOC 3` `TOC 4` `TOC 5`
+`Title` `Subtitle` `Author` `Date` `Abstract` `Abstract-Title` `Keywords` `Heading-1`
+`Heading-2` `Heading-3` `Heading-4` `Heading-5` `Heading-6` `Body-Text` `First-Paragraph`
+`Normal` `Compact` `Table-Caption` `Table-Note` `Figure` `Image-Caption` `Bibliography`
+`References-Title` `Block-Text` `Header` `Footer` `Footnote` `SourceCode` `TOC-Heading` `TOC-1`
+`TOC-2` `TOC-3` `TOC-4` `TOC-5`
 
 Chinese names are accepted as well (`正文`, `一级标题`, …). `md-to-word --contract --json` returns
 every style name in both languages, and the built-in presets (`zh-academic.txt`, `en-nature.txt`)
@@ -532,15 +532,15 @@ There are no synonyms in either language: any name outside the lists above is an
 - Every property and style name also has a Chinese canonical spelling, so the two vocabularies can
   be mixed (`正文：宋体/Times New Roman 小四 行距1.5倍`). Negations must keep the hyphen:
   `not-bold`, `not-italic`. Error messages follow the language of the input.
-- **Always required**: `Title`, `Heading 1`, `Body Text`, `First Paragraph`, `Normal`.
-- **Required when used**: `Heading 2`–`Heading 6` by the actual heading depth; tables →
-  `Table` + `Table Header` + `Compact`; figures → `Figure` + `Image Caption`; TOC →
-  `TOC Heading` + `TOC 1/2/3` (4 and 5 are optional but must be consecutive); abstract →
-  `Abstract Title` + `Abstract`; references → `References Title` + `Bibliography` (when using
-  `.bib`); block quotes → `Block Text`; `Header Content` requires `Header` (same for the footer,
+- **Always required**: `Title`, `Heading-1`, `Body-Text`, `First-Paragraph`, `Normal`.
+- **Required when used**: `Heading-2`–`Heading-6` by the actual heading depth; tables →
+  `Table` + `Table Header` + `Compact`; figures → `Figure` + `Image-Caption`; TOC →
+  `TOC-Heading` + `TOC-1/2/3` (4 and 5 are optional but must be consecutive); abstract →
+  `Abstract-Title` + `Abstract`; references → `References-Title` + `Bibliography` (when using
+  `.bib`); block quotes → `Block-Text`; `Header Content` requires `Header` (same for the footer,
   including section-level `… Header Content` rows).
-- **Linked requiredness**: `join-toc` / `no-toc` is required on declared `Abstract Title` /
-  `References Title` **only when TOC styles are declared**; `join-header` / `no-header` is
+- **Linked requiredness**: `join-toc` / `no-toc` is required on declared `Abstract-Title` /
+  `References-Title` **only when TOC styles are declared**; `join-header` / `no-header` is
   required on them **only when headers use `{style-title:Heading ...}`**. Plain documents that use
   neither need no TOC or header clauses.
 
@@ -551,7 +551,7 @@ There are no synonyms in either language: any name outside the lists above is an
    (APA 7th for English social sciences, IEEE for engineering, GB/T 7714 for Chinese).
 3. **Derive relatively from the body**: data and notes (`Compact` / table note / code / footnote)
    one size smaller than the body, line spacing tightened to single, 0 pt before and after;
-   captions 1 pt smaller than the body or the same size in bold; Heading 1 is 2–3 pt larger than
+   captions 1 pt smaller than the body or the same size in bold; Heading-1 is 2–3 pt larger than
    the body, the document title 4–6 pt larger.
 
 There is no separate table of values: the built-in presets are the single source of truth for the
@@ -816,7 +816,7 @@ are the ones §5.3's manual check most often misses.
 | Image is not centred | The `Figure:` style line's alignment is not `center` (the figure paragraph's alignment comes from this row) |
 | A Chinese manuscript is underlined in red throughout | The format file has no `Proofing Language: zh-CN` (or `zh-TW` for Traditional Chinese) |
 | `dot-leader-tab` on a TOC entry has no effect | It is ignored on TOC entries; Word's TOC field generates dot leaders and page numbers |
-| References missing from the table of contents | `References Title` omitted `join-toc` (or declares `no-toc`) |
+| References missing from the table of contents | `References-Title` omitted `join-toc` (or declares `no-toc`) |
 | The font looks right but is wrong in Word | The reference template's theme attributes override the explicit font; the generator strips `asciiTheme` / `eastAsiaTheme` / `themeColor` / `themeFill` and the rest |
 | A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
 | Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
@@ -889,7 +889,7 @@ Write `Header Content: {style-title:Heading 1}` in the format file and the heade
 title. Two things must hold at once:
 
 - every chapter in the manuscript uses `#` (level 1); `##` will not be found;
-- `References Title` (or `Abstract Title`) must explicitly declare `join-toc join-header` (or
+- `References-Title` (or `Abstract-Title`) must explicitly declare `join-toc join-header` (or
   `no-header` to keep it out of headers), otherwise references pages keep showing the previous
-  chapter header; similarly, `{.unlisted}` `#` headings stay outside `Heading 1` and do not switch
+  chapter header; similarly, `{.unlisted}` `#` headings stay outside `Heading-1` and do not switch
   running headers unless separated by `{{< section >}}`.

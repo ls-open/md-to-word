@@ -27,32 +27,32 @@ Subtitle: Times New Roman 12pt bold not-italic center line-spacing 2.0 space-bef
 Author: Times New Roman 12pt not-bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0
 Date: Times New Roman 12pt not-bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0
 
-Heading 1: Times New Roman 12pt bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
-Heading 2: Times New Roman 12pt bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
-Heading 3: Times New Roman 12pt bold italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
-Heading 4: Times New Roman 12pt bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in keep-with-next
-Heading 5: Times New Roman 12pt bold italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in keep-with-next
+Heading-1: Times New Roman 12pt bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
+Heading-2: Times New Roman 12pt bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
+Heading-3: Times New Roman 12pt bold italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
+Heading-4: Times New Roman 12pt bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in keep-with-next
+Heading-5: Times New Roman 12pt bold italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in keep-with-next
 
-Body Text: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in
-First Paragraph: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in
+Body-Text: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in
+First-Paragraph: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in
 Normal: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in
-Block Text: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 left-indent 3chars
+Block-Text: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 left-indent 3chars
 SourceCode: Consolas 10pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 Footnote: Times New Roman 10pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0
 
 Compact: Times New Roman 10pt not-bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 Table: center three-line border-top 0.5pt border-bottom 0.5pt border-header 0.5pt valign center
 Table Header: Times New Roman 10pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0 repeat-header
-Table Caption: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
-Table Note: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0
+Table-Caption: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
+Table-Note: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0
 Figure: Times New Roman 12pt not-bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0
-Image Caption: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
+Image-Caption: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next
 
-Abstract Title: Times New Roman 12pt bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next no-toc no-header page-break-before
+Abstract-Title: Times New Roman 12pt bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next no-toc no-header page-break-before
 Abstract: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0
 Keywords: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt indent 0.5in
 
-References Title: Times New Roman 12pt bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next no-toc no-header page-break-before
+References-Title: Times New Roman 12pt bold not-italic center line-spacing 2.0 space-before 0pt space-after 0pt indent 0 keep-with-next no-toc no-header page-break-before
 Bibliography: Times New Roman 12pt not-bold not-italic left line-spacing 2.0 space-before 0pt space-after 0pt hanging-indent 0.5in
 
 Page Number: decimal start 1

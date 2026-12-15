@@ -28,7 +28,7 @@ Before editing files, understand how **three inputs combine** to produce the fin
 | Layer | File | What it controls |
 |:--|:--|:--|
 | **Content & inline** | Manuscript `.md` | Text, headings (`#`), structure (`%% Style`, `{{< toc >}}`, `{{< section >}}`, `$$…$$ {#eq-}`), YAML (`bibliography:`, `csl:`, `crossref:`), and **inline span formatting** (`**bold**`, `*italic*`, `~~strike~~`, `[text]{.underline}`, `^sup^`, `~sub~`, `` `code` ``, `[text](url)`). |
-| **Format & page** | `format.txt` or `--preset` | Global page geometry (`Paper`, `Margins`, `Gutter`, `Mirror Margins`), language/punctuation (`Proofing Language`, `Punctuation Compression`), running header/footer content (`{page}`, `{total-pages}`, `{style-title:Heading 1}`), and **style-level** typography (`Body Text`, `Heading 1`, `Table`, style `color#RRGGBB`, etc.). |
+| **Format & page** | `format.txt` or `--preset` | Global page geometry (`Paper`, `Margins`, `Gutter`, `Mirror Margins`), language/punctuation (`Proofing Language`, `Punctuation Compression`), running header/footer content (`{page}`, `{total-pages}`, `{style-title:Heading 1}`), and **style-level** typography (`Body-Text`, `Heading-1`, `Table`, style `color#RRGGBB`, etc.). |
 | **Cover / base** *(optional)* | `--base-template x.docx` | Keeps an institutional cover/declaration `.docx` verbatim in leading sections (`--keep-until` / `--cover-sections`). `--keep-until` cuts after the paragraph containing the text; `--cover-sections N` keeps whole sections. The base supplies its front sections, theme and default font/size. Document-wide layout settings (compatibility mode, mirror margins, punctuation compression, odd/even headers) must match the format; a mismatch is refused rather than silently changing the cover. Proofing language follows the format/manuscript language. Body page breaks can still differ from a standalone export because Word treats a section start differently. |
 
 Workflow:
@@ -59,13 +59,13 @@ these are the ones that come up in almost every document:
 |---|---|
 | `%% Title …` / `%% 文档标题 …` | the document title |
 | `%% Author …` / `%% 作者 …` | author line |
-| `%% Abstract Title …` / `%% 摘要标题 …` | the "Abstract" heading |
+| `%% Abstract-Title …` / `%% 摘要标题 …` | the "Abstract" heading |
 | `%% Abstract …` / `%% 摘要 …` | abstract body |
 | `%% Keywords …` / `%% 关键词 …` | keywords |
-| `%% Table Caption …` / `%% 表格题注 …` | caption above a table |
-| `%% Table Note …` / `%% 表注 …` | note below a table |
-| `%% Image Caption …` / `%% 图片题注 …` | caption for a figure |
-| `%% References Title …` / `%% 参考文献标题 …` | the bibliography heading |
+| `%% Table-Caption …` / `%% 表格题注 …` | caption above a table |
+| `%% Table-Note …` / `%% 表注 …` | note below a table |
+| `%% Image-Caption …` / `%% 图片题注 …` | caption for a figure |
+| `%% References-Title …` / `%% 参考文献标题 …` | the bibliography heading |
 
 Full list: manual §3.4.
 
@@ -92,7 +92,7 @@ for equation cross-references;
 bibliography file (`.bib` or CSL-JSON) is mandatory once the manuscript cites: handwritten reference
 lists are not supported, and `[@key]` without `bibliography:` is rejected by pre-flight.
 
-**Figures and tables** — `![](path/img.png){width=13cm}`, caption in its own `%% Image Caption`
+**Figures and tables** — `![](path/img.png){width=13cm}`, caption in its own `%% Image-Caption`
 paragraph; table caption above, note below. Do not put `{#fig-...}` labels on images. Column widths
 follow the separator row's dash lengths.
 

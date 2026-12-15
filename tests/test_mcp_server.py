@@ -61,7 +61,7 @@ def test_mcp_get_contract():
         payload = res.structured_content
         assert payload["version"]
         assert any(p["id"] == "zh-academic" for p in payload["presets"])
-        assert any(s["style"] == "Body Text" for s in payload["styles"])
+        assert any(s["style"] == "Body-Text" for s in payload["styles"])
         assert set(payload["exit_codes"]) == {"0", "1", "2", "3"}
         assert "diagnostics" in payload["json_keys"]
     asyncio.run(_run())

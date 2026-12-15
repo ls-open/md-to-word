@@ -125,7 +125,7 @@ def test_styleref_requires_join_header_or_no_header_linkage(tmp_path: Path) -> N
     )
     with pytest.raises(TemplateError) as exc_info:
         build_template(spec, tmp_path / "fail.docx")
-    assert "References Title" in str(exc_info.value)
+    assert "References-Title" in str(exc_info.value)
     assert "加入页眉" in str(exc_info.value)
 
 
@@ -142,8 +142,8 @@ def test_no_toc_and_join_header_is_rejected_at_parse() -> None:
     en_preset = (REPO_ROOT / "src" / "md_to_word" / "presets" / "en-nature.txt").read_text(encoding="utf-8")
     en_bad = _replace_style_line(
         en_preset,
-        "Abstract Title:",
-        "Abstract Title: Times New Roman 12pt bold not-italic left line-spacing 1.5 "
+        "Abstract-Title:",
+        "Abstract-Title: Times New Roman 12pt bold not-italic left line-spacing 1.5 "
         "space-before 6pt space-after 6pt indent 0 no-toc join-header",
     )
     with pytest.raises(ValueError, match="no-toc.*join-header"):

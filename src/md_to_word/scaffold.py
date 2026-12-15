@@ -40,14 +40,14 @@ Replace this paragraph with your own. The layout comes from `format.txt` beside 
 
 # A three-line table
 
-%% Table Caption **Table 1** A sample table
+%% Table-Caption **Table 1** A sample table
 
 | Column A | Column B |
 |:--|:--|
 | Value 1 | Value 2 |
 | Value 3 | Value 4 |
 
-%% Table Note Note: the caption goes above the table, the note below it.
+%% Table-Note Note: the caption goes above the table, the note below it.
 """
 
 
@@ -89,7 +89,7 @@ def run_init(
         if not targets["format"].exists():
             created.append(targets["format"])
         shutil.copyfile(preset_path, targets["format"])
-        # 样例跟着**预设**的语种走，不跟消息语种：格式词表是英文的（Table Caption、Body Text），
+        # 样例跟着**预设**的语种走，不跟消息语种：格式词表是英文的（Table-Caption、Body-Text），
         # 样例里的样式行也得是英文，否则同一目录里两份文件的说法不一致。
         if not targets["manuscript"].exists():
             created.append(targets["manuscript"])

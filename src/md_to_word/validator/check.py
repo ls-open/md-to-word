@@ -327,7 +327,7 @@ def required_style_issues(
                 t('gate.style.required_missing', lang,
                   feat=t('gate.feat.toc', lang),
                   label=t('gate.label.style_def', lang,
-                          cn=toc_names[level], en=style)),
+                          cn=toc_names[level], en=STYLE_EN.get(style, style))),
             ))
 
     # `%% 样式名 …` 是稿件真正使用的样式入口。`missing_styles_for_body` 只认标题、
