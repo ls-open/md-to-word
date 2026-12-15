@@ -418,7 +418,7 @@ def test_mcp_invalid_preset_is_an_error_not_a_skipped_gate() -> None:
     asyncio.run(_run())
 
 
-def test_mcp_gbk_file_detects_chinese(tmp_path: Path) -> None:
+def test_mcp_gbk_file_is_rejected_with_utf8_message(tmp_path: Path) -> None:
     manuscript = tmp_path / "gbk.md"
     manuscript.write_bytes("# 引言\n\n这是一段中文正文。\n".encode("gbk"))
 
@@ -426,12 +426,12 @@ def test_mcp_gbk_file_detects_chinese(tmp_path: Path) -> None:
         server = create_mcp_server()
         res = await server.call_tool(
             "validate_manuscript",
-            {"markdown": str(manuscript), "preset": "zh-academic"},
+            {"markdown": str(manuscript), "preset": "zh-academic", "lang": "zh"},
         )
         assert not res.is_error
         data = res.structured_content
-        assert data["valid"] is True, data
-        assert data["doc_lang"] == "zh"
+        assert data["valid"] is False, data
+        assert any("UTF-8" in error for error in data["errors"]), data["errors"]
     asyncio.run(_run())
 
 

@@ -41,7 +41,7 @@ from md_to_word.validator.check import validate_manuscript
 from md_to_word.visual_qa.word_pdf import render_pdf_via_word
 from md_to_word.utils.metadata import identifying_metadata, scrub_metadata
 from md_to_word.utils.skill_utils import split_frontmatter, resolve_manuscript_path
-from md_to_word.utils.textio import TextDecodeError, UTF8_ENCODINGS, read_text_file
+from md_to_word.utils.textio import TextDecodeError, read_text_file
 
 logger = logging.getLogger("md2word")
 
@@ -174,19 +174,6 @@ def _first_texts(blocks, limit: int = 5, min_len: int = 4) -> list[str]:
     return heads
 
 
-def _note_encoding(
-    label_key: str, encoding: str, res: ExportResult, *, file: Optional[Path | str] = None
-) -> None:
-    if encoding in UTF8_ENCODINGS:
-        return
-    _warn(
-        res,
-        "textio.fallback",
-        t("textio.fallback", res.lang, label=t(label_key, res.lang), encoding=encoding),
-        file=file,
-    )
-
-
 @dataclass
 class PreparedManuscript:
     """读稿结果。`ok=False` 时 `res` 里已有阻断项，调用方直接返回即可。"""
@@ -256,12 +243,11 @@ def prepare_manuscript(options: ExportOptions) -> PreparedManuscript:
     ):
         _warn(res, "pipeline.traditional_preset",
               t("pipeline.traditional_preset", res.lang), file=in_p)
-    _note_encoding("textio.label.manuscript", encoding, res, file=in_p)
     return PreparedManuscript(res, in_p, text, encoding, doc_lang)
 
 
 def _read_user_text(
-    path: Path, label_key: str, res: ExportResult, *, warn_fallback: bool = True
+    path: Path, label_key: str, res: ExportResult
 ) -> Optional[str]:
     """读格式/文献库等用户文本：编码不对时说清楚，不让 UnicodeDecodeError 冒成“工具缺陷”。
 
@@ -269,7 +255,7 @@ def _read_user_text(
     """
     label = t(label_key, res.lang)
     try:
-        text, encoding = read_text_file(path)
+        text, _encoding = read_text_file(path)
     except TextDecodeError:
         _fail(res, "textio.unreadable",
               t("textio.unreadable", res.lang, label=label, path=path), file=path)
@@ -278,8 +264,6 @@ def _read_user_text(
         _fail(res, "pipeline.read_failed",
               t("pipeline.read_failed", res.lang, label=label, path=path, err=exc), file=path)
         return None
-    if warn_fallback:
-        _note_encoding(label_key, encoding, res, file=path)
     return text
 
 
@@ -340,7 +324,7 @@ def resolve_format(
             return None, None
         fmt_file = p_pre
         res.format_source = f"preset:{preset}"
-        fmt_content = _read_user_text(p_pre, "textio.label.format", res, warn_fallback=False)
+        fmt_content = _read_user_text(p_pre, "textio.label.format", res)
         if fmt_content is None:
             return None, None
     else:
@@ -367,9 +351,7 @@ def resolve_format(
             p_default = resolve_preset_path(preset_name)
             if p_default and p_default.is_file():
                 fmt_file = p_default
-                fmt_content = _read_user_text(
-                    p_default, "textio.label.format", res, warn_fallback=False
-                )
+                fmt_content = _read_user_text(p_default, "textio.label.format", res)
                 if fmt_content is None:
                     return None, None
                 res.format_source = f"preset:{preset_name}"

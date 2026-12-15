@@ -23,84 +23,35 @@ def _manuscript(tmp_path: Path, text: str, name: str = "m.md") -> Path:
     return path
 
 
-def test_textio_handles_bom_utf16_gb18030_and_crlf() -> None:
+def test_textio_accepts_utf8_bom_and_crlf() -> None:
     assert decode_text(b"\xef\xbb\xbf# Title", "x")[1] == "utf-8-sig"
-    assert decode_text("# Title".encode("utf-16"), "x")[0] == "# Title"
-    assert decode_text("中文正文".encode("gb18030"), "x")[0] == "中文正文"
+    assert decode_text("# Title".encode("utf-8"), "x") == ("# Title", "utf-8")
     assert decode_text(b"a\r\nb\rc", "x")[0] == "a\nb\nc"
 
 
-def test_textio_detects_big5_instead_of_decoding_it_as_gb18030() -> None:
-    """GB18030 几乎能解任意双字节序列；Big5 稿件不能被静默解成乱码。"""
-    for text in (
-        "# 緒論\n\n這是一段繁體中文，用來測試編碼。\n",
-        "繁體中文測試",  # 短文本：检测器可能先给出不支持的编码，不能因此退回 GB18030
-    ):
-        decoded, encoding = decode_text(text.encode("big5"), "x")
-        assert decoded == text
-        assert encoding == "big5"
-
-
-def test_textio_detects_shift_jis_manuscripts() -> None:
-    text = "これは日本語のテキストです。文字コードの判定をテストします。"
-    decoded, encoding = decode_text(text.encode("cp932"), "x")
-    assert decoded == text
-    assert encoding == "cp932"
-
-
-def test_textio_detects_short_japanese_and_euc_jp() -> None:
-    """短日文与 EUC-JP 也曾被中文候选抢先，静默解成 GB18030 乱码。
-
-    检测器把 cp932 / euc_jis_2004 排在第一时，不能因为后面还有一个中文候选就
-    改选中文：短日文同时能按 GB18030 解成汉字，但那是乱码。
-    """
-    for text, encoding in (
-        ("テスト", "cp932"),
-        ("カタカナ", "cp932"),
-        ("これはテスト用の原稿です。", "euc-jp"),
-    ):
-        decoded, used = decode_text(text.encode(encoding), "x")
-        assert decoded == text, (text, used)
-
-
-def test_textio_detects_big5_hkscs() -> None:
-    """香港字的码表名是不带连字符的 big5hkscs；漏了会退到 GB18030 变乱码。"""
-    text = "呢個係香港嘅測試稿件，用嚟檢查編碼。"
-    decoded, encoding = decode_text(text.encode("big5hkscs"), "x")
-    assert decoded == text
-    assert encoding == "big5hkscs"
-
-
 @pytest.mark.parametrize(("encoding", "text"), [
-    # 极短文本：检测器打平后要靠简繁常用字区分，不能让 Big5 短词退化成 GB 乱码。
+    ("gb18030", "中文正文"),
     ("gb18030", "引言"),
-    ("gb18030", "正文"),
+    ("gbk", "测试报告"),
+    ("big5", "繁體中文測試"),
     ("big5", "緒論"),
-    ("big5", "結論"),
-    ("big5", "目錄"),
-    ("big5", "參考文獻"),
-    ("big5", "摘要"),
-    ("gb18030", "测试报告"),
-    ("gb18030", "这是一个用于检查编码判定的中文稿件，内容长度足够触发统计检测。"),
-    ("big5", "測試"),
-    ("big5", "這是一個用於檢查編碼判定的繁體中文稿件，內容長度足夠。"),
     ("big5hkscs", "香港嘅測試稿件"),
     ("cp932", "テスト"),
-    ("cp932", "これはテスト用の原稿です。文字コードを確認します。"),
     ("euc-jp", "これはテスト用の原稿です。"),
+    ("utf-16", "# Title"),
 ])
-def test_legacy_encoding_matrix(encoding: str, text: str) -> None:
-    """编码 × 长度 × 文种的矩阵：只测上次报过的点，会漏掉相邻格子。"""
-    decoded, used = decode_text(text.encode(encoding), "x")
-    assert decoded == text, (encoding, used)
+def test_textio_rejects_non_utf8(encoding: str, text: str) -> None:
+    """md 本身是纯文本，不记录编码；非 UTF-8 必须明确拒绝，不能猜成可能错误的文字。"""
+    with pytest.raises(TextDecodeError, match="not valid UTF-8"):
+        decode_text(text.encode(encoding), "x")
 
 
 def test_textio_rejects_binary() -> None:
-    with pytest.raises(TextDecodeError, match="not UTF-8"):
+    with pytest.raises(TextDecodeError, match="not valid UTF-8"):
         decode_text(b"\x00\x00\x00\x00", "x")
 
 
-def test_gbk_format_is_read_with_a_language_matched_warning(tmp_path: Path) -> None:
+def test_gbk_format_is_rejected_with_a_utf8_message(tmp_path: Path) -> None:
     manuscript = _manuscript(tmp_path, "# 引言\n\n中文正文。\n")
     preset = Path(__file__).resolve().parents[1] / "src/md_to_word/presets/zh-academic.txt"
     fmt = tmp_path / "format.txt"
@@ -110,12 +61,13 @@ def test_gbk_format_is_read_with_a_language_matched_warning(tmp_path: Path) -> N
         ExportOptions(input_path=manuscript, output_path=tmp_path / "o.docx")
     )
 
-    assert result.ok, result.errors
-    assert result.lang == "zh"
-    assert any("gb18030" in warning for warning in result.warnings), result.warnings
+    assert not result.ok
+    assert any("UTF-8" in error for error in result.errors), result.errors
+    assert any(d.code == "textio.unreadable" for d in result.diagnostics)
+    assert not (tmp_path / "o.docx").exists()
 
 
-def test_utf16_english_manuscript_warns_in_english(tmp_path: Path) -> None:
+def test_utf16_english_manuscript_is_rejected_in_english(tmp_path: Path) -> None:
     manuscript = tmp_path / "paper.md"
     manuscript.write_bytes("# Introduction\n\nEnglish body.\n".encode("utf-16"))
 
@@ -124,12 +76,13 @@ def test_utf16_english_manuscript_warns_in_english(tmp_path: Path) -> None:
             input_path=manuscript,
             output_path=tmp_path / "o.docx",
             preset="en-nature",
+            lang="en",
         )
     )
 
-    assert result.ok, result.errors
-    assert result.lang == "en"
-    assert any("not UTF-8" in warning for warning in result.warnings), result.warnings
+    assert not result.ok
+    assert any("UTF-8" in error for error in result.errors), result.errors
+    assert any(d.code == "textio.unreadable" for d in result.diagnostics)
 
 
 def test_message_language_does_not_choose_the_default_preset(tmp_path: Path) -> None:
@@ -409,11 +362,10 @@ def test_keep_pages_is_no_longer_an_option(capsys) -> None:
     assert "unrecognized arguments" in capsys.readouterr().err
 
 
-def test_encoding_fallback_message_is_bilingual() -> None:
-    zh = t("textio.fallback", "zh", label="稿件", encoding="gb18030")
-    en = t("textio.fallback", "en", label="manuscript", encoding="gb18030")
+def test_encoding_error_message_is_bilingual() -> None:
+    zh = t("textio.unreadable", "zh", label="稿件", path="m.md")
+    en = t("textio.unreadable", "en", label="manuscript", path="m.md")
     assert "UTF-8" in zh and "UTF-8" in en
-    assert "gb18030" in zh and "gb18030" in en
 
 
 def test_unclosed_display_math_is_blocked_even_without_precheck(tmp_path: Path) -> None:

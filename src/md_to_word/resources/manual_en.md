@@ -80,7 +80,7 @@ md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx
 
 - **Format source, in order**: explicit `-f` > explicit `--preset` > `format.txt` beside the manuscript > built-in preset (Chinese: `zh-academic`; other languages: `en-nature`). Passing `-f` and `--preset` together is a usage error (exit `2`) instead of a guess; other `.txt` files are not picked up. `--json`'s `format_source` records which one was used (`file:` / `preset:`).
 - **Three language settings are separate**: `--lang` is the message language only; the default preset follows the manuscript's language; the default CSL, cross-reference prefixes and equation-number appearance follow `doc_lang` (format `Proofing language:` first, otherwise the prose).
-- **Encoding**: manuscripts, format files and `.bib` files may be UTF-8 (with or without BOM), UTF-16, GB18030 or a common legacy Chinese/Japanese encoding; a non-UTF-8 file is read with a reminder to save it as UTF-8. A very short legacy-encoded file (a few characters) can be ambiguous; save it as UTF-8 instead.
+- **Encoding**: manuscripts, format files and `.bib` files must be UTF-8 (with or without BOM); other encodings fail with an error asking you to save the file as UTF-8.
 
 **Exit codes**: `0` done; `1` manuscript/gate/dependency error; `2` usage error; `3` `.docx` written but `--pdf` not rendered. `0` means the gates passed, not that the layout was checked by eye (§5.3).
 
