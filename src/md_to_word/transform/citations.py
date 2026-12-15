@@ -1,19 +1,16 @@
 """md_to_word.transform.citations — 文献引用的编译（CSL）。
 
-CSL 渲染由 `md_to_word.csl` 完成：它是 citeproc-py 0.12.2（BSD-2-Clause）的派生版，
-源码就在仓库里，规范修正直接写在引擎方法中，不再靠运行期 monkey-patch。实测：把我们
-自己的 .bib 转成 CSL-JSON 之后，两套内置样式（nature、GB/T 7714）都能正常渲染；
-citeproc-py 自带的 BibTeX 读取器反而不产出 `issued`，直接用会抛 VariableError——所以
-转换这一步由我们做（见 transform/bibtex.py）。
+CSL 渲染由 `md_to_word.csl` 完成：引擎源码就在仓库里，归项目直接维护，语义规则
+直接写在引擎方法中，不靠运行期 monkey-patch。我们自己的 .bib 会先转成 CSL-JSON
+再交给引擎（见 transform/bibtex.py），不依赖外部读取器。
 
 已知限制：叙述式引用（`@key` 作句子主语）仍是一次保守改写——把作者-年份制的年份移进
 括号；数字制下与括号式相同。`[-@key]`（只出年份）走条目级的 suppress-author：照常渲染
 后去掉这次渲染出的作者段，数字制里与普通引用相同。这条限制写在文档里，不藏着。
 
-分阶段：`csl/` 负责求值与排序（`<sort>` 里的宏由引擎求值）；`citation_style.py`
-把样式事实（选项、布局、编号前后缀）一次读成 `StyleProfile`；`disambiguation.py`
-消歧；`citation_postprocess.py` 输出修正（数字/年份折叠、标点、年份后缀等）；
-`citation_sort.py` 只补 CSL 不表达的 GB/T 文种分组；本文件只做编排与公开 API。
+分阶段：`csl/` 负责求值、排序、样式画像（`profile.py`）、消歧
+（`disambiguation.py`）、运行输出归一化（`output.py`，数字/年份折叠、标点、
+年份后缀等）和 GB/T 文种分组（`sort_policy.py`）；本文件只做文档级编排与公开 API。
 """
 
 from __future__ import annotations
@@ -36,15 +33,15 @@ from md_to_word.csl.source import Locator
 from md_to_word.csl.source.json import CiteProcJSON
 
 from md_to_word.transform.biblio import parse_bibliography
-from md_to_word.transform.citation_style import StyleProfile
-from md_to_word.transform.citation_postprocess import (
+from md_to_word.csl.profile import StyleProfile
+from md_to_word.csl.output import (
     _as_narrative_segments, _collapse_numeric_segments,
     _expand_range, _join_dates, _merge_period_segments,
     _normalize_spaces_segments, _punctuation_in_quote_segments,
     _strip_author_segments, _with_year_suffix_segments, separate_first_field,
 )
-from md_to_word.transform.citation_sort import _language_group
-from md_to_word.transform.disambiguation import (
+from md_to_word.csl.sort_policy import _language_group
+from md_to_word.csl.disambiguation import (
     BASE, StyleCloner, Variant, _suffix_label, groups,
     max_extra_names, name_variants, resolve_given_variants, with_names,
 )

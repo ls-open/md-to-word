@@ -6,7 +6,7 @@ it renders the referenced macros, applies `names-min`/`names-use-first` and hono
 7714-2015 §9.2 language grouping for author-date bibliographies.
 
 Year/suffix collapsing lives with the other output-stage collapsing in
-`citation_postprocess.py`.
+`csl/output.py`.
 
 Pure functions only.
 """
