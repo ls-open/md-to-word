@@ -259,3 +259,6 @@ def test_appendix_words_are_not_read_as_labels() -> None:
     assert appendix_label("Appendixes") is None
     assert appendix_label("Appendix IV Proof") == "IV"
     assert appendix_label("附录B—补充推导") == "B"
+    # 拉丁字母/数字标识后直接接汉字是人名/标题常见写法，不要求空格
+    assert appendix_label("附录A研究数据") == "A"
+    assert appendix_label("附录2数据") == "2"

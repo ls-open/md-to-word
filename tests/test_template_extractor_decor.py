@@ -101,6 +101,98 @@ def test_a_cached_field_result_is_not_read_as_content(tmp_path: Path) -> None:
     assert "18" not in footer_line[0], footer_line
 
 
+def test_decor_fields_and_runs_keep_their_text(tmp_path: Path) -> None:
+    """`NUMPAGES` 不能认成 `PAGE`；同一段的 run 直接相连，不额外插空格。"""
+    import zipfile
+
+    document = Document()
+    document.add_paragraph("正文。")
+    header = document.sections[0].header.paragraphs[0]
+    header.add_run("某某大学")
+    header.add_run("硕士学位论文")
+    document.sections[0].footer.paragraphs[0].text = ""
+    source = tmp_path / "ref.docx"
+    document.save(source)
+    with zipfile.ZipFile(source) as z:
+        names = z.namelist()
+        payload = {n: z.read(n) for n in names}
+    footer = payload["word/footer1.xml"].decode("utf-8")
+    fields = (
+        '<w:r><w:t xml:space="preserve">第 </w:t></w:r>'
+        '<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple>'
+        '<w:r><w:t xml:space="preserve"> 页 共 </w:t></w:r>'
+        '<w:fldSimple w:instr=" NUMPAGES "><w:r><w:t>3</w:t></w:r></w:fldSimple>'
+        '<w:r><w:t xml:space="preserve"> 页</w:t></w:r>'
+    )
+    footer = footer.replace("</w:p>", fields + "</w:p>", 1)
+    payload["word/footer1.xml"] = footer.encode("utf-8")
+    patched = tmp_path / "fields.docx"
+    with zipfile.ZipFile(patched, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            z.writestr(n, payload[n])
+
+    lines, _ = read_decor(Ref(patched, "zh"))
+    assert "页眉内容：某某大学硕士学位论文" in lines, lines
+    assert "页脚内容：第 {页码} 页 共 {总页数} 页" in lines, lines
+
+
+def test_decor_paragraphs_and_complex_fields_keep_their_structure(tmp_path: Path) -> None:
+    """同段 run 原样相连，不同段仍分开；拆成多段 instrText 的域要拼完整再识别。"""
+    import zipfile
+
+    document = Document()
+    document.add_paragraph("正文。")
+    header = document.sections[0].header
+    header.paragraphs[0].text = "某某大学"
+    header.add_paragraph("研究生院")
+    document.sections[0].footer.paragraphs[0].text = ""
+    source = tmp_path / "ref.docx"
+    document.save(source)
+    with zipfile.ZipFile(source) as z:
+        names = z.namelist()
+        payload = {n: z.read(n) for n in names}
+    footer = payload["word/footer1.xml"].decode("utf-8")
+    fields = (
+        '<w:r><w:t xml:space="preserve">第 </w:t></w:r>'
+        # 真实中文 Word 模板会把一个 STYLEREF 指令拆成多段；必须整条拼接。
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText xml:space="preserve"> STYLEREF  "</w:instrText></w:r>'
+        '<w:r><w:instrText>Heading </w:instrText></w:r>'
+        '<w:r><w:instrText xml:space="preserve">1" \\* MERGEFORMAT </w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+        '<w:r><w:t>第一章</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:r><w:t xml:space="preserve"> 页，共 </w:t></w:r>'
+        # SECTIONPAGES 表达不了：保留缓存显示值「4」，并在 doubt 里明确提醒是静态文本。
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '<w:r><w:instrText xml:space="preserve"> SECTIONPAGES   \\* MERGEFORMAT </w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+        '<w:r><w:t>4</w:t></w:r>'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        '<w:r><w:t xml:space="preserve"> 页</w:t></w:r>'
+    )
+    footer = footer.replace("</w:p>", fields + "</w:p>", 1)
+    payload["word/footer1.xml"] = footer.encode("utf-8")
+    patched = tmp_path / "fields.docx"
+    with zipfile.ZipFile(patched, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            z.writestr(n, payload[n])
+
+    lines, doubt = read_decor(Ref(patched, "zh"))
+    assert "页眉内容：某某大学 研究生院" in lines, lines
+    assert "页脚内容：第 {样式标题:Heading 1} 页，共 4 页" in lines, lines
+    assert "第一章" not in "".join(lines), "已知域的缓存结果不应进草稿"
+    assert any("SECTIONPAGES" in note and "不会自动更新" in note for note in doubt), doubt
+
+
+def test_styleref_accepts_word_unquoted_style_names() -> None:
+    from md_to_word.template.extractor import _decor_field
+
+    assert _decor_field("NUMPAGES   \\* MERGEFORMAT") == "{总页数}"
+    assert _decor_field("PAGE   \\* MERGEFORMAT") == "{页码}"
+    assert _decor_field("STYLEREF  主题") == "{样式标题:主题}"
+
+
 def test_help_follows_the_language_flag(capsys) -> None:
     """`--lang en --help` 不能还打印一份中文帮助：参数表按语种现建，
     建表前不预扫 `--lang`，这个入口的帮助就永远只有中文。"""

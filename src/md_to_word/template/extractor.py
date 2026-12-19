@@ -84,6 +84,14 @@ def q(tag: str) -> str:
     return W + tag
 
 
+def _on_off(el) -> bool:
+    """ST_OnOff：元素在且没有 val，或 val 不是 0/false/off，才算开。"""
+    if el is None:
+        return False
+    val = el.get(q('val'))
+    return val is None or val.strip().lower() not in ('0', 'false', 'off')
+
+
 class Ref:
     """一份参考 docx 的读取器：先解包，再沿样式继承链取**生效值**。"""
 
@@ -188,8 +196,8 @@ class Ref:
             out.append(self.doc_defaults)
         return out
 
-    def eff(self, chain: list, sub: str):
-        """取链上第一个设置了 `sub`（如 'pPr/ind'）的元素。
+    def _eff_elements(self, chain: list, sub: str):
+        """沿继承链产出设置了 `sub`（如 'pPr/ind'）的元素，近层在前。
 
         `docDefaults` 是继承链的终点，但它的属性分两个桶：`rPrDefault/rPr/…` 与
         `pPrDefault/pPr/…`。按 `sub` 头一段选桶——只认 rPr 那个桶，行距、段前段后、
@@ -204,8 +212,28 @@ class Ref:
             if found is None and el is self.doc_defaults:
                 found = el.find(f'{q(bucket)}/{path}')
             if found is not None:
-                return found
-        return None
+                yield found
+
+    def eff(self, chain: list, sub: str):
+        """取链上第一个设置了 `sub`（如 'pPr/ind'）的元素。"""
+        return next(self._eff_elements(chain, sub), None)
+
+    def eff_attrs(self, chain: list, sub: str, attrs: tuple) -> dict:
+        """按属性取生效值：链上第一个定义了该属性的元素说了算。
+
+        只按元素整块继承会出错：子样式写 `<w:spacing w:after="240"/>` 时，父级的
+        `line`/`before` 仍应生效；`<w:ind w:left="0"/>` 也不该抹掉继承来的首行缩进。
+        同族属性（如 `hanging*` 与 `firstLine*`）一起取——近层元素定义了其中任一，
+        就整体覆盖远层的同族属性。
+        """
+        for found in self._eff_elements(chain, sub):
+            values = {
+                name: found.get(q(name)) for name in attrs
+                if found.get(q(name)) is not None
+            }
+            if values:
+                return values
+        return {}
 
     # ── 主题字体：Word 默认样式用的常是 `*Theme` 引用而非字体名 ──
     def _theme_fonts(self) -> dict:
@@ -280,11 +308,8 @@ def clauses_for(ref: Ref, sid: str) -> tuple:
 
     for tag, on, off in (('b', '加粗', '不加粗'), ('i', '倾斜', '不倾斜')):
         el = ref.eff(chain, f'rPr/{tag}')
-        if el is None:
-            out.append(off)          # 链上没人设过 = 生效值就是不启用
-        else:
-            v = el.get(q('val'))
-            out.append(on if v not in ('0', 'false') else off)
+        # 链上没人设过 = 生效值就是不启用；其余统一按 OOXML ST_OnOff 判。
+        out.append(on if _on_off(el) else off)
 
     jc = ref.eff(chain, 'pPr/jc')
     if jc is not None and jc.get(q('val')):
@@ -297,10 +322,10 @@ def clauses_for(ref: Ref, sid: str) -> tuple:
     else:
         out.append('左对齐')
 
-    sp = ref.eff(chain, 'pPr/spacing')
-    if sp is not None and sp.get(q('line')):
-        line = int(sp.get(q('line')))
-        rule = sp.get(q('lineRule')) or 'auto'
+    line_attrs = ref.eff_attrs(chain, 'pPr/spacing', ('line', 'lineRule'))
+    if line_attrs.get('line'):
+        line = int(line_attrs['line'])
+        rule = line_attrs.get('lineRule') or 'auto'
         if rule == 'auto':
             out.append(f'行距{line / 240:g}倍')
         elif rule == 'exact':
@@ -312,21 +337,19 @@ def clauses_for(ref: Ref, sid: str) -> tuple:
         doubt.append(t('extractor.note.line_spacing_default', ref.lang))
 
     def twips_to_pt(name, lines_name, label, note_label):
-        if sp is None:
-            # 整条链上都没有 spacing：段距的生效值就是 0。**不能跳过不写**——少一个
-            # 「段前」/「段后」就是必填字段缺失，这份草稿喂回去直接被生成器拒掉。
-            out.append(f'{label}0磅')
-            return
-        if sp.get(q(name)) is not None:
-            out.append(f'{label}{int(sp.get(q(name))) / 20:g}磅')
-        elif sp.get(q(lines_name)) is not None:
-            n = int(sp.get(q(lines_name))) / 100
+        attrs = ref.eff_attrs(chain, 'pPr/spacing', (name, lines_name))
+        if attrs.get(name) is not None:
+            out.append(f'{label}{int(attrs[name]) / 20:g}磅')
+        elif attrs.get(lines_name) is not None:
+            n = int(attrs[lines_name]) / 100
             doubt.append(t('extractor.note.line_unit_converted', ref.lang,
                            label=note_label, lines=n))
             # `sz` 存在却没有 `@w:val` 是可能的（手改过的模板），别在这里抛 TypeError
             base = int(sz.get(q('val'))) / 2 if sz is not None and sz.get(q('val')) else 12
             out.append(f'{label}{n * base:g}磅')
         else:
+            # 整条链上都没有该段距：生效值就是 0。**不能跳过不写**——少一个
+            # 「段前」/「段后」就是必填字段缺失，这份草稿喂回去直接被生成器拒掉。
             out.append(f'{label}0磅')
     # 草稿正文用中文词表（格式文件的正典写法），"需确认"是给人读的消息，跟着消息语言走。
     twips_to_pt('before', 'beforeLines', '段前',
@@ -334,31 +357,35 @@ def clauses_for(ref: Ref, sid: str) -> tuple:
     twips_to_pt('after', 'afterLines', '段后',
                 'space-after' if ref.lang == 'en' else '段后')
 
-    ind = ref.eff(chain, 'pPr/ind')
+    # 缩进也按族取生效值：近层元素写了 left 时，远层的首行/悬挂缩进仍要继承；
+    # 近层写了 firstLineChars="0" 中和时，远层的 firstLine 不能再冒出来。
+    lead = ref.eff_attrs(
+        chain, 'pPr/ind', ('hangingChars', 'hanging', 'firstLineChars', 'firstLine'))
     # **悬挂缩进要先判**。写悬挂缩进时会同时写 `firstLineChars="0"` 去中和继承来的首行缩进
     # （见 template.core 的 _neutralize_inherited_first_line），而 `"0"` 是个真值字符串，
     # 先判 firstLineChars 那一支就永远命中——实测写「悬挂缩进0.5英寸」读回来变成
     # 「首行缩进0字符 左缩进3.4字符」，悬挂整个丢掉。
-    def ind_int(name):
-        return int(ind.get(q(name)) or 0) if ind is not None else 0
+    def ind_int(values, name):
+        return int(values.get(name) or 0)
 
-    hang_chars, hang_tw = ind_int('hangingChars'), ind_int('hanging')
+    hang_chars, hang_tw = ind_int(lead, 'hangingChars'), ind_int(lead, 'hanging')
     if hang_chars or hang_tw:
         if hang_chars:
             doubt.append(t('extractor.note.hanging_chars_converted', ref.lang))
             out.append(f'悬挂缩进{hang_chars / 100:g}字符')
         else:
             out.append(f'悬挂缩进{hang_tw / 1440:g}英寸')
-    elif ind is not None and ind.get(q('firstLineChars')):
-        out.append(f'首行缩进{int(ind.get(q("firstLineChars"))) / 100:g}字符')
-    elif ind is not None and ind.get(q('firstLine')):
-        out.append(f'首行缩进{int(ind.get(q("firstLine"))) / 1440:g}英寸')
+    elif 'firstLineChars' in lead:
+        out.append(f'首行缩进{int(lead["firstLineChars"]) / 100:g}字符')
+    elif 'firstLine' in lead:
+        out.append(f'首行缩进{int(lead["firstLine"]) / 1440:g}英寸')
     else:
         out.append('首行缩进0字符')
     # 悬挂缩进在 Word 里就写作 `left` + `hanging` 一对（生成器也是这么写的：两者取同一个值）。
     # 左缩进等于悬挂值时，它是悬挂缩进的另一半，不是独立的左缩进——重复报出来会让草稿多一条
     # 本来就由悬挂缩进决定的值（读回来是「悬挂缩进0.5英寸 左缩进3.4字符」）。
-    left_chars, left_tw = ind_int('leftChars'), ind_int('left')
+    left = ref.eff_attrs(chain, 'pPr/ind', ('leftChars', 'left'))
+    left_chars, left_tw = ind_int(left, 'leftChars'), ind_int(left, 'left')
     if left_chars and left_chars != hang_chars:
         out.append(f'左缩进{left_chars / 100:g}字符')
     elif left_tw and left_tw != hang_tw:
@@ -606,8 +633,14 @@ def read_table(ref: Ref) -> tuple:
         if wt:
             va = wt[0].find(f'{q("tcPr")}/{q("vAlign")}')
             if va is not None and va.get(q('val')):
-                line.append({'center': '单元格垂直居中', 'top': '单元格垂直顶端',
-                             'bottom': '单元格垂直底端'}[va.get(q('val'))])
+                valign = {'center': '单元格垂直居中', 'top': '单元格垂直顶端',
+                          'bottom': '单元格垂直底端'}
+                got = valign.get(va.get(q('val')))
+                if got:
+                    line.append(got)
+                else:
+                    doubt.append(t('extractor.note.table_valign_unknown', ref.lang,
+                                   value=va.get(q('val'))))
         mar = inherited('tblPr/tblCellMar')
         if mar is not None:
             twips = []
@@ -711,17 +744,22 @@ def read_page(ref: Ref, line_multiple: float = 1.0) -> tuple:
             out.append(f'装订线：{gut:g}cm')
     raw_settings = ref.parts.get('word/settings.xml')
     settings_root = etree.fromstring(raw_settings) if raw_settings else None
-    if settings_root is not None and settings_root.find(q('mirrorMargins')) is not None:
+    if settings_root is not None and _on_off(settings_root.find(q('mirrorMargins'))):
         out.append('对称页边距：开')
     pn = sect.find(q('pgNumType'))
-    if pn is not None and pn.get(q('fmt')):
-        fmt = PGNUM_FMT.get(pn.get(q('fmt')))
+    if pn is not None:
+        raw_fmt = pn.get(q('fmt'))
         start = pn.get(q('start'))
-        if fmt:
-            out.append(f'页码：{fmt}' + (f' 起始{start}' if start else ''))
-        else:
-            doubt.append(t('extractor.note.page_number_format_unknown', ref.lang,
-                           value=pn.get(q('fmt'))))
+        if raw_fmt:
+            fmt = PGNUM_FMT.get(raw_fmt)
+            if fmt:
+                out.append(f'页码：{fmt}' + (f' 起始{start}' if start else ''))
+            else:
+                doubt.append(t('extractor.note.page_number_format_unknown', ref.lang,
+                               value=raw_fmt))
+        elif start:
+            # Word 对十进制起始页码只写 start、不写 fmt
+            out.append(f'页码：{PGNUM_FMT["decimal"]} 起始{start}')
     # 文档网格：`linePitch` 是「每行多少 twips」，本工具的写法是「每页 N 行」，
     # 中间隔着行距倍数那一步补偿——用写入侧同一个函数反推（doc_grid_lines_from_pitch）。
     grid = sect.find(q('docGrid'))
@@ -819,54 +857,128 @@ def read_decor(ref: Ref) -> tuple:
         if not raw:
             continue
         root = etree.fromstring(raw)
-        pieces = []
+        # 同一段里相邻 run 直接相连；换段、制表、显式换行才是分隔。把所有
+        # `<w:t>` 一律用空格串起来会凭空改原文，把整份 XML 直接拼起来又会把
+        # 两段文字黏成一个词——先按可见边界分组，组内原样连接，组间补一个空格。
+        groups: list[str] = []
+        current: list[str] = []
+        field_stack: list[dict] = []
+        unsupported: set[str] = set()
+
+        def flush() -> None:
+            if not current:
+                return
+            text = ''.join(current).strip()
+            current.clear()
+            if text:
+                groups.append(text)
+
+        def boundary() -> None:
+            if field_stack:
+                # 不支持域的缓存结果里若有 Tab/换行，同样只留下一个分隔。
+                frame = field_stack[-1]
+                if frame['state'] == 'result':
+                    frame['result'].append(' ')
+            else:
+                flush()
+
         drawings = 0
-        depth = 0                      # 当前嵌套在几层域里
         for el in root.iter():
-            if el.tag == q('fldChar'):
+            tag = el.tag
+            if tag == q('p'):
+                boundary()
+            elif tag in (q('br'), q('cr'), q('tab')):
+                boundary()
+            elif tag == q('fldChar'):
                 kind_ = el.get(q('fldCharType'))
                 if kind_ == 'begin':
-                    depth += 1
-                elif kind_ == 'end':
-                    depth = max(0, depth - 1)
-            elif el.tag in (q('drawing'), q('pict'), q('object')):
-                drawings += 1          # 学校 logo、页眉横线常在这里：读不出也表达不了
-            elif el.tag == q('t') and el.text:
-                # 域里那段是上次算出的缓存（PAGE 停在「18」），不是内容；照抄就成了
-                # 「页脚内容：{页码} 18」。
-                if depth or _inside_simple_field(el):
-                    continue
-                pieces.append(el.text)
-            elif el.tag == q('fldSimple'):
-                # 简易域把指令写在属性上，没有 instrText；它的子节点全是缓存结果（上面已跳过）
+                    field_stack.append({'instr': [], 'state': 'instr', 'result': []})
+                elif kind_ == 'separate' and field_stack:
+                    field_stack[-1]['state'] = 'result'
+                elif kind_ == 'end' and field_stack:
+                    frame = field_stack.pop()
+                    instr = ''.join(frame['instr']).strip()
+                    token = _decor_field(instr)
+                    parent = field_stack[-1] if field_stack else None
+                    if token:
+                        # 只收最外层域的写法定本；嵌套域若在缓存结果里，按可见文本处理。
+                        target = current if parent is None else parent['result']
+                        target.append(token)
+                    else:
+                        if instr:
+                            unsupported.add(instr)
+                        # 未知域不能把缓存结果也一起丢掉。静态保留至少忠实于参考
+                        # 文件当前显示的内容，再由 doubt 提醒它不会自动更新。
+                        visible = ''.join(frame['result'])
+                        if visible:
+                            target = current if parent is None else parent['result']
+                            target.append(visible)
+            elif tag == q('instrText') and el.text:
+                # 一个域指令常被 Word 按格式边界拆成多个 instrText。必须拼完整
+                # 再判断，不能拿第一段 ` STYLEREF  "` 当整条指令。
+                if field_stack and field_stack[-1]['state'] == 'instr':
+                    field_stack[-1]['instr'].append(el.text)
+            elif tag == q('t') and el.text:
+                if field_stack:
+                    # 缓存结果先收在域帧里：已知域稍后丢弃并改用动态标记，未知域再保留。
+                    if field_stack[-1]['state'] == 'result':
+                        field_stack[-1]['result'].append(el.text)
+                elif not _inside_simple_field(el):
+                    current.append(el.text)
+            elif tag == q('fldSimple'):
                 instr = (el.get(q('instr')) or '').strip()
-                if 'PAGE' in instr:
-                    pieces.append('{页码}')
-                elif 'NUMPAGES' in instr:
-                    pieces.append('{总页数}')
-                elif 'STYLEREF' in instr:
-                    m = instr.split('"')
-                    pieces.append('{样式标题:' + (m[1] if len(m) > 1 else '') + '}')
-            elif el.tag == q('instrText') and el.text:
-                instr = el.text.strip()
-                if 'PAGE' in instr:
-                    pieces.append('{页码}')
-                elif 'NUMPAGES' in instr:
-                    pieces.append('{总页数}')
-                elif 'STYLEREF' in instr:
-                    m = instr.split('"')
-                    name_arg = m[1] if len(m) > 1 else ''
-                    pieces.append('{样式标题:' + name_arg + '}')
-        content = ' '.join(p for p in pieces if p).strip()
+                token = _decor_field(instr)
+                if token:
+                    target = (field_stack[-1]['result'] if field_stack
+                              and field_stack[-1]['state'] == 'result' else current)
+                    target.append(token)
+                else:
+                    if instr:
+                        unsupported.add(instr)
+                    visible = ''.join(t.text or '' for t in el.iter(q('t')))
+                    if field_stack:
+                        if field_stack[-1]['state'] == 'result':
+                            field_stack[-1]['result'].append(visible)
+                    elif visible:
+                        current.append(visible)
+            elif tag in (q('drawing'), q('pict'), q('object')):
+                drawings += 1          # 学校 logo、页眉横线常在这里：读不出也表达不了
+        flush()
+        content = ' '.join(groups).strip()
         if content:
             out.append(f'{name}：{content}')
         if drawings:
             where = _DECOR_LABELS_EN[(kind, which)] if ref.lang == 'en' else name
             doubt.append(t('extractor.note.decor_drawing', ref.lang,
                            where=where, count=drawings))
+        for instr in sorted(unsupported):
+            where = _DECOR_LABELS_EN[(kind, which)] if ref.lang == 'en' else name
+            doubt.append(t('extractor.note.decor_unsupported_field', ref.lang,
+                           where=where, field=instr))
     if conflicting:
         doubt.append(t("extractor.note.sections_differ", ref.lang))
     return out, doubt
+
+
+def _decor_field(instr: str) -> str | None:
+    """页眉/页脚域指令 → 草稿域写法；只认整词，不把 `SECTIONPAGES` 当成 `PAGE`。"""
+    text = instr.strip()
+    head = text.split(None, 1)[0].upper() if text else ''
+    if head == 'NUMPAGES':
+        return '{总页数}'
+    if head == 'STYLEREF':
+        rest = text[len(head):].strip()
+        if rest.startswith('"'):
+            end = rest.find('"', 1)
+            arg = rest[1:end] if end >= 0 else rest[1:]
+        else:
+            # Word 也写不带引号的 STYLEREF 主题 / STYLEREF 1；旧实现只拆引号，
+            # 真实中文模板因此读成 {样式标题:}。取首个参数即可，后面的开关不要。
+            arg = rest.split(None, 1)[0] if rest else ''
+        return '{样式标题:' + arg + '}' if arg else None
+    if head == 'PAGE':
+        return '{页码}'
+    return None
 
 
 def _inside_simple_field(el) -> bool:

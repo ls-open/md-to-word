@@ -20,9 +20,12 @@ from lxml import etree
 from md_to_word.i18n import t
 from md_to_word.spec.constants import TOC_MAX_DEPTH
 from md_to_word.utils.masking import (
+    INLINE_MATH_PATTERN,
+    mask_code,
     mask_code_fences,
     mask_display_math,
     mask_html_comments,
+    mask_inline_math,
     unclosed_code_fence_line,
 )
 from md_to_word.preprocessor.blocks import hard_break
@@ -157,6 +160,8 @@ def _is_prose_line(line: str) -> bool:
     if not s.strip("."):  # mask_code_fences 用「.」占位；占位行不是正文
         return False
     if s[0] in "|>!" or s.startswith("%%"):
+        return False
+    if re.match(r"^\[\^[^\]]+\]:", s):   # 脚注定义行不是正文段落
         return False
     return not (_MATH_ONLY_RE.match(line) or _MATH_INLINE_RE.match(line)
                 or any(rex.match(line) for rex, _ in _SHORTCODE_MARKERS.values()))
@@ -476,12 +481,12 @@ def unbalanced_math_issues(text: str) -> list[tuple[int, str]]:
     """
     issues: list[tuple[int, str]] = []
     in_display = False
-    for i, line in enumerate(mask_code_fences(text).split("\n"), 1):
+    for i, line in enumerate(mask_code(text).split("\n"), 1):
         stripped = line.strip()
         if _DISPLAY_FENCE_RE.match(stripped):
             in_display = not in_display
             continue
-        segments = [line] if in_display or "$$" in line else re.findall(r"(?<!\$)\$[^$\n]+\$", line)
+        segments = [line] if in_display or "$$" in line else re.findall(INLINE_MATH_PATTERN, line)
         for seg in segments:
             body = seg.replace("\\{", "").replace("\\}", "")
             if body.count("{") != body.count("}"):
@@ -502,12 +507,12 @@ def math_comment_issues(text: str) -> list[tuple[int, str]]:
     """
     issues: list[tuple[int, str]] = []
     in_display = False
-    for i, line in enumerate(mask_code_fences(text).split("\n"), 1):
+    for i, line in enumerate(mask_code(text).split("\n"), 1):
         stripped = line.strip()
         if _DISPLAY_FENCE_RE.match(stripped):
             in_display = not in_display
             continue
-        segments = [line] if in_display or "$$" in line else re.findall(r"(?<!\$)\$[^$\n]+\$", line)
+        segments = [line] if in_display or "$$" in line else re.findall(INLINE_MATH_PATTERN, line)
         for seg in segments:
             if re.search(r"(?<!\\)%", seg):
                 issues.append((i, stripped[:80]))
@@ -720,7 +725,7 @@ def resolve_manuscript_path(
 
 
 # 句末标点算「这段写完了」；`；`/`：` 后面显然还有话，不算。
-_TERMINAL_PUNCT = "。！？…!?）)」』”'"
+_TERMINAL_PUNCT = "。！？…!?）)」』”'."
 
 
 def soft_wrap_issues(text: str) -> list:
@@ -782,7 +787,8 @@ _NESTED_QUOTE_RE = re.compile(r"^\s*>\s*>")
 _WIDE_STYLE_RE = re.compile(r"^\s*％％")
 # 引用式链接：`[文字][ref]` 与定义行 `[ref]: url`。本引擎只认内联式，不拦就印成字面量。
 # `[^1]` 是脚注，不是链接标签
-_REF_LINK_RE = re.compile(r"\[(?!\^)[^\]]+\]\[[^\]]*\]")
+_REF_LINK_RE = re.compile(
+    r"\[(?!\^)(?!\d+(?:\s*[-–,，]\s*\d+)*\])[^\]]+\]\[[^\]]*\]")
 _REF_LINK_DEF_RE = re.compile(r"^\s{0,3}\[(?!\^)[^\]]+\]:\s*\S")
 _EMPTY_HEADING_RE = re.compile(r"^\s*#{1,6}\s*$")
 _LATEX_TEXT_RE = re.compile(r"\\text(?:asciitilde|less|greater|backslash)\b")
@@ -846,8 +852,11 @@ def dialect_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
             if in_display_math:
                 opened_at = line_no
             continue
-        if code_free.strip().startswith("$$"):
+        if in_display_math or code_free.strip().startswith("$$"):
+            # 块级公式内部是 LaTeX，不是 Markdown 方言。
             continue
+        # 行内公式里的 `[i][j]`、`==`、`{.x}` 等是公式字符，不是方言语法。
+        code_free = mask_inline_math(code_free)
 
         if _HTML_TAG_RE.search(code_free) or _AUTOLINK_RE.search(code_free):
             issues.append((line_no, t("gate.dialect.html", lang)))

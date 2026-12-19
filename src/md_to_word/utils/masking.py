@@ -17,7 +17,10 @@ HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _INLINE_CODE_RE = re.compile(r"(?<!`)(`{1,3})[^`\n]*?\1(?!`)")
 _URL_RE = re.compile(r"https?://\S+")
 _MATH_BLOCK_RE = re.compile(r"\$\$.*?\$\$", re.DOTALL)
-_MATH_INLINE_RE = re.compile(r"\$[^$\n]+\$")
+# 行内公式的唯一判据：开 `$` 后不是空白，闭 `$` 前不是空白、后面不紧跟数字
+# （`$5–$10` 是金额区间，不是公式）。读取器与预检共用这一条。
+INLINE_MATH_PATTERN = r"(?<!\\)\$(?=\S)(?:\\.|[^$\\\n])+(?<!\s)\$(?!\d)"
+INLINE_MATH_RE = re.compile(INLINE_MATH_PATTERN)
 _CITATION_KEY_RE = re.compile(r"@[\w:.\-]+")
 _LABEL_RE = re.compile(r"\{#[^}]*\}")
 _FRONTMATTER_RE = re.compile(
@@ -144,6 +147,11 @@ def mask_display_math(content: str) -> str:
     )
 
 
+def mask_inline_math(content: str) -> str:
+    """行内公式整段换成等量点号（长度与行号不变）：公式里的 `[i][j]` 不是引用式链接。"""
+    return INLINE_MATH_RE.sub(lambda m: "." * len(m.group(0)), content)
+
+
 def mask_prose_noise(text: str) -> str:
     """只留「自然语言正文」：去掉代码、frontmatter、URL、公式、引文键、标签与 HTML 注释。
 
@@ -154,7 +162,7 @@ def mask_prose_noise(text: str) -> str:
     text = HTML_COMMENT_RE.sub(" ", text)
     text = _URL_RE.sub(" ", text)
     text = _MATH_BLOCK_RE.sub(" ", text)
-    text = _MATH_INLINE_RE.sub(" ", text)
+    text = INLINE_MATH_RE.sub(" ", text)
     text = _CITATION_KEY_RE.sub(" ", text)
     text = _LABEL_RE.sub(" ", text)
     return text

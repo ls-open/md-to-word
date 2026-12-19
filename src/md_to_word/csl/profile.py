@@ -56,6 +56,40 @@ def _number_tag(bibliography) -> Any | None:
     return found[0] if found else None
 
 
+_CSL_NS = "http://purl.org/net/xbiblio/csl"
+
+
+def _renders_variable(section, root, variable: str) -> bool:
+    """这一节（citation 或 bibliography）是否显式渲染了 `variable`。
+
+    沿 `<text macro="…">` 追进宏定义；只在另一节里渲染不算。
+    """
+    if section is None:
+        return False
+    macros = {
+        element.get("name"): element
+        for element in root.iter()
+        if isinstance(element.tag, str)
+        and element.tag == f"{{{_CSL_NS}}}macro"
+    }
+    seen: set[str] = set()
+    pending = [section]
+    while pending:
+        node = pending.pop()
+        for element in node.iter():
+            if not isinstance(element.tag, str):
+                continue
+            if element.tag != f"{{{_CSL_NS}}}text":
+                continue
+            if element.get("variable") == variable:
+                return True
+            name = element.get("macro")
+            if name and name in macros and name not in seen:
+                seen.add(name)
+                pending.append(macros[name])
+    return False
+
+
 @dataclass(frozen=True)
 class StyleProfile:
     """Everything the citation layer needs to know about one CSL style."""
@@ -72,6 +106,8 @@ class StyleProfile:
     after_collapse_delimiter: str
     numeric: bool
     year_suffix: bool
+    renders_citation_year_suffix: bool
+    renders_bibliography_year_suffix: bool
     add_names: bool
     add_givenname: bool
     rule_names: bool
@@ -145,6 +181,10 @@ class StyleProfile:
             ),
             numeric=numeric,
             year_suffix=options.get("disambiguate-add-year-suffix") == "true",
+            renders_citation_year_suffix=_renders_variable(
+                citation, root, "year-suffix"),
+            renders_bibliography_year_suffix=_renders_variable(
+                bibliography, root, "year-suffix"),
             add_names=options.get("disambiguate-add-names") == "true",
             add_givenname=options.get("disambiguate-add-givenname") == "true",
             rule_names=rule != "by-cite",

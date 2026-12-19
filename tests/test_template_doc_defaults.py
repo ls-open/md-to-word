@@ -116,6 +116,63 @@ def test_style_level_spacing_wins_over_doc_defaults(tmp_path):
     assert "行距1倍" in clauses, clauses
 
 
+def test_spacing_and_indent_inherit_per_property(tmp_path):
+    """子样式只写一部分 spacing/ind 时，父级写过的其余属性仍要生效。"""
+    document = Document()
+    document.styles["Normal"].font.name = "Times New Roman"
+    document.styles["Normal"].font.size = Pt(11)
+    document.add_paragraph("正文样本。")
+    _strip_spacing(document)
+    defaults = document.styles.element.find(q("docDefaults"))
+    ppr = defaults.find(f'{q("pPrDefault")}/{q("pPr")}')
+    spacing = ppr.makeelement(q("spacing"), {})
+    spacing.set(q("line"), "360")
+    spacing.set(q("lineRule"), "auto")
+    spacing.set(q("before"), "120")
+    spacing.set(q("after"), "120")
+    ppr.append(spacing)
+    ind = ppr.makeelement(q("ind"), {q("firstLineChars"): "200"})
+    ppr.append(ind)
+    normal = _style_of(document, "Normal")
+    normal_ppr = normal.makeelement(q("pPr"), {})
+    child_spacing = normal.makeelement(q("spacing"), {q("after"): "240"})
+    child_ind = normal.makeelement(q("ind"), {q("left"): "0"})
+    normal_ppr.extend([child_spacing, child_ind])
+    normal.append(normal_ppr)
+    path = tmp_path / "reference.docx"
+    document.save(path)
+
+    clauses, _, _ = clauses_for(Ref(path, "zh"), "normal")
+    assert "行距1.5倍" in clauses and "段前6磅" in clauses and "段后12磅" in clauses, clauses
+    assert "首行缩进2字符" in clauses, clauses
+
+
+def test_extractor_settings_and_page_number_start(tmp_path):
+    """`mirrorMargins val="0"` 是关闭；`pgNumType` 只写 start 时按十进制起始页码。"""
+    document = Document()
+    document.add_paragraph("正文。")
+    path = tmp_path / "reference.docx"
+    document.save(path)
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        payload = {n: z.read(n) for n in names}
+    settings = payload["word/settings.xml"].decode("utf-8")
+    settings = settings.replace("</w:settings>", '<w:mirrorMargins w:val="0"/></w:settings>')
+    payload["word/settings.xml"] = settings.encode("utf-8")
+    document_xml = payload["word/document.xml"].decode("utf-8")
+    document_xml = document_xml.replace(
+        "</w:sectPr>", '<w:pgNumType w:start="1"/></w:sectPr>', 1)
+    payload["word/document.xml"] = document_xml.encode("utf-8")
+    patched = tmp_path / "patched.docx"
+    with zipfile.ZipFile(patched, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in names:
+            z.writestr(n, payload[n])
+
+    draft, _, _ = _build_draft(Ref(patched, "zh"), "zh")
+    assert "对称页边距：开" not in draft
+    assert "页码：阿拉伯 起始1" in draft
+
+
 def test_missing_spacing_keeps_required_fields(tmp_path):
     """整条链都没有 spacing 时，段前段后写 0 —— 缺字段的草稿生成不出模板。"""
     reference = _blank_reference(tmp_path)

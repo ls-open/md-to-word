@@ -258,6 +258,7 @@ def literal_asterisk_issues(md_text: str) -> list[tuple[int, str]]:
     issues: list[tuple[int, str]] = []
     masked = mask_code_fences(md_text)
     masked = mask_html_comments(masked)
+    masked = mask_display_math(masked)
     for line_no, line in enumerate(masked.split("\n"), 1):
         if "*" not in line:
             continue

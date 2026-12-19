@@ -28,7 +28,11 @@ def appendix_label(title: str) -> str | None:
     ident = match.group(1) or ""
     rest = title[match.end():]
     if ident and rest and not rest[0].isspace() and rest[0] not in "：:、.．，,（）()-—–":
-        return ""
+        # 拉丁字母/数字标识后直接接汉字（`附录A研究数据`）无歧义，是正常中文排版；
+        # 中文数字标识仍要求边界，避免把「附录 一些补充」的「一」当成标识。
+        from md_to_word.utils.text_syntax import CJK_RE
+        if not (ident.isascii() and CJK_RE.match(rest[0])):
+            return ""
     return ident
 
 

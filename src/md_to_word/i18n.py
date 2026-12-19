@@ -969,6 +969,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         'alignment "{value}" is not supported by this tool (distributed, for example); '
         "left-aligned was assumed",
     ),
+    "extractor.note.table_valign_unknown": (
+        "表格垂直对齐「{value}」本工具不支持，已跳过这一项",
+        'table cell vertical alignment "{value}" is not supported by this tool; skipped',
+    ),
     "extractor.note.line_spacing_default": (
         "行距未显式设置，按单倍（未写 spacing 时的默认，内容更高也不会被裁）",
         "line spacing is not set explicitly, so single is assumed (the default when no spacing is "
@@ -1078,6 +1082,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "草稿里不会出现，需在 Word 里自己补",
         "{where} contains {count} picture(s) or shape(s) (logo, rule line, …); they were not read "
         "and do not appear in the draft — add them by hand in Word",
+    ),
+    "extractor.note.decor_unsupported_field": (
+        "{where}里有本工具不支持的域「{field}」——已按参考文件保存的显示结果保留，"
+        "生成模板后不会自动更新，需在 Word 里人工核对",
+        "{where} contains an unsupported field ({field}); its saved display result was kept as "
+        "plain text, so it will not update in the generated template — check it in Word",
     ),
     "extractor.note.multi_section": (
         "参考文件是 {count} 节的，页面设置只读了**正文节**那一份"
