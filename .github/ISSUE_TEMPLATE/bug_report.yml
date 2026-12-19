@@ -1,0 +1,45 @@
+name: 导出结果不对或报错
+description: 导出结果、报错、提醒或其他使用问题，可按自己习惯的程度补充技术细节
+body:
+  - type: markdown
+    attributes:
+      value: |
+        只需描述清楚问题即可提交，不需要先判断是不是程序缺陷。环境、复现和日志等技术信息都是选填，知道多少写多少。
+
+        可以直接把截图、报错窗口或脱敏后的 `.md`、`.docx`、格式文件拖到输入框里。请先移除论文正文、姓名、单位等不方便公开的信息。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题描述
+      description: 你想得到什么结果，实际得到的结果是什么。可以直接拖入截图或脱敏文件。
+      placeholder: 可以写成一两句话，也可以附上实际与预期的对照表。
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现方式或相关输入（选填）
+      description: 最小的稿件片段、格式要求、命令调用或调用代码都可以粘贴，支持 Markdown 代码块。脱敏后的文件也可直接拖入。
+      placeholder: 没有或不确定怎么提取复现步骤，可以直接留空。
+    validations:
+      required: false
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境与版本（选填）
+      description: 知道多少写多少。例如 md-to-word 版本（命令行可运行 `md-to-word --version`）、操作系统、Python 版本、使用入口（命令行 / AI Agent / MCP / 桌面端）以及相关 Word 版本。
+      placeholder: 不清楚或不想填可以留空。
+    validations:
+      required: false
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 报错文字或诊断输出（选填）
+      description: 报错、提醒原文可以直接粘贴。命令行用户可给命令加 `--json` 获取结构化输出，可连同运行命令一起贴上。
+      placeholder: 没有报错或不知道怎么获取，可以直接留空。
+    validations:
+      required: false
