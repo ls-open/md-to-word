@@ -16,7 +16,7 @@ import yaml
 from html import unescape
 
 from md_to_word.utils.image_syntax import IMAGE_LINE_RE, image_target, parse_image_width
-from md_to_word.utils.masking import fence_marker
+from md_to_word.utils.masking import INLINE_MATH_PATTERN, fence_marker
 from md_to_word.utils.skill_utils import split_frontmatter
 from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
@@ -96,10 +96,14 @@ def _emphasis(name: str, delim: str, body: str, single: bool = False) -> str:
     ) % (name, no_open, delim, body, delim, no_close, delim, delim, no_close)
 
 
+# 上下标内容不能含空白、CJK 标点或汉字：否则纯文本里的范围写法
+# `20~30 ℃，时间 1~2 h`、ASCII 幂 `O(n^2) 与 O(n^3)` 会被跨句配对吞掉。
+_SUB_SUP_EXCLUDED = r"\s\u3000-\u303f\uff00-\uffef\u3400-\u9fff"
+
 _INLINE_RE = re.compile(
     r"(?P<code>``[^`]*(?:`[^`]*)*``|`[^`]+`)"
     # 收尾的 `$` 不能是被转义的：`$a\$b$` 里的 `\$` 是字面美元号。
-    r"|(?P<math>\$(?=\S)(?:\\.|[^$\\\n])*\S\$)"
+    r"|(?P<math>" + INLINE_MATH_PATTERN + r")"
     + _emphasis("strongem", r"\*\*\*", r".+?")
     + _emphasis("strong", r"\*\*", r".+?")
     + r"|(?P<del>~~(?=[^\s~])(.+?)(?<=[^\s~])~~)"
@@ -110,8 +114,8 @@ _INLINE_RE = re.compile(
     r"|(?P<citation>\[[^\]]*@[^\]]*\])"
     # `@` 前是 ASCII 字母数字才算"词内"（`a@b` 是邮箱式写法）；汉字不算——「由@eq-1可知」是自然写法。
     r"|(?P<crossref>(?<![A-Za-z0-9_@])@[\w:.\-]+)"
-    r"|(?P<sup>\^[^^\s][^^\n]*\^)"
-    r"|(?P<sub>~[^~\s][^~\n]*~)"
+    r"|(?P<sup>\^(?![" + _SUB_SUP_EXCLUDED + r"])[^" + _SUB_SUP_EXCLUDED + r"^]+?\^)"
+    r"|(?P<sub>~(?![" + _SUB_SUP_EXCLUDED + r"])[^" + _SUB_SUP_EXCLUDED + r"~]+?~)"
     + _emphasis("em", r"\*", r".+?", single=True)
 )
 
@@ -148,7 +152,7 @@ def _protect_escapes(text: str, taken: int = 0,
             # 公式段是逐字内容，反斜杠留给 LaTeX：换成占位符再还原会出裸 `%`，
             # latex2mathml 当注释、把后面整段吃掉。
             end = i + 1
-            while (end := text.find("$", end)) != -1 and text[end - 1] == "\\":
+            while (end := text.find("$", end)) != -1 and _escaped_at(text, end):
                 end += 1          # `\$` 是字面美元号，不是公式结束符
             if end != -1:
                 out.append(text[i:end + 1])
@@ -169,6 +173,16 @@ def _protect_escapes(text: str, taken: int = 0,
         out.append(ch)
         i += 1
     return "".join(out), hold
+
+
+def _escaped_at(text: str, index: int) -> bool:
+    """`text[index]` 前面是不是奇数个反斜杠（被转义）。"""
+    count = 0
+    cursor = index - 1
+    while cursor >= 0 and text[cursor] == "\\":
+        count += 1
+        cursor -= 1
+    return count % 2 == 1
 
 
 def _restore(text: str, hold: dict[str, str]) -> str:
@@ -204,8 +218,16 @@ _CITE_TOKEN_RE = re.compile(
     r"(?P<rest>(?:,\s*[^;\[\]]+)?)"
 )
 
-# 叙述式引用的定位符：`@a [p. 33]`、`@a [chap. 3]`
-_NARRATIVE_LOCATOR_RE = re.compile(r"\s*\[(?P<loc>[^\]]+)\]")
+# 叙述式引用的定位符：`@a [p. 33]`、`@a [chap. 3]`、`@a [33]`。
+# 只认定位符形态，`@key[^1]` 的脚注与 `@key[@b]` 的引文不能被当成页码吞掉。
+_LOCATOR_LABEL = (
+    r"(?:pp?|pages?|chap|chapter|sec|section|para|paragraph|"
+    r"fig|figure|tbl|table|n|note|vol|volume|no|issue)\.?"
+)
+_LOCATOR_VALUE = r"[0-9０-９ivxlcdmIVXLCDM]+(?:\s*[-–—,，、]\s*[0-9０-９A-Za-z]+)*"
+_NARRATIVE_LOCATOR_RE = re.compile(
+    rf"\s*\[(?P<loc>(?:{_LOCATOR_LABEL}\s+)?(?:第\s*)?{_LOCATOR_VALUE}\s*页?)\]"
+)
 
 _LABELS = {
     "p": "page", "pp": "page", "page": "page", "pages": "page",
@@ -275,6 +297,10 @@ def parse_inlines(
     nodes: list = []
     pos = 0
     for m in _INLINE_RE.finditer(guarded):
+        if m.start() < pos:
+            # 已经被外层语法吃掉了（如叙述式定位符 `[p. $3$]` 里的 `$3$`）：
+            # 不能把同一个区间再解析一遍，否则内容会重复出现。
+            continue
         if m.start() > pos:
             nodes.append(Text(smart_quotes(unescape(_restore(guarded[pos : m.start()], hold)), state)))
         kind = m.lastgroup
@@ -398,6 +424,11 @@ def _split_table_cells_raw(body: str) -> list[str]:
             # 行内代码里的 `\|` 直接落成 `|`：代码段不参与转义，留着反斜杠会印出来。
             # Markdown 表格里「竖线要转义」是表格层的规矩，代码段里也不例外。
             current.append("|" if in_code else r"\|")
+            i += 2
+            continue
+        elif ch == "\\" and i + 1 < n and body[i + 1] == "$":
+            # 公式里的 `\$` 不是定界符：照抄这对字符，不切换公式状态。
+            current.append(r"\$")
             i += 2
             continue
         elif ch == "`":

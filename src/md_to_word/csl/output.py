@@ -9,10 +9,11 @@ runs without parsing markup.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from md_to_word.csl.formatter.segments import (
-    merge_segments, replace_first, segments_text, slice_segments, style_at,
-    to_segments,
+    merge_segments, segments_text, slice_segments, strip_prefix,
+    strip_suffix, style_at, to_segments,
 )
 from md_to_word.csl.disambiguation import _suffix_index, _suffix_label
 from md_to_word.utils.pages import pad_expanded_page_end
@@ -216,22 +217,22 @@ def _collapse_numeric_segments(segments: list[tuple[str, dict]],
 
 # 句末终止标点，不含 `;`：`;` + `.` 的拼接在引擎侧由 `TERMINAL_PUNCTUATION`
 # 处理（见 csl/string.py），这里只兜住输出末尾的句末标点。
-_TERMINAL_PUNCT = ".!?:"
-_CLOSING_QUOTES = "”’\"'"
-# 半角句点跟在终止标点后面、且后面是空白或结尾——CSL 追加的 `suffix="."` 就是这种。
-# 引号包住的也算：`“What?”` 后面同样不再补句点。
-_SUFFIX_PERIOD_RE = re.compile(r"([.!?:][" + _CLOSING_QUOTES + r"]*)\.(?=\s|$)")
+_TERMINAL_PUNCT = ".!?:。！？："
+_CLOSING_QUOTES = "”’\"'》"
+# 半角/全角句点跟在终止标点后面、且后面是空白或结尾——CSL 追加的 `suffix="."` 就是这种。
+# 引号包住的也算：`“What?”` / `《……吗？》` 后面同样不再补句点。
+_SUFFIX_PERIOD_RE = re.compile(r"([.!?:。！？：][" + _CLOSING_QUOTES + r"]*)[.。](?=\s|$)")
 
 
 def _merge_period_segments(segments: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
-    """终止标点后面不再补句点：`Automated?.` → `Automated?`、`“Automated?”.` → `“Automated?”`。
+    """终止标点后面不再补句点：`Automated?.` → `Automated?`、`标题？.` → `标题？`。
 
     只看可见文本，格式边界不打断判断：APA 的书名是斜体，句点可能落在斜体 run 之后。
     """
     output: list[tuple[str, dict]] = []
     tail = ""
     for text, fmt in segments:
-        while text.startswith(".") and _absorbs_period(tail):
+        while text.startswith((".", "。")) and _absorbs_period(tail):
             text = text[1:]
         text = _SUFFIX_PERIOD_RE.sub(r"\1", text)
         if text:
@@ -243,7 +244,7 @@ def _merge_period_segments(segments: list[tuple[str, dict]]) -> list[tuple[str, 
 
 
 _DOUBLE_SPACE_RE = re.compile(r" {2,}")
-_SPACE_BEFORE_PUNCT_RE = re.compile(r" +([.,;:!?])")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r" +([.,;:!?。，；：！？])")
 
 
 def _normalize_spaces_segments(segments: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
@@ -282,7 +283,7 @@ def _strip_author_segments(
         # 渲染出的名字可能带外层 affix，和捕获值对不上：宁可不替换，也不能乱删。
         return segments
     end = index + len(author)
-    while end < len(text) and text[end] in " \u00a0,;":
+    while end < len(text) and text[end] in " \u00a0,;，；":
         end += 1
     return merge_segments(
         slice_segments(segments, 0, index) + slice_segments(segments, end, len(text))
@@ -313,41 +314,61 @@ def _punctuation_in_quote_segments(
     return segments
 
 
-def _as_narrative(text: str, *, and_word: str | None = None) -> str:
-    """把 `(Smith, 2024)` 改成 `Smith (2024)`；数字制 `[1]` 原样返回。
+# 作者与「括号内剩余部分」之间的分隔符：`,` / `，` / 空格 / `；` / `：` 等。
+# 这些只删本次渲染实际出现在作者后面的那一个，不参与格式判定。
+_NARRATIVE_SEPARATORS = " \u00a0,;，；、:："
 
-    这是对 CSL author-in-text 形式的一次保守改写：只处理「整串被一对
-    圆括号包住、且括号里只有一个分号前的条目」的情形，其余原样返回，不做猜测。
-    英文多作者叙述式在正文里写 `and` 而不写 `&`（APA §8.17），由 `and_word` 替换最末连接符。
+
+def _as_narrative_segments(
+    segments: list[tuple[str, dict]],
+    author: str = "",
+    *,
+    prefix: str = "",
+    suffix: str = "",
+    and_word: str | None = None,
+) -> list[tuple[str, dict]]:
+    """把单条作者-年份引文改成叙述式：作者在前，样式自己的括号只包剩余部分。
+
+    `author` 是本次渲染捕获的 `<names>` 输出，`prefix`/`suffix` 是 citation layout
+    的括号。两者都来自 CSL 本次渲染，所以全角/半角、逗号或空格、页码前是冒号还是
+    `p. 33` 都按样式原样处理，不靠正则猜引文格式。
+    只改「括号里有作者、也有别的内容」的单条引文；数字制（捕获不到作者）、
+    括号里只剩作者（如无定位符的 MLA）、作者不在括号开头或样式 layout 没有括号时
+    原样返回。英文多作者叙述式在正文里写 `and` 而不写 `&`（APA §8.17），由 `and_word`
+    替换最末连接符（机构名自身的 `&` 不动）。
     """
-    stripped = text.strip()
-    if not (stripped.startswith("(") and stripped.endswith(")")):
-        return text
-    inner = stripped[1:-1]
-    # 多篇文献用 `; ` 分隔；`&amp;` 这类实体里也有分号，先去掉实体再判
-    if ";" in re.sub(r"&[a-zA-Z#0-9]+;", "", inner):
-        return text
-    match = re.match(
-        r"^(?P<author>.+?)(?:,\s*|\s+)(?P<rest>(?:\d{4}[a-z]?|n\.d\.|no date|in press|forthcoming)(?:,\s*(?:p{1,2}\.|para\.|sec\.|chap\.)?\s*[\d\-–]+)?)$",
-        inner.strip(),
-    )
-    if not match:
-        return text
-    author = match.group("author")
+    if not author or not prefix or not suffix:
+        return segments
+    inner = strip_suffix(strip_prefix(segments, prefix), suffix)
+    text = segments_text(inner)
+    if not text.startswith(author):
+        return segments
+    end = len(author)
+    rest_start = end
+    while rest_start < len(text) and text[rest_start] in _NARRATIVE_SEPARATORS:
+        rest_start += 1
+    rest = slice_segments(inner, rest_start, len(text))
+    if not segments_text(rest).strip():
+        return segments
+    author_segments = slice_segments(inner, 0, end)
     if and_word:
+        author_text = segments_text(author_segments)
         for separator in (" &amp; ", " & "):
-            if separator in author:
-                head, tail = author.rsplit(separator, 1)
-                author = f"{head} {and_word} {tail}"
+            at = author_text.rfind(separator)
+            if at >= 0:
+                # 只换最末连接符：机构名自身的 `&`（`Procter & Gamble & Smith`）不能动
+                author_segments = merge_segments(
+                    slice_segments(author_segments, 0, at)
+                    + [(f" {and_word} ", style_at(author_segments, at))]
+                    + slice_segments(
+                        author_segments, at + len(separator), len(author_text))
+                )
                 break
-    return f"{author} ({match.group('rest')})"
-
-
-def _as_narrative_segments(segments: list[tuple[str, dict]],
-                           *, and_word: str | None = None) -> list[tuple[str, dict]]:
-    text = segments_text(segments)
-    rewritten = _as_narrative(text, and_word=and_word)
-    return segments if rewritten == text else [(rewritten, {})]
+    wide_prefix = unicodedata.east_asian_width(prefix[0]) in ("W", "F")
+    gap = "" if wide_prefix else " "
+    return merge_segments(
+        author_segments + [(gap + prefix, {})] + rest + [(suffix, {})]
+    )
 
 
 def _expand_range(value: str) -> str:
@@ -358,25 +379,6 @@ def _expand_range(value: str) -> str:
         return f"{start}–{end}"
 
     return re.sub(r"(?<![\d.])(\d+)\s*[-–]\s*(\d+)(?![\d.])", repl, value)
-
-
-def _with_year_suffix_segments(segments: list[tuple[str, dict]],
-                               entry: dict) -> list[tuple[str, dict]]:
-    """样式没引用 `year-suffix` 变量时，按 CSL 默认位置把后缀补在年份后面。
-
-    规范说后缀默认跟在「cite 与文献表里 cs:date 渲染出的第一个年份」后面，是否显式渲染
-    由样式决定。样式没有显式渲染 `year-suffix` 时（如 elsevier-harvard），这里把后缀
-    补在第一个年份后面，避免同一作者同年的文献撞车。
-    """
-    suffix = entry.get("year-suffix")
-    if not suffix:
-        return segments
-    issued = (entry.get("issued") or {}).get("date-parts", [[None]])
-    year = str(issued[0][0]) if issued and issued[0] else ""
-    text = segments_text(segments)
-    if not year or f"{year}{suffix}" in text:
-        return segments
-    return replace_first(segments, year, f"{year}{suffix}")
 
 
 def separate_first_field(entry, number: int, *, number_prefix: str,

@@ -762,9 +762,10 @@ percentage above 100% will overflow (a warning, not a stop).
 | Chinese author-date bibliographies are grouped by language (Chinese, Japanese, Western, Russian, other), then sorted by code point rather than pinyin (for example: 吴, 周, 张, 王, 赵, 陈) | Reorder in Word if pinyin or stroke order is required, or use a numeric style. CSL itself does not define pinyin sorting; this is our collation choice, not an "impossible" boundary |
 | `left-margin` / `right-inline` drive the number column of numeric styles; other layouts flow inline | Adjust the layout in Word, or edit the style |
 
-A narrative citation accepts a **single `@key`** (`@a [p. 33]`); `[@a; @b]` is a parenthetical
-multi-reference citation, not a narrative one. That is the syntax definition, not a degraded
-fallback or a boundary.
+A narrative citation takes a **single `@key`** (optionally with a locator, `@a [p. 33]`) and puts
+the author outside the selected style's brackets (`(Smith, 2020)` → `Smith (2020)`); `[@a; @b]`
+remains a parenthetical multi-reference citation. Numeric styles, citations with nothing after the
+author (MLA without a locator), and layouts that do not put the author first stay parenthetical.
 
 **Per-entry language**: Chinese entries print 等 and Western entries print et al. in the same
 bibliography. The language comes from the entry's `language` / `langid` field (CSL-JSON:

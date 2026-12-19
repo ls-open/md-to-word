@@ -56,6 +56,10 @@ def test_unclosed_fence_does_not_cascade(tmp_path):
     assert unbalanced_math_issues(text) == []
     # 围栏闭合时该报的照样报——上面的空列表不能是"这个函数什么都不报"换来的
     assert math_comment_issues("行内：$a%b$"), "闭合公式里的裸 `%` 仍然要报"
+    # 金额（闭 `$` 后紧跟数字）与行内代码里的示例不是公式
+    assert math_comment_issues("成本为 $5（约占 20%）与 $10 两种。") == []
+    assert math_comment_issues("见 `$x=5%$` 示例。") == []
+    assert unbalanced_math_issues("见 `$a{b$` 示例。") == []
 
 
 def test_bibtex_accents_are_decoded():

@@ -3,9 +3,12 @@
 CSL 渲染由 `md_to_word.csl` 完成：引擎是项目自有源码，语义规则直接写在引擎方法中。
 BibTeX / CSL-JSON 先解析成条目（见 transform/bibtex.py），再交给引擎。
 
-已知限制：叙述式引用（`@key` 作句子主语）仍是一次保守改写——把作者-年份制的年份移进
-括号；数字制下与括号式相同。`[-@key]`（只出年份）走条目级的 suppress-author：照常渲染
-后去掉这次渲染出的作者段，数字制里与普通引用相同。这条限制写在文档里，不藏着。
+已知边界：叙述式引用（`@key` 作句子主语）只处理单条作者-年份引文，且样式本次渲染以
+作者开头：把渲染期捕获的作者段移到样式自己的 layout 括号外，括号内保留年份、定位符等
+其余部分。括号与分隔符都取自样式本身，所以全角/半角标点不需要逐样式特判。数字制
+（与括号式相同）、括号里除作者外没有内容（如无定位符的 MLA）、作者不在开头的样式
+保持括号式原样。`[-@key]`（只出年份）走条目级的 suppress-author：照常渲染后去掉这次
+渲染出的作者段，数字制里与普通引用相同。这条边界写在手册里，不藏着。
 
 分阶段：`csl/` 负责求值、排序、样式画像（`profile.py`）、消歧
 （`disambiguation.py`）、运行输出归一化（`output.py`，数字/年份折叠、标点、
@@ -37,7 +40,7 @@ from md_to_word.csl.output import (
     _as_narrative_segments, _collapse_numeric_segments,
     _expand_range, _join_dates, _merge_period_segments,
     _normalize_spaces_segments, _punctuation_in_quote_segments,
-    _strip_author_segments, _with_year_suffix_segments, separate_first_field,
+    _strip_author_segments, separate_first_field,
 )
 from md_to_word.csl.sort_policy import _language_group
 from md_to_word.csl.disambiguation import (
@@ -47,6 +50,7 @@ from md_to_word.csl.disambiguation import (
 from md_to_word.i18n import t
 
 from md_to_word.csl.model import (
+    AUTO_YEAR_SUFFIX,
     DISAMBIGUATE_KEYS as _DISAMBIGUATE_KEYS,
     FIRST_NAMES,
     SUBSTITUTE_NAME_PARTS,
@@ -207,6 +211,9 @@ class CitationEngine:
         self._needs_disambiguation = profile.needs_disambiguation
         self._cloner = StyleCloner(style_text, profile.et_al_use_first)
         self._layout = profile.layout
+        # 哪一节没有显式渲染 year-suffix，那一节的隐式后缀由引擎贴在 issued 年份后面
+        self._auto_citation_year_suffix = not profile.renders_citation_year_suffix
+        self._auto_bibliography_year_suffix = not profile.renders_bibliography_year_suffix
         self._variants: dict[str, Variant] = {}
         self._variant_cache: dict[tuple, str] = {}
         self._disambiguate_keys: set[str] = set()
@@ -350,7 +357,8 @@ class CitationEngine:
     def _variant(self, key: str) -> Variant:
         return self._variants.get(key, BASE)
 
-    def _render_group(self, requests: Sequence[CiteRequest]) -> list[tuple[str, dict]]:
+    def _render_group(self, requests: Sequence[CiteRequest],
+                      captured: list[str] | None = None) -> list[tuple[str, dict]]:
         """逐条渲染再按样式的布局合起来：这条路上消歧形态与 collapse 归我们自己管。
 
         CSL 的 `collapse="year"`：同一括号里作者部分相同的几条，年份并到一处
@@ -360,28 +368,41 @@ class CitationEngine:
         prefix, suffix, delimiter = self._layout
         ordered = self._sort_pairs(requests)
         pieces = []
+        # 叙述式单条引文进入消歧/补全名字分支时，调用方已把同一个列表挂到
+        # FIRST_NAMES 上等作者段。这里不能另起列表，否则渲染结束后外层拿不到作者，
+        # `@key` 会悄悄退回括号式。多条合引仍逐条捕获，不能共用第一位的作者。
+        shared_capture = captured if len(requests) == 1 else None
         for request in ordered:
-            text = self._render(
-                request.key, self._variant(request.key),
-                request.locator, request.prefix, request.label,
-                # Citation-number styles print no author, so there is nothing
-                # to suppress; forwarding the flag would take the manual group
-                # path and lose the layout's superscript on the brackets.
-                suppress_author=(
-                    request.suppress_author and not self._renders_citation_number
-                ),
+            suppress_author = (
+                request.suppress_author and not self._renders_citation_number
             )
+            # 捕获本次渲染出的作者段，collapse 归并时按作者切分而不是再在最终文本里
+            # 找年份（定位符恰好等于年份时，rfind 会把页码当成年份）。
+            captured = shared_capture if shared_capture is not None else []
+            names_token = FIRST_NAMES.set(captured) if not suppress_author else None
+            try:
+                text = self._render(
+                    request.key, self._variant(request.key),
+                    request.locator, request.prefix, request.label,
+                    # Citation-number styles print no author, so there is nothing
+                    # to suppress; forwarding the flag would take the manual group
+                    # path and lose the layout's superscript on the brackets.
+                    suppress_author=suppress_author,
+                )
+            finally:
+                if names_token is not None:
+                    FIRST_NAMES.reset(names_token)
             text = strip_prefix(text, prefix)
             text = strip_suffix(text, suffix)
-            pieces.append((request.key, text))
+            pieces.append((request.key, text, captured[0] if captured else ""))
 
         if not self._collapse:
-            body = join_segments([text for _key, text in pieces], delimiter)
+            body = join_segments([text for _key, text, _author in pieces], delimiter)
             return merge_segments([(prefix, {})] + body + [(suffix, {})])
 
         groups: list[dict] = []
-        for key, text in pieces:
-            names, date = self._split_author(key, text)
+        for key, text, author in pieces:
+            names, date = self._split_author(key, text, author)
             if names is None:
                 groups.append({"names": None, "segments": text, "dates": [text]})
                 continue
@@ -455,11 +476,22 @@ class CitationEngine:
         return merge_segments(
             [(prefix, {})] + body + [(suffix, {})])
 
-    def _split_author(self, key: str, segments: list[tuple[str, dict]]):
-        """把一条渲染好的引用拆成「作者部分」与「年份部分」，供 collapse 归并。"""
+    def _split_author(self, key: str, segments: list[tuple[str, dict]],
+                      author: str = ""):
+        """把一条渲染好的引用拆成「作者部分」与「年份部分」，供 collapse 归并。
+
+        优先按渲染期捕获的作者段切：作者之后（连同分隔符）归作者组，其余是日期与
+        定位符。捕获不到或样式不是作者开头时，退回按年份 token 从右找。
+        """
+        text = segments_text(segments)
+        if author and text.startswith(author):
+            rest = len(author)
+            while rest < len(text) and text[rest] in " \u00a0,;，；、:：":
+                rest += 1
+            if rest < len(text):
+                return slice_segments(segments, 0, rest), text[rest:]
         entry = self._by_key.get(key, {})
         year = str((entry.get("issued") or {}).get("date-parts", [[None]])[0][0])
-        text = segments_text(segments)
         if not year or year == "None":
             # 无年份条目印的是「n.d.」/「日期不详」这类术语，collapse 也得能按它归并
             # （`(Smith, n.d.-a, n.d.-b)`，与 citeproc-js 一致）。
@@ -534,15 +566,17 @@ class CitationEngine:
         bibliography.register(citation)
         names: list[str] = []
         token = FIRST_NAMES.set(names) if suppress_author else None
+        auto_token = AUTO_YEAR_SUFFIX.set(self._auto_citation_year_suffix)
         try:
             with self._disambiguation_context():
                 rendered = to_segments(bibliography.cite(citation, lambda item: item))
         finally:
+            AUTO_YEAR_SUFFIX.reset(auto_token)
             if token is not None:
                 FIRST_NAMES.reset(token)
         if suppress_author and names:
             rendered = _strip_author_segments(rendered, names[0])
-        return _with_year_suffix_segments(rendered, self._by_key.get(key, {}))
+        return rendered
 
     def _source_for(self, key: str, variant: Variant):
         """这条引用用的条目源；补首字母/展开全名的条目副本各建一次。"""
@@ -627,37 +661,52 @@ class CitationEngine:
         citation = Citation(items)
         # 先登记：文献表的成员与数字制编号都靠这一步，跟怎么渲染文内引用无关
         self._bibliography.register(citation)
-        with self._disambiguation_context():
-            # 样式没显式渲染 `year-suffix` 时，后缀由 `_render` 补；单条引用也必须走
-            # 这条路，否则同一份稿子里正文 `(Smith, 2020)`、文献表 `(2020a)`。
-            needs_suffix = any(
-                self._by_key.get(request.key, {}).get("year-suffix")
-                for request in requests
-            )
-            if self._collapse and len(requests) > 1 and not self._numeric:
-                segments = self._render_group(requests)
-            elif (
-                self._numeric_locator_delimiters
-                and len(requests) > 1
-                and any(request.locator for request in requests)
-                and not narrative
-            ):
-                segments = self._render_numeric_with_locators(requests)
-            elif (
-                needs_suffix
-                or any(
-                    not self._variant(request.key).plain
+        # 叙述式要从本次渲染里拿「作者段」：捕获的 <names> 输出与样式 layout 的括号
+        # 一起决定作者怎么移出括号，不解析最终文本猜标点。
+        narrative_names: list[str] = []
+        capture_names = narrative and len(requests) == 1
+        names_token = FIRST_NAMES.set(narrative_names) if capture_names else None
+        try:
+            with self._disambiguation_context():
+                # 样式没显式渲染 `year-suffix` 时，后缀由 `_render` 补；单条引用也必须走
+                # 这条路，否则同一份稿子里正文 `(Smith, 2020)`、文献表 `(2020a)`。
+                needs_suffix = any(
+                    self._by_key.get(request.key, {}).get("year-suffix")
                     for request in requests
                 )
-                or (
-                    not self._renders_citation_number
-                    and any(request.suppress_author for request in requests)
-                )
-            ):
-                segments = self._render_group(requests)
-            else:
-                segments = to_segments(
-                    self._bibliography.cite(citation, lambda item: item))
+                if self._collapse and len(requests) > 1 and not self._numeric:
+                    segments = self._render_group(
+                        requests,
+                        narrative_names if capture_names else None,
+                    )
+                elif (
+                    self._numeric_locator_delimiters
+                    and len(requests) > 1
+                    and any(request.locator for request in requests)
+                    and not narrative
+                ):
+                    segments = self._render_numeric_with_locators(requests)
+                elif (
+                    needs_suffix
+                    or any(
+                        not self._variant(request.key).plain
+                        for request in requests
+                    )
+                    or (
+                        not self._renders_citation_number
+                        and any(request.suppress_author for request in requests)
+                    )
+                ):
+                    segments = self._render_group(
+                        requests,
+                        narrative_names if capture_names else None,
+                    )
+                else:
+                    segments = to_segments(
+                        self._bibliography.cite(citation, lambda item: item))
+        finally:
+            if names_token is not None:
+                FIRST_NAMES.reset(names_token)
         if narrative:
             entry = (
                 self._by_key.get(requests[0].key, {})
@@ -665,7 +714,12 @@ class CitationEngine:
             )
             creators = entry.get("author") or entry.get("editor") or []
             and_word = "and" if self.citation_lang == "en" and len(creators) >= 2 else None
-            segments = _as_narrative_segments(segments, and_word=and_word)
+            prefix, suffix, _delimiter = self._layout
+            segments = _as_narrative_segments(
+                segments,
+                narrative_names[0] if narrative_names else "",
+                prefix=prefix, suffix=suffix, and_word=and_word,
+            )
         # 前缀/定位符里的数字不是引用编号：有它们时不合并，避免把 `see 2019, 2020`
         # 或页码 `1, 2, 3` 并成区间。
         has_extra = any(
@@ -725,7 +779,11 @@ class CitationEngine:
         ordered = self._ordered_items()
         items = [item for _key, item in ordered]
         if self._substitute is None:
-            rendered = [(entry, None, None) for entry in self._style.render_bibliography(items)]
+            auto_token = AUTO_YEAR_SUFFIX.set(self._auto_bibliography_year_suffix)
+            try:
+                rendered = [(entry, None, None) for entry in self._style.render_bibliography(items)]
+            finally:
+                AUTO_YEAR_SUFFIX.reset(auto_token)
         else:
             # 重复作者替换要按相邻两条判断，所以逐条渲染并收下 names 输出
             rendered = [self._render_entry_with_names(item) for item in items]
@@ -771,9 +829,11 @@ class CitationEngine:
         name_parts: list[list[str]] = []
         token = FIRST_NAMES.set(names)
         parts_token = SUBSTITUTE_NAME_PARTS.set(name_parts)
+        auto_token = AUTO_YEAR_SUFFIX.set(self._auto_bibliography_year_suffix)
         try:
             rendered = self._style.render_bibliography([item])
         finally:
+            AUTO_YEAR_SUFFIX.reset(auto_token)
             FIRST_NAMES.reset(token)
             SUBSTITUTE_NAME_PARTS.reset(parts_token)
         entry = rendered[0] if rendered else None
@@ -784,8 +844,7 @@ class CitationEngine:
         )
 
     def _finish_bibliography_entry(self, entry, key: str, number: int):
-        segments = _with_year_suffix_segments(
-            self._separate_first_field(entry, number), self._by_key.get(key, {}))
+        segments = self._separate_first_field(entry, number)
         return self._finish(segments)
 
     def bibliography(self) -> list[str]:

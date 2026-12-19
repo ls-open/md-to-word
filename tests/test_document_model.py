@@ -171,6 +171,51 @@ def test_footnote_definitions_are_collected() -> None:
     assert doc.footnotes and doc.footnotes[0].label == "1"
 
 
+def test_plain_ranges_and_powers_are_not_sub_or_sup() -> None:
+    """`20~30` 范围与 `O(n^2)` 不是上下标：纯文本不能被跨句配对吞掉。"""
+    for text in ("反应温度 20~30 ℃，时间 1~2 h。", "其中 O(n^2) 与 O(n^3) 两种复杂度。"):
+        nodes = parse_inlines(text)
+        assert [type(n).__name__ for n in nodes] == ["Text"], (text, nodes)
+        assert nodes[0].value == text
+
+
+def test_currency_dollars_are_not_inline_math() -> None:
+    nodes = parse_inlines("成本为 $5–$10，另见 $5（约占 20%）与 $10 两种。")
+    assert all(type(n).__name__ == "Text" for n in nodes), nodes
+
+
+def test_inline_math_accepts_trailing_escaped_backslash_and_inner_escaped_dollar() -> None:
+    assert parse_inlines(r"$a\\$")[0].latex == r"a\\"
+    assert parse_inlines(r"$a+b\\$")[0].latex == r"a+b\\"
+    assert parse_inlines(r"$a\$b$")[0].latex == r"a\$b"
+    assert parse_inlines("$x$")[0].latex == "x"
+
+
+def test_narrative_locator_keeps_footnote_and_does_not_duplicate_inner_markup() -> None:
+    [_, citation, footnote, *_] = parse_inlines(
+        "As @smith2020[^1] showed.", citation_keys={"smith2020"})
+    assert isinstance(citation, Citation) and citation.items[0].locator == ""
+    assert type(footnote).__name__ == "FootnoteRef"
+
+    [_, loc_cite, text, math, tail, *_] = parse_inlines(
+        "As @smith2020 [p. $3$] showed.", citation_keys={"smith2020"})
+    assert isinstance(loc_cite, Citation) and loc_cite.items[0].locator == ""
+    assert "".join(getattr(n, "value", "") for n in (text, tail)) == " [p. ] showed."
+    assert len(parse_inlines("As @smith2020 [p. $3$] showed.", citation_keys={"smith2020"})) == 5
+    assert type(math).__name__ == "Math"
+
+
+def test_escaped_dollar_inside_table_math_keeps_cell_columns() -> None:
+    doc = read_markdown(
+        "| 指标 | 金额 | 说明 |\n"
+        "|------|------|------|\n"
+        "| 收入 | $\\$5$ | 含税 |\n"
+    )
+    money = doc.blocks[0]
+    assert len(money.rows[0]) == 3
+    assert any(type(n).__name__ == "Math" for n in money.rows[0][1])
+
+
 @pytest.mark.parametrize("demo", ["00_quickstart/hello", "01_chinese_thesis/thesis_sample", "02_modern_report/report_sample"])
 def test_demo_documents_are_fully_expressible(demo: str) -> None:
     """模型必须能完整装下现有样例：不能有「读进来就丢」的内容。"""

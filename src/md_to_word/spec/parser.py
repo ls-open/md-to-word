@@ -986,7 +986,12 @@ def _parse_format(text: str, lang: Optional[str]) -> TemplateSpec:
         if not line or line.startswith("#"):
             continue
 
-        parts = line.split("：", 1) if "：" in line else line.split(":", 1)
+        colon = [i for i in (line.find(":"), line.find("：")) if i >= 0]
+        if colon:
+            cut = min(colon)
+            parts = [line[:cut], line[cut + 1:]]
+        else:
+            parts = [line]
         if len(parts) != 2:
             if english:
                 raise ValueError(

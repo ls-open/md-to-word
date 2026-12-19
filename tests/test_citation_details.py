@@ -1190,6 +1190,18 @@ def test_single_quoted_style_attributes_are_read(tmp_path: Path) -> None:
     assert _text(engine, ("a", ""), ("b", "")) == "(Smith, 2020, 2021)"
 
 
+def test_collapse_splits_by_rendered_author_not_year_token() -> None:
+    """定位符恰好等于年份时，collapse 仍按作者归并，不把页码当成年份切分。"""
+    bib = (
+        "@article{a, author={Smith, John}, title={A}, journal={J}, year={2020}}\n"
+        "@article{b, author={Smith, John}, title={B}, journal={J}, year={2021}}\n"
+    )
+    engine = CitationEngine(bib, CSL / "apa.csl", lang="en")
+    engine.reserve(["a", "b"])
+    assert _text(engine, ("a", "2020"), ("b", "")) == "(Smith, 2020, p. 2020, 2021)"
+    assert _text(engine, ("a", "42"), ("b", "")) == "(Smith, 2020, p. 42, 2021)"
+
+
 def test_style_affix_spaces_do_not_double_or_precede_punctuation() -> None:
     """`suffix=" "` 遇上空子元素会留下 `Self-published .` 或双空格。"""
     bib = (
@@ -1831,3 +1843,187 @@ def test_iso_numeric_uses_after_collapse_delimiter_for_locator_cites() -> None:
         ("b", "", "", "page", False),
     ).replace(" ", " ")
     assert one == "(1, p. 3, 2)", one
+
+
+_FULLWIDTH_STYLE = """<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text"
+       version="1.0" default-locale="zh-CN">
+  <info><title>全角作者年份</title><id>http://example.com/fullwidth</id>
+    <updated>2024-01-01T00:00:00+00:00</updated>
+    <category citation-format="author-date"/></info>
+  <macro name="author">
+    <names variable="author"><name name-as-sort-order="first"/>
+      <substitute><names variable="editor"/><text variable="title"/></substitute>
+    </names>
+  </macro>
+  <macro name="issued">
+    <choose>
+      <if variable="issued"><date variable="issued"><date-part name="year"/></date></if>
+      <else><text term="no date" form="short"/></else>
+    </choose>
+  </macro>
+  <citation disambiguate-add-year-suffix="true" collapse="year">
+    <layout prefix="（" suffix="）" delimiter="；">
+      <group delimiter="，">
+        <text macro="author"/>
+        <group delimiter="："><text macro="issued"/><text variable="locator"/></group>
+      </group>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout suffix="。"><group delimiter="，">
+      <text macro="author"/><text variable="title"/><text macro="issued"/>
+    </group></layout>
+  </bibliography>
+</style>"""
+
+
+def test_fullwidth_narrative_citation_follows_the_style_layout(tmp_path: Path) -> None:
+    """外部全角作者-年份样式：叙述式由本次渲染的作者段与样式括号拼出，不靠正则猜标点。"""
+    style = tmp_path / "fullwidth.csl"
+    style.write_text(_FULLWIDTH_STYLE, encoding="utf-8")
+    bib = """
+@article{zhang2020, author={张三}, title={社会分层研究}, journal={社会学研究}, year={2020}}
+@article{li2021, author={李四}, title={另一篇}, journal={社会学研究}, year={2021}}
+@book{nodate, author={王五}, title={无日期书}}
+"""
+    engine = CitationEngine(bib, style, lang="zh")
+    engine.reserve(["zhang2020", "li2021", "nodate"])
+
+    def cite(*pairs: tuple, narrative: bool = False) -> str:
+        return "".join(t for t, _ in engine.cite(list(pairs), narrative=narrative))
+
+    assert cite(("zhang2020", "")) == "（张三，2020）"
+    assert cite(("zhang2020", ""), narrative=True) == "张三（2020）"
+    assert cite(("zhang2020", "34"), narrative=True) == "张三（2020：34）"
+    assert cite(("nodate", ""), narrative=True) == "王五（不详）"
+    # 括号式多篇合引、`[-@key]` 只出年份仍是原样
+    assert cite(("zhang2020", ""), ("li2021", "")) == "（张三，2020；李四，2021）"
+    assert cite(("zhang2020", "", "", "page", True)) == "（2020）"
+    # 文献表全角句末标点不叠加
+    assert "".join(t for t, _ in engine.bibliography_segments()[0][1]) == (
+        "张三，社会分层研究，2020。")
+
+
+def test_narrative_keeps_builtin_and_bounded_behaviour() -> None:
+    """内置 APA 叙述式不变；数字制、无定位符的 MLA 与无作者的引文原样返回。"""
+    engine = _apa()
+    engine.reserve(["adams2019", "wang2020"])
+    assert "".join(t for t, _ in engine.cite(
+        [("adams2019", "")], narrative=True)) == "Adams and Cole (2019)"
+    assert "".join(t for t, _ in engine.cite(
+        [("adams2019", "33")], narrative=True)) == "Adams and Cole (2019, p. 33)"
+
+    numeric = CitationEngine(BIB, CSL / "ieee.csl", lang="en")
+    numeric.reserve(["adams2019"])
+    assert "".join(t for t, _ in numeric.cite(
+        [("adams2019", "")], narrative=True)) == "[1]"
+
+    mla = CitationEngine(BIB, CSL / "modern-language-association.csl", lang="en")
+    mla.reserve(["adams2019"])
+    assert "".join(t for t, _ in mla.cite(
+        [("adams2019", "")], narrative=True)) == "(Adams and Cole)"
+    assert "".join(t for t, _ in mla.cite(
+        [("adams2019", "33")], narrative=True)) == "Adams and Cole (33)"
+
+
+def test_narrative_keeps_its_author_on_the_disambiguation_path() -> None:
+    """单条引文因同年后缀或同姓补名字进入分组渲染时，仍要拿到本次作者段。
+
+    普通单条走另一条渲染路径，只测唯一作者会漏掉这里：未捕获到作者后，
+    `@a` 会静默退回 `(J. Smith, 2020a)`，而括号式与多条合引本身没有错。
+    """
+    bib = """
+@article{a, author={Smith, John}, title={Alpha}, journal={J}, year={2020}}
+@article{b, author={Smith, John}, title={Beta}, journal={J}, year={2020}}
+@article{c, author={Smith, Jane}, title={Gamma}, journal={J}, year={2021}}
+@article{u, author={Unique, Una}, title={Solo}, journal={J}, year={2020}}
+"""
+    expected = {
+        "apa.csl": {
+            "a": "J. Smith (2020a)",
+            "b": "J. Smith (2020b)",
+            "c": "J. Smith (2021)",
+            "u": "Unique (2020)",
+        },
+        "chicago-author-date.csl": {"a": "John Smith (2020a)"},
+        "elsevier-harvard.csl": {"a": "Smith (2020a)"},
+        "chinese-gb7714-2015-author-date.csl": {"a": "Smith J (2020a)"},
+    }
+    for style, want in expected.items():
+        engine = CitationEngine(bib, CSL / style, lang="en")
+        engine.reserve(["a", "b", "c", "u"])
+        for key, text in want.items():
+            got = "".join(t for t, _ in engine.cite(
+                [(key, "")], narrative=True))
+            assert got == text, (style, key, got)
+
+        # 括号式和同组折叠保持原样；定位符与年份后缀要一起进括号。
+        assert "".join(t for t, _ in engine.cite([("a", "")])) == (
+            "(J. Smith, 2020a)" if style == "apa.csl" else
+            "(John Smith 2020a)" if style == "chicago-author-date.csl" else
+            "(Smith, 2020a)" if style == "elsevier-harvard.csl" else
+            "(Smith J, 2020a)")
+        if style == "apa.csl":
+            assert "".join(t for t, _ in engine.cite(
+                [("a", "33")], narrative=True)) == "J. Smith (2020a, p. 33)"
+            assert "".join(t for t, _ in engine.cite(
+                [("a", ""), ("b", "")])) == "(J. Smith, 2020a, 2020b)"
+
+
+def test_implicit_year_suffix_follows_the_rendered_issued_year() -> None:
+    """隐式年份后缀贴在 issued 实际渲染出的年份后，不碰题名或作者名里的同形数字。"""
+    bib = """
+@book{c1, title={2020 Vision}, publisher={P}, year={2020}}
+@book{c2, title={2020 Vision}, publisher={P}, year={2020}}
+@article{o1, author={{2020 Research Group}}, title={Alpha}, journal={J}, year={2020}}
+@article{o2, author={{2020 Research Group}}, title={Beta}, journal={J}, year={2020}}
+"""
+    for style in ("elsevier-harvard.csl", "springer-basic-author-date.csl",
+                  "iso690-author-date-en.csl"):
+        engine = CitationEngine(bib, CSL / style, lang="en")
+        keys = ["c1", "c2", "o1", "o2"]
+        engine.reserve(keys)
+        cites = {k: _text(engine, (k, "")) for k in keys}
+        bibs = {
+            key: "".join(t for t, _ in segs)
+            for key, segs in engine.bibliography_segments()
+        }
+        for k in keys:
+            assert "2020a " not in cites[k][:12], (style, k, cites[k])
+            assert "2020a Vision" not in cites[k], (style, k, cites[k])
+            assert "2020a Research Group" not in cites[k], (style, k, cites[k])
+            assert "2020a Vision" not in bibs[k], (style, k, bibs[k])
+            assert "2020a Research Group" not in bibs[k], (style, k, bibs[k])
+        assert "2020a" in cites["c1"] and "2020b" in cites["c2"], (style, cites)
+        assert "2020a" in cites["o1"] and "2020b" in cites["o2"], (style, cites)
+
+
+def test_narrative_conversion_keeps_conservative_boundaries() -> None:
+    """无括号 layout、作者不在开头时原样返回；机构名自带的 `&` 不被换掉。"""
+    from md_to_word.csl.output import _as_narrative_segments
+
+    plain = [("Smith, 2020", {})]
+    assert _as_narrative_segments(plain, "Smith", prefix="", suffix="") == plain
+    assert _as_narrative_segments(plain, "Smith", prefix="(", suffix="") == plain
+    prefixed = [("(see Smith, 2020)", {})]
+    assert _as_narrative_segments(prefixed, "Smith", prefix="(", suffix=")") == prefixed
+    assert _as_narrative_segments(
+        [("(Procter & Gamble & Smith, 2020)", {})],
+        "Procter & Gamble & Smith", prefix="(", suffix=")", and_word="and",
+    ) == [("Procter & Gamble and Smith (2020)", {})]
+
+
+def test_fullwidth_punctuation_in_output_normalization() -> None:
+    from md_to_word.csl.output import (
+        _merge_period_segments,
+        _normalize_spaces_segments,
+        _strip_author_segments,
+    )
+
+    # 正文 [-@key] 只出年份：全角逗号/分号一并吞掉
+    assert _strip_author_segments([("（张三，2020）", {})], "张三") == [("（2020）", {})]
+    # 参考文献表：中文全角终止标点后不再补句点；全角标点前不留 ASCII 空格
+    assert _merge_period_segments([("标题吗？.", {})]) == [("标题吗？", {})]
+    assert _merge_period_segments([("标题！", {}), (".", {})]) == [("标题！", {})]
+    assert _merge_period_segments([("《标题？》", {}), ("。", {})]) == [("《标题？》", {})]
+    assert _normalize_spaces_segments([("张三 ，2020 。", {})]) == [("张三，2020。", {})]

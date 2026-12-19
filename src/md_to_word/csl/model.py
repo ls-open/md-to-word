@@ -127,6 +127,16 @@ SUBSTITUTE_NAME_PARTS: ContextVar[list[list[str]] | None] = ContextVar(
 # `display="block"` 只在文献表里有意义；正文引用不受影响。
 BLOCK_MODE: ContextVar[bool] = ContextVar("md2word_block_mode", default=False)
 
+# 样式没有显式渲染 `year-suffix` 时，由引擎把后缀贴在 issued 日期实际渲染出的
+# 年份后面（CSL 的默认位置）。前一个 ContextVar 由引文编排层打开；后一个只在一次
+# `Date` 渲染期间携带本轮要贴的后缀，由第一个 year date-part 取走。
+AUTO_YEAR_SUFFIX: ContextVar[bool] = ContextVar(
+    "md2word_auto_year_suffix", default=False
+)
+_PENDING_YEAR_SUFFIX: ContextVar[str | None] = ContextVar(
+    "md2word_pending_year_suffix", default=None
+)
+
 
 class Block(MixedString):
     """由 `display="block"` 元素渲染出的值：父级在它前后断行。"""
@@ -1034,6 +1044,7 @@ class Layout(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
             layout.repressed = {}
             prefix = item.get('prefix', '')
             suffix = item.get('suffix', '')
+            pending_token = _PENDING_YEAR_SUFFIX.set(_auto_year_suffix(item))
             try:
                 output = layout.render_children(item)
                 if output is not None:
@@ -1042,6 +1053,8 @@ class Layout(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
                     self.getparent().cites.append(item)
             except VariableError:
                 pass
+            finally:
+                _PENDING_YEAR_SUFFIX.reset(pending_token)
         for item in bad_cites:
             callback_value = callback(item)
             out.append(callback_value or f'{item.key}?')
@@ -1058,12 +1071,24 @@ class Layout(CitationStylesElement, Parent, Formatted, Affixed, Delimited):
             for item in citation_items:
                 layout = layout_for(item) if layout_for else self
                 layout.repressed = {}
-                text = layout.format(layout.wrap(layout.render_children(item)))
+                pending_token = _PENDING_YEAR_SUFFIX.set(_auto_year_suffix(item))
+                try:
+                    text = layout.format(layout.wrap(layout.render_children(item)))
+                finally:
+                    _PENDING_YEAR_SUFFIX.reset(pending_token)
                 if text is not None:
                     output_items.append(text)
         finally:
             BLOCK_MODE.reset(token)
         return output_items
+
+
+def _auto_year_suffix(item) -> str | None:
+    """当前条目要由引擎贴上的年份后缀；样式已显式渲染时 AUTO_YEAR_SUFFIX 为假。"""
+    if not AUTO_YEAR_SUFFIX.get():
+        return None
+    value = item.reference.get('year_suffix')
+    return str(value) if value else None
 
 
 class FormatNumber:
@@ -1465,6 +1490,10 @@ class Date_Part(CitationStylesElement, Formatted, Affixed, TextCased,
                     text += context.get_single_term(name='ad')
             elif form == 'short':
                 text = str(date.year)[-2:]
+            pending = _PENDING_YEAR_SUFFIX.get()
+            if pending and text:
+                text = f"{text}{pending}"
+                _PENDING_YEAR_SUFFIX.set(None)
 
         return text
 
