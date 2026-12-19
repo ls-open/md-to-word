@@ -1,0 +1,36 @@
+name: 功能建议
+description: 提出新的使用场景，或者现有功能用起来不够顺手的地方
+body:
+  - type: markdown
+    attributes:
+      value: |
+        说说你想解决什么问题就行，不需要先想好怎么实现。
+
+        如有需要，可以把脱敏后的样例、格式要求或截图拖到下面的输入框里。请先移除论文正文、姓名、单位等不方便公开的信息。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 在什么场景下遇到了什么不方便，希望达到什么效果。
+      placeholder: 例如：学院模板里的某种页眉写法反推后没有被识别，希望导出时能保留。
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 现在怎么绕过（选填）
+      description: 目前是手工在 Word 里调整、拆成别的写法，还是暂时没有办法。
+      placeholder: 没有可以留空。
+    validations:
+      required: false
+
+  - type: textarea
+    id: samples
+    attributes:
+      label: 样例或补充（选填）
+      description: 脱敏后的稿件片段、格式文件、模板或截图都可以直接拖到这里。
+      placeholder: 没有可以留空。
+    validations:
+      required: false
