@@ -20,6 +20,8 @@ jobs:
             python: "3.12"
           - os: ubuntu-latest
             python: "3.13"
+          - os: ubuntu-latest
+            python: "3.14"
           - os: macos-latest
             python: "3.12"
           # 目标用户大多在 Windows 上。核心路径没有任何平台分支（只有 `--pdf`
