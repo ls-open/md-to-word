@@ -18,6 +18,11 @@ import tempfile
 from pathlib import Path
 from typing import Annotated, Any
 
+try:
+    from typing_extensions import TypedDict
+except ImportError:  # 基础安装没有 mcp/pydantic 时，模块仍可导入并给出安装提示
+    from typing import TypedDict
+
 import md_to_word
 from md_to_word.config import (
     resolve_preset_path,
@@ -44,6 +49,119 @@ except ImportError:
 
 class McpInputError(ValueError):
     """调用方传入了无效参数：是工具用法错误，不是服务端内部异常。"""
+
+
+class DiagnosticItem(TypedDict):
+    """一条结构化诊断；键集固定，空值也保留。"""
+
+    severity: str
+    code: str
+    message: str
+    file: str | None
+    line: int | None
+
+
+class CompileResult(TypedDict):
+    """`compile_markdown` 的返回结构。"""
+
+    success: bool
+    returncode: int
+    output_docx: str | None
+    output_pdf: str | None
+    pdf_skip_reason: str | None
+    file_size_bytes: int | None
+    format_source: str
+    notice: str
+    messages: list[str]
+    warnings: list[str]
+    errors: list[str]
+    diagnostics: list[DiagnosticItem]
+    lang: str
+    doc_lang: str
+
+
+class ValidateResult(TypedDict):
+    """`validate_manuscript` 的返回结构。"""
+
+    valid: bool
+    errors: list[str]
+    warnings: list[str]
+    diagnostics: list[DiagnosticItem]
+    format_source: str
+    lang: str
+    doc_lang: str
+
+
+class ExtractResult(TypedDict):
+    """`extract_format_from_docx` 的返回结构。"""
+
+    success: bool
+    format_text: str | None
+    output_format: str | None
+    errors: list[str]
+
+
+class InspectBaseResult(TypedDict):
+    """`inspect_base_template` 的返回结构。"""
+
+    ok: bool
+    path: str
+    section_count: int | None
+    sections: list[str]
+    blocking: list[str]
+    notes: list[str]
+    compat_mode: str | None
+    mirror_margins: bool | None
+    punctuation_compression: str | None
+    odd_even_headers: bool | None
+    proofing_language: str | None
+
+
+class PresetItem(TypedDict):
+    """`list_presets` 返回的单个预设。"""
+
+    name: str
+    target: str
+    description: str
+    id: str
+    path: str
+    sha256: str
+    available_on_disk: bool
+
+
+class ContractPreset(TypedDict):
+    """契约里的预设指纹条目。"""
+
+    id: str
+    path: str
+    sha256: str
+    default_for: list[str]
+
+
+class StylePair(TypedDict):
+    """一个样式的中英文正典名。"""
+
+    style: str
+    zh: str
+    en: str
+
+
+class ContractResult(TypedDict):
+    """`get_contract` 的返回结构。"""
+
+    version: str
+    lang: str
+    guides: dict[str, str]
+    manuals: dict[str, str]
+    presets: list[ContractPreset]
+    styles: list[StylePair]
+    yaml_keys: list[str]
+    block_markers: list[str]
+    style_line_prefix: str
+    figure_formats: list[str]
+    exit_codes: dict[str, str]
+    json_keys: list[str]
+
 
 PRESET_METADATA: dict[str, dict[str, Any]] = {
     "zh-academic": {
@@ -326,7 +444,7 @@ def create_mcp_server() -> Any:
             "Strip identifying file metadata from the final .docx: author, company, custom "
             "properties, thumbnail and comment authors. Body, cover and header text are not anonymised."
         ))] = False,
-    ) -> dict[str, Any]:
+    ) -> CompileResult:
         """Compile Markdown into a Word (.docx) document.
 
         Args:
@@ -528,7 +646,7 @@ def create_mcp_server() -> Any:
             "Message language, 'zh' or 'en'; auto-detected from the manuscript when omitted. "
             "Does not change the manuscript language or default preset."
         ))] = None,
-    ) -> dict[str, Any]:
+    ) -> ValidateResult:
         """Check whether a Markdown manuscript conforms to the declared format.
 
         Args:
@@ -662,7 +780,7 @@ def create_mcp_server() -> Any:
     def get_contract(lang: Annotated[str, Field(description=(
         "Language for exit-code descriptions and the returned lang: 'zh' (default) or 'en'. "
         "Any other value falls back to 'zh'; contract keys and style names are unchanged."
-    ))] = "zh") -> dict[str, Any]:
+    ))] = "zh") -> ContractResult:
         """Same payload as `md-to-word --contract --json`."""
         return contract_payload(lang if lang in ("zh", "en") else "zh")
 
@@ -695,7 +813,7 @@ def create_mcp_server() -> Any:
             "Language for draft notes, messages and matched style names: 'zh' (default) or 'en'. "
             "Format keywords keep the canonical Chinese vocabulary; other values use Chinese."
         ))] = "zh",
-    ) -> dict[str, Any]:
+    ) -> ExtractResult:
         """Extract a draft format file from a reference .docx."""
         try:
             text = extract_spec_from_docx(docx_path, output_path, lang)
@@ -704,6 +822,7 @@ def create_mcp_server() -> Any:
                 "format_text": text,
                 "output_format": str(Path(output_path).expanduser().resolve())
                 if output_path else None,
+                "errors": [],
             }
         except Exception as exc:
             logger.exception("Format extraction failed: %s", exc)
@@ -734,7 +853,7 @@ def create_mcp_server() -> Any:
             "Message language for blocking findings and notes: 'zh' (default when omitted) or 'en'. "
             "Any other value falls back to Chinese."
         ))] = None,
-    ) -> dict[str, Any]:
+    ) -> InspectBaseResult:
         """Return readability, section count, settings and outline for a base template."""
         from md_to_word.template.base_inject import (
             BODY_COMPAT_MODE,
@@ -812,7 +931,7 @@ def create_mcp_server() -> Any:
         "Display language for preset names and targets: 'zh' (default when omitted) or 'en'. "
         "It does not filter results: every preset on disk is returned in both cases with the same "
         "id, path and sha256. Other values fall back to Chinese."
-    ))] = None) -> list[dict[str, Any]]:
+    ))] = None) -> list[PresetItem]:
         """List the presets that actually exist, with their fingerprints.
 
         The preset directory is the only source of the list; `PRESET_METADATA` adds a

@@ -105,6 +105,66 @@ def test_mcp_list_presets():
     asyncio.run(_run())
 
 
+def test_mcp_tools_publish_concrete_output_schemas():
+    """结构化返回值要把字段写进 outputSchema，不能只给一个宽泛 object。"""
+    expected_fields = {
+        "compile_markdown": {
+            "success", "returncode", "output_docx", "output_pdf",
+            "pdf_skip_reason", "file_size_bytes", "format_source", "notice",
+            "messages", "warnings", "errors", "diagnostics", "lang", "doc_lang",
+        },
+        "validate_manuscript": {
+            "valid", "errors", "warnings", "diagnostics",
+            "format_source", "lang", "doc_lang",
+        },
+        "get_contract": {
+            "version", "lang", "guides", "manuals", "presets", "styles",
+            "yaml_keys", "block_markers", "style_line_prefix", "figure_formats",
+            "exit_codes", "json_keys",
+        },
+        "extract_format_from_docx": {
+            "success", "format_text", "output_format", "errors",
+        },
+        "inspect_base_template": {
+            "ok", "path", "section_count", "sections", "blocking", "notes",
+            "compat_mode", "mirror_margins", "punctuation_compression",
+            "odd_even_headers", "proofing_language",
+        },
+    }
+
+    async def _run():
+        server = create_mcp_server()
+        tools = {tool.name: tool for tool in await server.list_tools()}
+
+        for name, fields in expected_fields.items():
+            schema = tools[name].output_schema
+            assert schema is not None, f"{name} 缺 outputSchema"
+            assert set(schema.get("properties", {})) == fields, name
+
+        # 成功和失败返回同一组键，调用方不必猜 errors 在不在。
+        assert "errors" in tools["extract_format_from_docx"].output_schema["required"]
+
+        # 诊断与嵌套条目也要有具体字段，而不是 additionalProperties: true。
+        diagnostics = tools["compile_markdown"].output_schema["$defs"]["DiagnosticItem"]
+        assert set(diagnostics["properties"]) == {
+            "severity", "code", "message", "file", "line",
+        }
+        contract_defs = tools["get_contract"].output_schema["$defs"]
+        assert set(contract_defs["ContractPreset"]["properties"]) == {
+            "id", "path", "sha256", "default_for",
+        }
+        assert set(contract_defs["StylePair"]["properties"]) == {"style", "zh", "en"}
+
+        presets_schema = tools["list_presets"].output_schema
+        result = presets_schema["properties"]["result"]
+        assert result["items"]["$ref"] == "#/$defs/PresetItem"
+        assert set(presets_schema["$defs"]["PresetItem"]["properties"]) == {
+            "name", "target", "description", "id", "path", "sha256",
+            "available_on_disk",
+        }
+    asyncio.run(_run())
+
+
 def test_mcp_get_contract():
     async def _run():
         server = create_mcp_server()
