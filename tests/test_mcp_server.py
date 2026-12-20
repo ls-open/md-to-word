@@ -38,6 +38,58 @@ def test_mcp_server_initialization():
     asyncio.run(_run())
 
 
+def test_mcp_tools_declare_annotations_and_parameter_descriptions():
+    """tools/list 本身要能读懂：行为标注齐全，每个参数都有 schema 说明。
+
+    Glama 等目录只读工具定义，不看 SKILL 和手册；docstring 里的 Args 不进 JSON Schema，
+    所以这里直接对运行时 tools/list 断言，防止元数据再次只剩源码注释。
+    """
+    expected_annotations = {
+        "compile_markdown": (False, True, False),
+        "validate_manuscript": (True, False, True),
+        "get_guide": (True, False, True),
+        "get_manual": (True, False, True),
+        "get_contract": (True, False, True),
+        "extract_format_from_docx": (False, True, True),
+        "inspect_base_template": (True, False, True),
+        "list_presets": (True, False, True),
+        "inspect_preset": (True, False, True),
+    }
+
+    async def _run():
+        server = create_mcp_server()
+        tools = {tool.name: tool for tool in await server.list_tools()}
+        assert set(tools) == set(expected_annotations)
+
+        for name, (read_only, destructive, idempotent) in expected_annotations.items():
+            tool = tools[name]
+            assert tool.annotations is not None, f"{name} 缺 annotations"
+            assert tool.annotations.read_only_hint is read_only, name
+            assert tool.annotations.destructive_hint is destructive, name
+            assert tool.annotations.idempotent_hint is idempotent, name
+            assert tool.annotations.open_world_hint is False, name
+            for prop, spec in tool.input_schema.get("properties", {}).items():
+                assert spec.get("description"), f"{name}.{prop} 缺参数说明"
+
+        inspect = tools["inspect_preset"]
+        assert "read-only" in inspect.description.lower()
+        assert "ToolError" in inspect.description
+        assert "ToolError" in inspect.input_schema["properties"]["preset"]["description"]
+
+        validate = tools["validate_manuscript"]
+        assert "read-only" in validate.description.lower()
+        assert "valid=false" in validate.description
+
+        presets = tools["list_presets"]
+        lang = presets.input_schema["properties"]["lang"]["description"]
+        assert "filter" in lang.lower() and "same id" in lang
+
+        extract = tools["extract_format_from_docx"]
+        output = extract.input_schema["properties"]["output_path"]["description"]
+        assert "no file is written" in output and "replacing" in output
+    asyncio.run(_run())
+
+
 def test_mcp_list_presets():
     async def _run():
         server = create_mcp_server()

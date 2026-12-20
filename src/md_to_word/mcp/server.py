@@ -16,7 +16,7 @@ import re
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import md_to_word
 from md_to_word.config import (
@@ -33,9 +33,13 @@ logger = logging.getLogger("md_to_word.mcp")
 try:
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
+    from mcp.types import ToolAnnotations
+    from pydantic import Field
 except ImportError:
     MCPServer = None
     ToolError = ValueError  # type: ignore[assignment,misc]
+    ToolAnnotations = None  # type: ignore[assignment,misc]
+    Field = None  # type: ignore[assignment,misc]
 
 
 class McpInputError(ValueError):
@@ -232,6 +236,27 @@ def create_mcp_server() -> Any:
         website_url="https://ls-open.github.io/md-to-word/",
     )
 
+    # 工具标注是给客户端的副作用提示。读工具都只读、幂等、不访问外部世界；
+    # 两个写工具会替换显式指定的已有输出，所以 destructive_hint 必须为真。
+    read_only = ToolAnnotations(
+        read_only_hint=True,
+        destructive_hint=False,
+        idempotent_hint=True,
+        open_world_hint=False,
+    )
+    compile_annotations = ToolAnnotations(
+        read_only_hint=False,
+        destructive_hint=True,
+        idempotent_hint=False,
+        open_world_hint=False,
+    )
+    extract_annotations = ToolAnnotations(
+        read_only_hint=False,
+        destructive_hint=True,
+        idempotent_hint=True,
+        open_world_hint=False,
+    )
+
     # ------------------------------------------------------------------
     # Tools
     # ------------------------------------------------------------------
@@ -240,26 +265,67 @@ def create_mcp_server() -> Any:
         name="compile_markdown",
         title="Compile Markdown to Word (.docx)",
         description=(
-            "Compile Markdown into a Word (.docx) document. "
+            "Compile Markdown into a Word (.docx) document, writing the file to `output_path` or a "
+            "computed path. "
             "Ensure structures beyond standard Markdown (e.g. captions, TOC, page breaks, abstract, "
             "math blocks) follow the contract in get_guide. Uses the provided format file, or defaults "
             "to a built-in preset. With `base_template`, use exactly one of `keep_until` (cut after "
             "the named paragraph) or `cover_sections` (keep N whole sections); compatibility mode, "
             "mirror margins, punctuation compression and odd/even headers must match the format, or "
-            "the export is refused."
+            "the export is refused. An explicit `output_path` is replaced if it already exists; "
+            "omitting it avoids overwriting a neighbouring file. `generate_pdf` additionally renders "
+            "a PDF beside the .docx through Word on macOS."
         ),
+        annotations=compile_annotations,
     )
     def compile_markdown(
-        markdown: str,
-        output_path: str | None = None,
-        format: str | None = None,
-        preset: str | None = None,
-        generate_pdf: bool = False,
-        lang: str | None = None,
-        base_template: str | None = None,
-        cover_sections: int = 0,
-        keep_until: str = "",
-        blind_review: bool = False,
+        markdown: Annotated[str, Field(description=(
+            "Markdown manuscript as raw text, or a path to an existing .md file. Pass the path "
+            "when the manuscript uses relative bibliography:, csl: or image paths; raw text is "
+            "compiled from a temporary directory and cannot resolve them."
+        ))],
+        output_path: Annotated[str | None, Field(description=(
+            "Target .docx path; it must end in .docx. An existing file at this path is replaced. "
+            "If omitted, a file input is written beside the manuscript without overwriting an "
+            "existing file (.out.docx is used on collision), while raw text is written to a new "
+            "temporary .docx whose path is returned."
+        ))] = None,
+        format: Annotated[str | None, Field(description=(
+            "Format file path or raw format.txt content. A preset id such as 'zh-academic' is "
+            "rejected here; pass it as preset. Cannot be combined with preset."
+        ))] = None,
+        preset: Annotated[str | None, Field(description=(
+            "Built-in preset id from list_presets, for example 'zh-academic'. Used only when "
+            "format is absent; cannot be combined with format."
+        ))] = None,
+        generate_pdf: Annotated[bool, Field(description=(
+            "Also render a PDF beside the .docx through Microsoft Word on macOS. If rendering "
+            "fails, the .docx is kept, returncode is 3 and pdf_skip_reason explains why."
+        ))] = False,
+        lang: Annotated[str | None, Field(description=(
+            "Message language, 'zh' or 'en'; auto-detected from the manuscript when omitted. "
+            "Does not change the document language, default preset or CSL style."
+        ))] = None,
+        base_template: Annotated[str | None, Field(description=(
+            "Path to an existing .docx template whose leading sections (cover, declarations, "
+            "front matter) are preserved while the generated body is poured in. Requires exactly "
+            "one of keep_until or cover_sections; mismatched document-wide settings are refused "
+            "and nothing is written."
+        ))] = None,
+        cover_sections: Annotated[int, Field(description=(
+            "With base_template, keep its first N whole sections as front matter. Provide either "
+            "this (N > 0) or keep_until, not both. Without base_template it is ignored with a warning."
+        ))] = 0,
+        keep_until: Annotated[str, Field(description=(
+            "With base_template, keep everything through the last paragraph containing this text "
+            "(inclusive), for example '作者签名'; the cut is placed after that paragraph. Text inside "
+            "a table cannot be a cut point. Provide either this or cover_sections, not both. Without "
+            "base_template it is ignored with a warning."
+        ))] = "",
+        blind_review: Annotated[bool, Field(description=(
+            "Strip identifying file metadata from the final .docx: author, company, custom "
+            "properties, thumbnail and comment authors. Body, cover and header text are not anonymised."
+        ))] = False,
     ) -> dict[str, Any]:
         """Compile Markdown into a Word (.docx) document.
 
@@ -436,15 +502,32 @@ def create_mcp_server() -> Any:
         name="validate_manuscript",
         title="Validate Markdown Manuscript",
         description=(
-            "Validate a Markdown manuscript's syntax and non-standard Markdown structure mappings "
-            "against the compilation contract before export."
+            "Validate a Markdown manuscript's syntax, non-standard Markdown structure mappings and "
+            "format compatibility before export. Read-only: writes no document and leaves the "
+            "manuscript untouched. Returns valid, errors, warnings, diagnostics, format_source, "
+            "lang and doc_lang; an invalid manuscript or unknown preset is reported with "
+            "valid=false, not by raising or writing a file."
         ),
+        annotations=read_only,
     )
     def validate_manuscript(
-        markdown: str,
-        format: str | None = None,
-        preset: str | None = None,
-        lang: str | None = None,
+        markdown: Annotated[str, Field(description=(
+            "Markdown manuscript as raw text, or a path to an existing .md file. Pass the path "
+            "when the manuscript uses relative bibliography:, csl: or image paths; raw text is "
+            "checked from a temporary directory and cannot resolve them."
+        ))],
+        format: Annotated[str | None, Field(description=(
+            "Format file path or raw format.txt content. A preset id such as 'zh-academic' is "
+            "rejected here; pass it as preset. Cannot be combined with preset."
+        ))] = None,
+        preset: Annotated[str | None, Field(description=(
+            "Built-in preset id from list_presets, used when format is absent. Cannot be combined "
+            "with format. An unknown preset yields valid=false with diagnostic pipeline.preset_missing."
+        ))] = None,
+        lang: Annotated[str | None, Field(description=(
+            "Message language, 'zh' or 'en'; auto-detected from the manuscript when omitted. "
+            "Does not change the manuscript language or default preset."
+        ))] = None,
     ) -> dict[str, Any]:
         """Check whether a Markdown manuscript conforms to the declared format.
 
@@ -537,8 +620,10 @@ def create_mcp_server() -> Any:
         title="Read the Workflow Guide",
         description=(
             "Read this before drafting or compiling. Explains requirements confirmation, "
-            "non-standard Markdown structure mappings, and the compilation contract."
+            "non-standard Markdown structure mappings, and the compilation contract. Read-only; "
+            "returns the complete packaged guide in one call."
         ),
+        annotations=read_only,
     )
     def get_guide() -> str:
         """Return the packaged workflow guide (identical to SKILL.md)."""
@@ -550,10 +635,15 @@ def create_mcp_server() -> Any:
         description=(
             "Read the full manual when a spelling or behaviour is not certain: every style "
             "name, YAML key, equation rule, CSL preset and known limit, plus §9 for custom "
-            "covers, front matter, section/page numbering, and `--base-template`."
+            "covers, front matter, section/page numbering, and `--base-template`. Read-only; "
+            "the complete manual is returned in one call."
         ),
+        annotations=read_only,
     )
-    def get_manual(lang: str = "zh") -> str:
+    def get_manual(lang: Annotated[str, Field(description=(
+        "Manual language: 'zh' (default) for Simplified Chinese, or 'en' for English. "
+        "Any other value returns the Chinese manual."
+    ))] = "zh") -> str:
         """Return the manual; `lang` is 'zh' or 'en'. §9 covers front matter and base templates."""
         return _read_manual(lang)
 
@@ -565,10 +655,14 @@ def create_mcp_server() -> Any:
             "paths, built-in presets with sha256, accepted style names (Chinese and English), "
             "YAML keys, block markers, figure formats, exit codes and the --json result keys. "
             "Read this instead of parsing prose; keys and style names do not change between "
-            "minor versions."
+            "minor versions. Read-only."
         ),
+        annotations=read_only,
     )
-    def get_contract(lang: str = "zh") -> dict[str, Any]:
+    def get_contract(lang: Annotated[str, Field(description=(
+        "Language for exit-code descriptions and the returned lang: 'zh' (default) or 'en'. "
+        "Any other value falls back to 'zh'; contract keys and style names are unchanged."
+    ))] = "zh") -> dict[str, Any]:
         """Same payload as `md-to-word --contract --json`."""
         return contract_payload(lang if lang in ("zh", "en") else "zh")
 
@@ -577,17 +671,30 @@ def create_mcp_server() -> Any:
         title="Reverse-engineer a format file from a .docx",
         description=(
             "Read a reference .docx template (institution, journal, or organization) and produce "
-            "a draft format file. The draft writes every value it could determine and lists what "
-            "it could read but cannot express. Direct formatting (hand-tuned spacing, indents, "
-            "emphasis) lives outside styles and is neither read nor listed — compare the draft "
-            "against the original before compiling. Files exported by this tool are refused: "
-            "their styles are the compiler's own, not the reference template's."
+            "a draft format file. Returns the draft text and, only when `output_path` is given, "
+            "writes it there atomically, replacing an existing file; the draft writes every value "
+            "it could determine and lists what it could read but cannot express. Direct formatting "
+            "(hand-tuned spacing, indents, emphasis) lives outside styles and is neither read nor "
+            "listed — compare the draft against the original before compiling. .docx files exported "
+            "by md-to-word are refused: their styles are the compiler's own, not the reference "
+            "template's."
         ),
+        annotations=extract_annotations,
     )
     def extract_format_from_docx(
-        docx_path: str,
-        output_path: str | None = None,
-        lang: str = "zh",
+        docx_path: Annotated[str, Field(description=(
+            "Path to the reference .docx template. It must come from a word processor; .docx "
+            "files exported by md-to-word are refused because their styles belong to the compiler."
+        ))],
+        output_path: Annotated[str | None, Field(description=(
+            "Optional destination for the draft format file. When omitted, no file is written and "
+            "only format_text is returned. When given, the draft is written atomically, replacing "
+            "any existing file at that path; it cannot be the same file as docx_path."
+        ))] = None,
+        lang: Annotated[str, Field(description=(
+            "Language for draft notes, messages and matched style names: 'zh' (default) or 'en'. "
+            "Format keywords keep the canonical Chinese vocabulary; other values use Chinese."
+        ))] = "zh",
     ) -> dict[str, Any]:
         """Extract a draft format file from a reference .docx."""
         try:
@@ -611,14 +718,23 @@ def create_mcp_server() -> Any:
         name="inspect_base_template",
         title="Inspect a school/base .docx template",
         description=(
-            "Check a .docx template before passing it as `base_template`: whether it can be "
+            "Read-only check of a .docx template before passing it as `base_template`: whether it can be "
             "read, how many sections it has, the first text of each section, and its document-wide "
             "settings (compatibility mode, mirror margins, punctuation compression, odd/even headers, "
             "proofing language). A compatibility mode other than 15 is reported as blocking. Run this "
-            "instead of trial-and-error compilation."
+            "instead of trial-and-error compilation; the template is never modified."
         ),
+        annotations=read_only,
     )
-    def inspect_base_template(docx_path: str, lang: str | None = None) -> dict[str, Any]:
+    def inspect_base_template(
+        docx_path: Annotated[str, Field(description=(
+            "Path to the .docx template to inspect. The file is opened read-only."
+        ))],
+        lang: Annotated[str | None, Field(description=(
+            "Message language for blocking findings and notes: 'zh' (default when omitted) or 'en'. "
+            "Any other value falls back to Chinese."
+        ))] = None,
+    ) -> dict[str, Any]:
         """Return readability, section count, settings and outline for a base template."""
         from md_to_word.template.base_inject import (
             BODY_COMPAT_MODE,
@@ -685,9 +801,18 @@ def create_mcp_server() -> Any:
     @server.tool(
         name="list_presets",
         title="List Built-in Style Presets",
-        description="List every preset that exists on disk, with its path, sha256 and a one-line note. The preset directory is the only source of the list.",
+        description=(
+            "List every preset that exists on disk, with its id, path, sha256 and a one-line note. "
+            "The preset directory is the only source of the list; `lang` changes display labels only "
+            "and never filters results. Read-only."
+        ),
+        annotations=read_only,
     )
-    def list_presets(lang: str | None = None) -> list[dict[str, Any]]:
+    def list_presets(lang: Annotated[str | None, Field(description=(
+        "Display language for preset names and targets: 'zh' (default when omitted) or 'en'. "
+        "It does not filter results: every preset on disk is returned in both cases with the same "
+        "id, path and sha256. Other values fall back to Chinese."
+    ))] = None) -> list[dict[str, Any]]:
         """List the presets that actually exist, with their fingerprints.
 
         The preset directory is the only source of the list; `PRESET_METADATA` adds a
@@ -720,9 +845,19 @@ def create_mcp_server() -> Any:
     @server.tool(
         name="inspect_preset",
         title="Inspect Style Specification (format.txt)",
-        description="Inspect the full format.txt typography specification for a given preset.",
+        description=(
+            "Read one preset's complete format.txt typography specification as raw UTF-8 text. "
+            "Read-only and side-effect free, with the entire file returned in one call. `preset` "
+            "must be an id from list_presets, not a file path; an unknown id raises ToolError with "
+            "a pointer to list_presets."
+        ),
+        annotations=read_only,
     )
-    def inspect_preset(preset: str) -> str:
+    def inspect_preset(preset: Annotated[str, Field(description=(
+        "Preset id from list_presets or get_contract, for example 'zh-academic', "
+        "'zh-tw-academic', 'zh-report' or 'en-nature'. Must be a name, not a file path; an "
+        "unknown id raises ToolError."
+    ))]) -> str:
         """Inspect the raw format.txt specification for a given preset name.
 
         Args:
