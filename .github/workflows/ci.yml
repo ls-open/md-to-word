@@ -61,7 +61,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install ruff
-      - run: ruff check src tests tools
+      - run: ruff check src tests tools scripts web
 
   end-to-end:
     name: end-to-end
