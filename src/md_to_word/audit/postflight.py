@@ -22,38 +22,6 @@ _RE_OPENXML_FENCE = re.compile(
 )
 
 
-_RE_FOOTNOTE_REF = re.compile(r"\[\^([^\]]+)\](?!:)")
-_RE_FOOTNOTE_DEF = re.compile(r"^\[\^([^\]]+)\]:[^\n]*(?:\n|$)", re.MULTILINE)
-
-
-def load_source_text(md_path: Path | str) -> str:
-    text, _ = read_text_file(md_path)
-    _, text = split_frontmatter(text)
-    # 没被正文引用的脚注定义不会写进产物，不能算「原稿里有」。
-    used = set(_RE_FOOTNOTE_REF.findall(text))
-    text = _RE_FOOTNOTE_DEF.sub(
-        lambda m: m.group(0) if m.group(1) in used else "\n" * m.group(0).count("\n"),
-        text,
-    )
-    for pattern in (_RE_OPENXML_FENCE, _RE_IMAGE):
-        text = pattern.sub(" ", text)
-    # 与导出走同一份注释判据：围栏代码块里的 `<!-- … -->` 是内容，不是注释。
-    return strip_html_comments(text)
-
-
-# 下面几条都在**去掉对文字的硬性要求**，方向只会让检查更松，不会误报
-_RE_SHORTCODE = re.compile(r"\{\{<.*?>\}\}", re.DOTALL)   # 短码参数是指令，不落成文字
-_RE_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")           # 替代文字进 descr、路径进关系，都不在正文
-_RE_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")           # 链接留文字、丢地址
-_RE_LABEL = re.compile(r"\{#[^}]*\}")
-_RE_CITE = re.compile(r"@[\w:.\-]+")                        # 引用键渲染成 [1]
-_RE_STYLE_LINE = re.compile(r"^(\s*)%%\s*\S+", re.MULTILINE)  # `%% 表格题注 …` 里那个词是指令
-_RE_UNLISTED_ATTR = re.compile(
-    r"^(\s*#{1,6}\s+\S[^\n]*?)\s*\{(?:\.unlisted|不入目录)\}\s*$", re.MULTILINE
-)
-_RE_FENCE_INFO = re.compile(r"^\s*(?:```|~~~)[^\n]*$", re.MULTILINE)
-
-
 def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tuple[bool, list[str]]:
     """原稿里的汉字，产物里一个都不能少。返回 (是否齐全, 缺的字)。
 
@@ -66,12 +34,6 @@ def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tupl
     rendered = Counter(CJK_RE.findall(docx_text(docx_path)))
     missing = wanted - rendered
     return not missing, sorted(missing.elements())
-
-
-def _source_for_chinese(md_path: Path | str) -> str:
-    # 保留此名供外部按名导入者用；口径已统一到 _source_content_text（模型路），
-    # 不再走正则剥离——两套源账是同一事实的两个真相源，迟早对不上。
-    return _source_content_text(md_path)
 
 
 class DocxPartDecodeError(ValueError):
