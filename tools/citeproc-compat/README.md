@@ -93,7 +93,15 @@ GB/T 共 8 个样式。它的 allowlist 同时记录逐条目语言行为和 cit
 - `given-name-disambiguation.json`：无 `initialize-with` 展开全名、GB/T 姓名顺序；
 - `iso-numeric-locators.json`：ISO 690 数字制带定位符时的 `after-collapse-delimiter`；
 - `ieee-online-report.json`：IEEE 报告 URL 的 `[Online]. Available`；
-- `et-al-sort.json`：ACM / MLA 的宏排序键 et-al 截断。
+- `et-al-sort.json`：ACM / MLA 的宏排序键 et-al 截断；
+- `journal-series-letters.json`：对 6 套会在期刊文献表直接渲染 `container-title`
+  title case 的内置样式对拍 `Part C`、`Part A`、`Journal of Physics A`，锁住已有
+  大写不被停用词降级；
+- `textcase-matrix.json`：用 `styles/text-case.csl` 对拍 title case 的词法组合，
+  覆盖停用词、已有大写、缩写、品牌、连字符复合词和 `:?!` 后的首词。整段全大写
+  折叠与多词停用短语按项目采用的 CSL 1.0.2 规则由 `tests/test_csl_text_case.py`
+  单独锁定，不在差分里制造预期差异。Unicode 连字符（U+2010/U+2011）也走同一
+  复合词规则，由单测锁定；citeproc-js 2.5.0 不把这两个字符当作复合词边界。
 
 ## 用例格式
 

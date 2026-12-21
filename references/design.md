@@ -637,6 +637,12 @@ Pandoc/Quarto 通道删除（2026-10-22：先全量对拍，再切默认，最�
 同类边界是 `latex2mathml`（TeX→MathML）：保留为语法前端，`mathml2omml` 自有；支持子集写在
 手册 §2.3，已知怪癖与替换触发条件写在这里。
 
+`citeproc-js` 固定为开发期 oracle，只进入 `tools/citeproc-compat/` 和 CI 差分，不进入 wheel、
+运行时或可选后端。Node 运行条件、`CPAL-1.0 OR AGPL-1.0` 许可、双语义路径与双套验证成本都高于
+收益；项目自有 Python 引擎是唯一交付路径。运行时遇到未实现的 CSL 构造由 `csl/features.py`
+在写出前拒绝；验证由单元规则、真实刊名回归和 `citeproc-js` 组合差分分层覆盖。若以后脚注制、
+ibid 等 note 风格成为核心需求，再按独立插件重新评估，不做隐藏回退。
+
 ### 2.35 写出器的例外（设计决策记录）
 
 写出器主体是机械映射；例外清单（模板样式链、最终 sectPr 等）写在

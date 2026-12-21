@@ -160,8 +160,10 @@ class NoCase(String):
 # CSL 1.0.2 “Text Case Conversion”。要点：
 #   * 词按标点切开，连字符连接的词段算独立的词（`two-thirds` → `Two-Thirds`）；
 #   * title 的停用词取自 schema 的 stop-words.json，包括几个词组；
-#   * 全大写的字符串先折成“首字母大写、其余小写”；
-#   * 停用词一律小写，除非位于字符串首、末，或紧跟冒号；
+#   * 全大写的字符串没有大小写意图，先折成“首字母大写、其余小写”；
+#   * 非全大写字符串只提升全小写词，已有大写的词原样保留——`Part C`
+#     里的分辑字母、`UK` 等缩写不能被停用词表降级；
+#   * 全小写停用词保持小写，除非位于字符串首、末，或紧跟 `:` / `?` / `!`；
 #   * `nocase` 片段（Zotero 富文本）原样保留。
 
 # https://resource.citationstyles.org/schema/latest/styles/stop-words.json
@@ -194,6 +196,7 @@ STOP_PHRASES = ('according to', 'ahead of', 'apart from', 'as for', 'as of',
 # 词：字母/数字串，允许词内撇号（`don't`、`O’Brien`）。连字符、句点、括号、
 # 引号、逗号、冒号等都算分隔符。
 _WORD_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+_HYPHENS = "-\u2010\u2011"
 
 
 def _capitalise(word):
@@ -282,17 +285,32 @@ def case_text(text, text_case):
                 new = (_capitalise(word)
                        if index == 0 and word.islower() else word)
         else:  # title
-            # 首词、末词、紧跟冒号的词不受停用词规则影响。
-            special = index in (0, len(words) - 1) or (
-                ':' in flat[matches[index - 1].end():start] if index else False)
+            before = flat[matches[index - 1].end():start] if index else ''
+            preceded_by_hyphen = start > 0 and flat[start - 1] in _HYPHENS
+            followed_by_hyphen = (
+                end < len(flat) and flat[end] in _HYPHENS
+                and _WORD_RE.match(flat, end + 1) is not None)
+            # 连字符复合词是一个整体：首段总是大写，后续段才按停用词处理
+            # （`pro-environmental` → `Pro-Environmental`，`up-to-date` → `Up-to-Date`，
+            # `state-of-the-art` → `State-of-the-Art`）。
+            starts_hyphen_compound = followed_by_hyphen and not preceded_by_hyphen
+            # 首词、末词、问号/感叹号/冒号后的词以及复合词首段不受停用词规则影响。
+            special = (
+                index in (0, len(words) - 1)
+                or any(ch in ':?!' for ch in before)
+                or starts_hyphen_compound
+            )
             if upper:
                 new = word[:1] + word[1:].lower()
+                if stop[index] and not special:
+                    new = new.lower()
             elif word.islower():
-                new = _capitalise(word)
+                # 小写停用词保持小写；其余小写词才提升首字母。
+                new = word if stop[index] and not special else _capitalise(word)
             else:
+                # 已有大写的词是明确的大小写意图（缩写、品牌名、期刊分辑
+                # 字母等）；CSL 处理器不猜专名，也不能拿停用词表把它降级。
                 new = word
-            if stop[index] and not special:
-                new = new.lower()
         if new != word:
             edits.append((start, end, new))
 

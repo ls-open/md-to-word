@@ -20,23 +20,52 @@ def test_hyphenated_parts_are_separate_words() -> None:
     assert _title("the-state-of-the-art review") == "The-State-of-the-Art Review"
 
 
+def test_hyphenated_compound_first_part_is_capitalised_even_as_stop_word() -> None:
+    assert _title("Employee pro-environmental behavior") == (
+        "Employee Pro-Environmental Behavior")
+    assert _title("an up-to-date approach") == "An Up-to-Date Approach"
+    assert _title("an out-of-date plan") == "An Out-of-Date Plan"
+    assert _title("a to-do list") == "A To-Do List"
+    assert _title("analysis in-depth methods") == "Analysis In-Depth Methods"
+    assert _title("a drive-by shooting") == "A Drive-by Shooting"
+    assert _title("a check-in desk") == "A Check-in Desk"
+
+
+def test_unicode_hyphens_follow_the_same_compound_rule() -> None:
+    assert _title("a pro\u2010environmental policy") == "A Pro\u2010Environmental Policy"
+    assert _title("a pro\u2011environmental policy") == "A Pro\u2011Environmental Policy"
+
+
 def test_first_and_last_words_are_capitalised_even_as_stop_words() -> None:
     assert _title("the war of the worlds") == "The War of the Worlds"
     assert _title("an apple a day, and so on") == "An Apple a Day, and so On"
 
 
-def test_stop_word_after_a_colon_is_capitalised() -> None:
+def test_stop_word_after_clause_punctuation_is_capitalised() -> None:
     assert _title("the end: of the line") == "The End: Of the Line"
+    assert _title("a question? a life") == "A Question? A Life"
+    assert _title("a shout! a life") == "A Shout! A Life"
+    # 句点和逗号不切断标题短语，后面的小写停用词保持小写。
+    assert _title("a test. for all") == "A Test. for All"
 
 
-def test_stop_word_with_trailing_punctuation_is_still_a_stop_word() -> None:
+def test_lowercase_stop_word_with_trailing_punctuation_is_still_a_stop_word() -> None:
     assert _title("life, the universe and everything") == "Life, the Universe and Everything"
-    assert _title("one, Of, the many") == "One, of, the Many"
 
 
 def test_words_with_existing_capitalisation_are_untouched() -> None:
     assert _title("eBay and iPhone") == "eBay and iPhone"
     assert _title("mixed CASE title") == "Mixed CASE Title"
+
+
+def test_existing_capitals_are_not_downgraded_by_stop_words() -> None:
+    # 刊名分辑字母、品牌写法与作者明确大写过的停用词都属于已有大小写。
+    assert _title("one, Of, the many") == "One, Of, the Many"
+    assert _title("Transportation Research Part C: Emerging Technologies") == (
+        "Transportation Research Part C: Emerging Technologies")
+    assert _title("Journal of Physics A: Mathematical and Theoretical") == (
+        "Journal of Physics A: Mathematical and Theoretical")
+    assert _title("All for one. For all.") == "All for One. For All."
 
 
 def test_all_caps_strings_fold_to_title_case() -> None:

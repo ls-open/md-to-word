@@ -2027,3 +2027,20 @@ def test_fullwidth_punctuation_in_output_normalization() -> None:
     assert _merge_period_segments([("标题！", {}), (".", {})]) == [("标题！", {})]
     assert _merge_period_segments([("《标题？》", {}), ("。", {})]) == [("《标题？》", {})]
     assert _normalize_spaces_segments([("张三 ，2020 。", {})]) == [("张三，2020。", {})]
+
+
+def test_apa_journal_title_keeps_series_letter_case() -> None:
+    """APA 的 container-title 走 title case，不能把刊名分辑字母 C 降成 c。"""
+    bib = """
+@article{gao2024, author={Gao, J.}, title={An ADAS}, journal={Transportation Research Part C: Emerging Technologies}, volume={159}, pages={104491}, year={2024}}
+@article{dewinter2014, author={De Winter, J. C. F.}, title={Effects}, journal={Transportation Research Part F: Traffic Psychology and Behaviour}, volume={27}, pages={196--217}, year={2014}}
+"""
+    engine = CitationEngine(bib, CSL / "apa.csl", lang="en")
+    keys = ["gao2024", "dewinter2014"]
+    engine.reserve(keys)
+    for key in keys:
+        engine.cite([(key, "")])
+    text = "\n".join(engine.bibliography())
+    assert "Transportation Research Part C: Emerging Technologies" in text
+    assert "Transportation Research Part c:" not in text
+    assert "Transportation Research Part F: Traffic Psychology and Behaviour" in text

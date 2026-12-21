@@ -1,0 +1,50 @@
+{
+  "name": "journal-series-letters",
+  "styles": [
+    "apa",
+    "chicago-author-date",
+    "elsevier-vancouver",
+    "elsevier-with-titles",
+    "emerald-harvard",
+    "modern-language-association"
+  ],
+  "locale": "en-US",
+  "items": [
+    {
+      "id": "part-c",
+      "type": "article-journal",
+      "author": [{"family": "Gao", "given": "J."}, {"family": "Yu", "given": "B."}],
+      "title": "An ADAS with better driver satisfaction",
+      "container-title": "Transportation Research Part C: Emerging Technologies",
+      "volume": "159",
+      "page": "104491",
+      "issued": {"date-parts": [[2024]]},
+      "DOI": "10.1016/j.trc.2024.104491"
+    },
+    {
+      "id": "part-a",
+      "type": "article-journal",
+      "author": [{"family": "Smith", "given": "A."}],
+      "title": "A transport policy study",
+      "container-title": "Transportation Research Part A: Policy and Practice",
+      "volume": "101",
+      "page": "1-10",
+      "issued": {"date-parts": [[2024]]}
+    },
+    {
+      "id": "physics-a",
+      "type": "article-journal",
+      "author": [{"family": "Doe", "given": "J."}],
+      "title": "A physics study",
+      "container-title": "Journal of Physics A: Mathematical and Theoretical",
+      "volume": "57",
+      "page": "1-12",
+      "issued": {"date-parts": [[2024]]}
+    }
+  ],
+  "citations": [
+    {"items": [{"id": "part-c"}]},
+    {"items": [{"id": "part-a"}]},
+    {"items": [{"id": "physics-a"}]}
+  ]
+}
