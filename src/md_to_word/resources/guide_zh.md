@@ -29,7 +29,7 @@ md-to-word hello.md -o hello.docx
 | 摘要 / 关键词 / 表格题注 | 独占一行写 `%% 样式名 内容`，样式名见 `format.txt` 的词表 |
 | 公式 | `$$…$$ {#eq-model1}` 独立成行；正文引用写 `@eq-model1`，**不加方括号** |
 | 图 | `![说明](图.png)` 必须独立成行，题注用 `%% 图片题注 …` 另起一段 |
-| 参考文献 | YAML 写 `bibliography: refs.json` 与 `csl: chinese-gb7714-2015-numeric.csl`，正文写 `[@key]`；文献表位置另起一行写 `%% 参考文献标题 参考文献` |
+| 参考文献 | YAML 写 `bibliography: refs.json`；`csl:` 可选，不写则按文档语言选默认样式。正文写 `[@key]`；文献表位置另起一行写 `%% 参考文献标题 参考文献` |
 | 目录 / 分节 / 分页 | `{{< toc >}}`、`{{< section 正文 >}}`（节名由格式文件声明）、`{{< pagebreak >}}` |
 
 参考文献**推荐优先用 CSL-JSON**（`.json`），也兼容 BibTeX / BibLaTeX（`.bib`）；工具按

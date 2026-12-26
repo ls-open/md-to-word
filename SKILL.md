@@ -54,8 +54,9 @@ the manual through `--contract`. The stable shape is:
 - Inline emphasis, super/subscript, code and links stay in Markdown.
 - Equations, cross-references, figures, tables, captions, lists, block quotes and block markers
   use the manual's exact syntax.
-- Citations use `[@key]` or `@key` and require `bibliography:` plus `csl:`. CSL-JSON is recommended;
-  BibTeX is supported. Hand-written reference lists are not supported.
+- Citations use `[@key]` or `@key` and require `bibliography:`. `csl:` selects a style; without it,
+  the default follows the document language. CSL-JSON is recommended; BibTeX is supported.
+  Hand-written reference lists are not supported.
 - YAML carries position-independent configuration only. Title, author, abstract and keywords are
   body style lines.
 
@@ -137,9 +138,10 @@ directions is a Markdown file plus a `format.txt`.
 
 ## 8. What this file may rely on
 
-Command and flag names (`init`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`, `-f`, `-o`),
-exit codes `0`–`3`, the `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
-`textio.*`), the manuscript contract, the format vocabulary, the preset names `zh-academic` and `en-nature`
-(plus `zh-thesis`, `zh-tw-academic`, `zh-report`, `zh-gb9704`, `en-apa-student`), and the fixed file name
-`format.txt` are stable. Message wording, package layout and the version number may change. Pass
-`--json` and read the keys, never the prose.
+Command and flag names (`init`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`,
+`--blind-review`, `--base-template`, `--keep-until`, `--cover-sections`, `-f`, `-o`, `--contract`,
+`--guide`), exit codes `0`–`3`, the `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
+`textio.*`), the manuscript contract, the format vocabulary, the preset names `zh-academic` and
+`en-nature` (plus `zh-thesis`, `zh-tw-academic`, `zh-report`, `zh-gb9704`, `en-apa-student`), and
+the fixed file name `format.txt` are stable. Message wording, package layout and the version number
+may change. Pass `--json` and read the keys, never the prose.
