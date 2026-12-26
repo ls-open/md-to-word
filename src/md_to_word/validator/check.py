@@ -369,6 +369,110 @@ def _closes_labeled_display_math(line: str) -> bool:
     return bool(m and line[:m.start()].rstrip().endswith("$$"))
 
 
+def _warn_polyphonic_literal_authors(
+    report: ValidationReport,
+    bib_text: str,
+    bib_path: Path,
+    csl_path: Path | None,
+    body_text: str,
+    fm_offset: int,
+    lang: str,
+) -> None:
+    """Warn on cited unsplit literal authors starting with known polyphonic surnames.
+
+    Only runs when the style uses Simplified Chinese collation and its
+    bibliography sort is not citation-number-only. Numeric styles with an
+    author-sorted bibliography still collate by pinyin, so the actual sort
+    declaration decides. Reuses `skill_utils.cited_keys`, `parse_bibliography`
+    and the `pinyin_sort` lookup tables without guessing from name length.
+    """
+    if not bib_text or csl_path is None or not Path(csl_path).is_file():
+        return
+    from md_to_word.csl.features import CSL_NS
+    from md_to_word.csl.pinyin_sort import (
+        is_chinese_collation_locale,
+        is_chinese_item_language,
+        polyphonic_literal_surname,
+    )
+    from md_to_word.transform.biblio import parse_bibliography
+    from md_to_word.utils.skill_utils import cited_keys as extract_cited_keys
+    from md_to_word.utils.text_syntax import detect_script_language, is_han_char
+    from md_to_word.utils.xml import parse_xml_tree
+
+    try:
+        root = parse_xml_tree(str(csl_path)).getroot()
+    except Exception:
+        return
+    sort_locale = root.get("default-locale-sort") or root.get("default-locale")
+    if not is_chinese_collation_locale(sort_locale):
+        return
+    bib_el = root.find(f"{{{CSL_NS}}}bibliography")
+    sort_el = bib_el.find(f"{{{CSL_NS}}}sort") if bib_el is not None else None
+    if sort_el is None:
+        return
+    sort_keys = sort_el.findall(f"{{{CSL_NS}}}key")
+    if not sort_keys or all(k.get("variable") == "citation-number" for k in sort_keys):
+        return
+
+    cited = {key for _line, key in extract_cited_keys(body_text, fm_offset)}
+    if not cited:
+        return
+    try:
+        entries = parse_bibliography(bib_text, lang)
+    except Exception:
+        return
+
+    def entry_language(entry: dict) -> str | None:
+        """Mirror CSL's item_language fallback: explicit, title, then names."""
+        explicit = str(entry.get("language") or "").strip()
+        if explicit:
+            return explicit
+        title = entry.get("title")
+        if title:
+            inferred = detect_script_language(str(title))
+            if inferred:
+                return inferred
+        for role in ("author", "editor", "translator"):
+            people = entry.get(role) or ()
+            text = " ".join(
+                str(person.get("family") or person.get("literal") or "")
+                for person in people
+                if isinstance(person, dict)
+            )
+            inferred = detect_script_language(text)
+            if inferred:
+                return inferred
+        return None
+
+    for entry in entries:
+        entry_id = str(entry.get("id") or "")
+        if entry_id not in cited:
+            continue
+        item_lang = entry_language(entry)
+        if item_lang and not is_chinese_item_language(item_lang):
+            continue
+        for person in entry.get("author") or ():
+            if not isinstance(person, dict) or "literal" not in person:
+                continue
+            author_text = str(person.get("literal") or "").strip()
+            surname = polyphonic_literal_surname(author_text)
+            if not surname:
+                continue
+            if not item_lang and not any(is_han_char(ch) for ch in author_text):
+                continue
+            report.warning(
+                "gate.bib.literal_polyphonic",
+                t(
+                    "gate.bib.literal_polyphonic",
+                    lang,
+                    key=entry_id,
+                    author=author_text,
+                    surname=surname,
+                ),
+                file=str(bib_path),
+            )
+
+
 def validate_manuscript(
     md_path: Path | str,
     *,
@@ -750,6 +854,30 @@ def validate_manuscript(
                               line=line_no, tag=t("gate.tag.citation_key", lang), why=why),
                             line=line_no,
                         )
+                elif not problem and known_keys:
+                    active_csl: Path | None = None
+                    if fm_data.get("csl"):
+                        cand, how = resolve_manuscript_path(
+                            str(fm_data["csl"]), md_path, csl_dir
+                        )
+                        if how:
+                            active_csl = Path(cand)
+                    else:
+                        from md_to_word.config import (
+                            default_csl_path,
+                            default_csl_path_for_lang,
+                            lang_from_proofing,
+                        )
+
+                        declared = lang_from_proofing(spec.proofing_lang) if spec else None
+                        active_csl = (
+                            default_csl_path_for_lang(declared)
+                            if declared else default_csl_path(md_text)
+                        )
+                    _warn_polyphonic_literal_authors(
+                        report, bib_text, Path(bib_path), active_csl,
+                        body_text, fm_offset, lang,
+                    )
         else:
             bare_cites = citations_without_bibliography(body_text, fm_offset)
             if bare_cites:

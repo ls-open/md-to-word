@@ -1515,6 +1515,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "generated list will sit next to them. Use a `.bib` or CSL-JSON bibliography instead.",
     ),
     "gate.bib.missing": ("文献库不存在: {path}", "Bibliography file not found: {path}"),
+    "gate.bib.literal_polyphonic": (
+        "文献 `{key}` 的作者「{author}」为未拆分文本（literal），开头命中多音姓氏「{surname}」，"
+        "拼音排序将按常规词读音处理；若是个人姓名，请在 CSL-JSON 中拆分 `family`/`given` "
+        "或在 `.bib` 中写成「{surname}, …」；若是机构名可忽略。",
+        "Entry `{key}` author \"{author}\" is an unsplit literal starting with polyphonic "
+        "surname \"{surname}\", so pinyin sorting uses the default text reading. If this is "
+        "a person, split `family`/`given` in CSL-JSON or write \"{surname}, …\" in `.bib`; "
+        "ignore if it is an organization.",
+    ),
     "gate.csl.missing": ("CSL 样式文件不存在: {path}", "CSL style file not found: {path}"),
     "gate.csl.unsupported": (
         "CSL 样式使用了本工具未实现的构造：{feature}（{path}）。请换用受支持的样式，"

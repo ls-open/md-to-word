@@ -243,6 +243,195 @@ def test_shxyj_cite_group_delimiter_fullwidth_comma() -> None:
     assert rendered == "（王一，2024，2025）", rendered
 
 
+def test_polyphonic_literal_warning_structured(tmp_path: Path) -> None:
+    """Unsplit literal authors starting with polyphonic surnames emit a warning."""
+    from md_to_word.csl.pinyin_sort import polyphonic_literal_surname
+    from md_to_word.validator.check import validate_manuscript
+
+    assert polyphonic_literal_surname("单雄信") == "单"
+    assert polyphonic_literal_surname("曾国藩") == "曾"
+    assert polyphonic_literal_surname("诸葛亮") == "诸葛"
+    assert polyphonic_literal_surname("王一") is None
+
+    bib = tmp_path / "refs.bib"
+    bib.write_text(
+        """@article{shan,
+  author = {单雄信},
+  title = {测试A},
+  journal = {历史研究},
+  year = {2021},
+  langid = {chinese}
+}
+@article{zeng_ok,
+  author = {曾, 国藩},
+  title = {测试B},
+  journal = {近代史研究},
+  year = {2020},
+  langid = {chinese}
+}
+@article{wang,
+  author = {王一},
+  title = {测试C},
+  journal = {社会学研究},
+  year = {2024},
+  langid = {chinese}
+}
+@article{unused_qiu,
+  author = {仇英},
+  title = {未被引用},
+  journal = {美术研究},
+  year = {2022},
+  langid = {chinese}
+}
+""",
+        encoding="utf-8",
+    )
+    md = tmp_path / "paper.md"
+    md.write_text(
+        """---
+bibliography: refs.bib
+csl: shxyj.csl
+---
+
+# 测试
+
+引用[@shan; @zeng_ok; @wang]。
+
+%% 参考文献标题 参考文献
+""",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(md)
+    assert report.valid
+    poly_warnings = [d for d in report.diagnostics if d.code == "gate.bib.literal_polyphonic"]
+    assert len(poly_warnings) == 1
+    assert "shan" in poly_warnings[0].message
+    assert "单雄信" in poly_warnings[0].message
+
+    # Numeric style does not sort by pinyin, so it stays silent.
+    md_num = tmp_path / "paper_num.md"
+    md_num.write_text(
+        md.read_text(encoding="utf-8").replace("shxyj.csl", "chinese-gb7714-2015-numeric.csl"),
+        encoding="utf-8",
+    )
+    report_num = validate_manuscript(md_num)
+    assert not any(d.code == "gate.bib.literal_polyphonic" for d in report_num.diagnostics)
+
+
+def test_polyphonic_literal_warning_matches_item_language_inference(
+    tmp_path: Path,
+) -> None:
+    """An English title without `language` makes the engine skip pinyin too."""
+    from md_to_word.validator.check import validate_manuscript
+
+    bib = tmp_path / "refs.bib"
+    bib.write_text(
+        """@article{english_title,
+  author = {单雄信},
+  title = {English Title},
+  journal = {J},
+  year = {2020}
+}
+@article{explicit_en,
+  author = {单雄信},
+  title = {中文题名},
+  journal = {J},
+  year = {2020},
+  langid = {english}
+}
+@article{zh_title,
+  author = {单雄信},
+  title = {中文题名},
+  journal = {J},
+  year = {2020}
+}
+""",
+        encoding="utf-8",
+    )
+    md = tmp_path / "paper.md"
+    md.write_text(
+        """---
+bibliography: refs.bib
+csl: shxyj.csl
+---
+
+# 测试
+
+[@english_title; @explicit_en; @zh_title]
+
+%% 参考文献标题 参考文献
+""",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(md)
+    warnings = [
+        d for d in report.diagnostics if d.code == "gate.bib.literal_polyphonic"
+    ]
+    assert len(warnings) == 1
+    assert "zh_title" in warnings[0].message
+
+
+def test_polyphonic_literal_warning_covers_csl_json_and_institutions(
+    tmp_path: Path,
+) -> None:
+    """CSL-JSON literal is warned too; institutions are advisory and non-blocking."""
+    from md_to_word.validator.check import validate_manuscript
+
+    entries = [
+        {
+            "id": "person", "type": "article-journal",
+            "author": [{"literal": "单雄信"}], "title": "中文题名",
+            "issued": {"date-parts": [[2020]]},
+        },
+        {
+            "id": "institution", "type": "article-journal",
+            "author": [{"literal": "解放军"}], "title": "中文题名",
+            "language": "zh-CN", "issued": {"date-parts": [[2020]]},
+        },
+        {
+            "id": "structured", "type": "article-journal",
+            "author": [{"family": "单", "given": "雄信"}], "title": "中文题名",
+            "language": "zh-CN", "issued": {"date-parts": [[2020]]},
+        },
+    ]
+    bib = tmp_path / "refs.json"
+    bib.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
+    md = tmp_path / "paper.md"
+    md.write_text(
+        """---
+bibliography: refs.json
+csl: shxyj.csl
+---
+
+# 测试
+
+[@person; @institution; @structured]
+
+%% 参考文献标题 参考文献
+""",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(md)
+    assert report.valid
+    warnings = [
+        d for d in report.diagnostics if d.code == "gate.bib.literal_polyphonic"
+    ]
+    assert len(warnings) == 2
+    assert any("person" in d.message for d in warnings)
+    institution = next(d for d in warnings if "institution" in d.message)
+    assert "机构" in institution.message
+
+    md_apa = tmp_path / "paper_apa.md"
+    md_apa.write_text(
+        md.read_text(encoding="utf-8").replace("shxyj.csl", "apa.csl"),
+        encoding="utf-8",
+    )
+    assert not any(
+        d.code == "gate.bib.literal_polyphonic"
+        for d in validate_manuscript(md_apa).diagnostics
+    )
+
+
 def test_shxyj_style_file_exists_in_resources() -> None:
     path = Path("src/md_to_word/resources/csl/shxyj.csl")
     assert path.is_file()

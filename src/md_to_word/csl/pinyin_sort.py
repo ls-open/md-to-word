@@ -186,6 +186,23 @@ def pinyin_sort_key(text: str) -> str:
     )
 
 
+def polyphonic_literal_surname(literal: str | None) -> str | None:
+    """Return the matched polyphonic surname prefix for a literal author, or None.
+
+    Pure dictionary lookup (no regex, no character-count guessing) so callers
+    can emit a structured warning when an unsplit `literal` author starts with
+    a known polyphonic single or compound surname.
+    """
+    text = (literal or "").strip()
+    if not text:
+        return None
+    if len(text) >= 2 and text[:2] in _COMPOUND_SURNAME_READINGS:
+        return text[:2]
+    if text[:1] in _SURNAME_READINGS:
+        return text[:1]
+    return None
+
+
 def _surname_pinyin(family: str) -> str:
     if family in _COMPOUND_SURNAME_READINGS:
         return _COMPOUND_SURNAME_READINGS[family]
