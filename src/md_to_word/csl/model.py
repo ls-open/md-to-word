@@ -9,11 +9,20 @@ from operator import itemgetter
 from lxml import etree
 
 from . import DATES, LANGUAGE_NAMES, NAMES, NUMBERS, PRIMARY_DIALECTS
+from .pinyin_sort import (
+    NAME_BOUNDARY,
+    is_chinese_collation_locale,
+    is_chinese_item_language,
+    pinyin_name,
+    pinyin_sort_key,
+    pinyin_text,
+)
 from .source import DateRange, LiteralDate, VariableError
 from .string import (
     LINE_BREAK, SEAM_PUNCTUATION, MixedString, String, case_text, join,
     normalize_seam,
 )
+from md_to_word.utils.text_syntax import detect_script_language
 from ..utils.names import initialize_given
 from ..utils.pages import pad_expanded_page_end
 
@@ -56,15 +65,7 @@ def _ancestor(node, *names, include_self=False):
 
 
 def _script_language(text):
-    if re.search(r'[぀-ヿ]', text):
-        return 'ja'
-    if re.search(r'[Ѐ-ӿ]', text):
-        return 'ru'
-    if re.search(r'[㐀-鿿]', text):
-        return 'zh'
-    if re.search(r'[A-Za-zÀ-ɏ]', text):
-        return 'en'
-    return None
+    return detect_script_language(text)
 
 
 def item_language(item):
@@ -616,6 +617,7 @@ class Citation(FormattingInstructions, CitationStylesElement):
 
                         # citation collapsing
                         'collapse': None,
+                        'cite-group-delimiter': None,
                         'year-suffix-delimiter': None,
                         'after-collapse-delimiter': None,
 
@@ -806,7 +808,7 @@ _SORT_PUNCT_RE = re.compile(r'[^\w\s]', re.UNICODE)
 _SORT_SPACE_RE = re.compile(r'\s+')
 
 
-def _sort_key_text(value) -> str:
+def _sort_key_text(value, *, pinyin=False) -> str:
     """Flatten a rendered macro to the text used for comparison.
 
     A macro renders to runs, not a string. Comparing those runs as a list
@@ -818,6 +820,10 @@ def _sort_key_text(value) -> str:
     if value is None:
         return ''
     text = _flatten_key_text(value)
+    if pinyin:
+        # Names are already encoded as pinyin keys during macro evaluation;
+        # preserve their syllable/name boundaries while converting raw text.
+        return pinyin_sort_key(text)
     text = _SORT_PUNCT_RE.sub('', text)
     return _SORT_SPACE_RE.sub(' ', text).strip()
 
@@ -882,10 +888,17 @@ class Sort(CitationStylesElement):
 
 class Key(CitationStylesElement):
     def sort_keys(self, items, context):
+        root = self.get_root()
+        sort_locale = root.get('default-locale-sort') or root.get('default-locale')
+        chinese_collation = is_chinese_collation_locale(sort_locale)
+
+        def use_pinyin(item):
+            return chinese_collation and is_chinese_item_language(item_language(item))
+
         if 'variable' in self.attrib:
             variable = self.get('variable').replace('-', '_')
             if variable in NAMES:
-                sort_keys = [self._format_name(item, variable)
+                sort_keys = [self._format_name(item, variable, pinyin=use_pinyin(item))
                              for item in items]
             elif variable in DATES:
                 sort_keys = []
@@ -902,6 +915,11 @@ class Key(CitationStylesElement):
                 sort_keys = [item.number for item in items]
             else:
                 sort_keys = [item.get_field(variable) for item in items]
+                sort_keys = [
+                    pinyin_text(_flatten_key_text(value))
+                    if value is not None and use_pinyin(item) else value
+                    for item, value in zip(items, sort_keys)
+                ]
         elif 'macro' in self.attrib:
             layout = context.get_layout()
             # override name options
@@ -916,16 +934,18 @@ class Key(CitationStylesElement):
             macro = self.get_macro(self.get('macro'))
             sort_keys = []
             for item in items:
+                pinyin = use_pinyin(item)
+                item_options = dict(sort_options, pinyin=True) if pinyin else sort_options
                 layout.repressed = {}
                 # 排序用的宏也是 `<names>`；不隔离的话，suppress-author 捕获到的
                 # 「第一段作者名」会是排序键里的全名，而不是正文里显示的那段。
                 token = FIRST_NAMES.set(None)
                 try:
                     sort_key = macro.render(item, context=context,
-                                            sort_options=sort_options)
+                                            sort_options=item_options)
                 finally:
                     FIRST_NAMES.reset(token)
-                text = _sort_key_text(sort_key)
+                text = _sort_key_text(sort_key, pinyin=pinyin)
                 # An unrenderable key is missing, not an empty string: the
                 # comparator puts None at the bottom (Springer has no title
                 # substitute in its author macro, so no-author entries go last).
@@ -933,11 +953,16 @@ class Key(CitationStylesElement):
 
         return sort_keys
 
-    def _format_name(self, item, variable):
+    def _format_name(self, item, variable, *, pinyin=False):
         names = item.reference.get(variable)
         if names is not None:
             output = []
             for name in names:
+                if pinyin:
+                    order_name = pinyin_name(name)
+                    if order_name is not None:
+                        output.append(order_name)
+                        continue
                 demote_ndp = self.get_root().get('demote-non-dropping-particle',
                                                  'display-and-sort').lower()
                 sort_separator = self._default_options['sort-separator']
@@ -954,7 +979,7 @@ class Key(CitationStylesElement):
 
                 order = family, given, suffix
                 output.append(sort_separator.join([n for n in order if n]))
-            return ';'.join(output)
+            return (NAME_BOUNDARY if pinyin else ';').join(output)
         else:
             return None
 
@@ -1186,7 +1211,15 @@ class Text(CitationStylesElement, FormatNumber, Formatted, Affixed, Quoted,
         if 'variable' in self.attrib:
             text = self._variable(item, context)
         elif 'macro' in self.attrib:
-            text = self.get_macro(self.get('macro')).render(item, context)
+            sort_options = kwargs.get('sort_options')
+            text = self.get_macro(self.get('macro')).render(
+                item, context,
+                sort_options=(
+                    sort_options
+                    if sort_options and sort_options.get('pinyin')
+                    else None
+                ),
+            )
         elif 'term' in self.attrib:
             text = self._term(item)
         elif 'value' in self.attrib:
@@ -1779,6 +1812,7 @@ class Name(CitationStylesElement, Formatted, Affixed, Delimited):
         # `sort-only` 只在生成排序键时把 particle 降级；正文里仍跟着 family。
         # 排序键由 `Key.sort_keys` 以 `sort_options` 调用本方法。
         sorting = sort_options is not None
+        pinyin = sorting and bool(sort_options.get('pinyin', False))
         demote_particle = (
             demote_ndp != 'never' if sorting
             else demote_ndp == 'display-and-sort'
@@ -1825,6 +1859,11 @@ class Name(CitationStylesElement, Formatted, Affixed, Delimited):
                     names = names[:et_al_use_first]
             last_cjk = False
             for i, name in enumerate(names):
+                if pinyin:
+                    order_name = pinyin_name(name, short=form == 'short')
+                    if order_name is not None:
+                        output.append(String(order_name))
+                        continue
                 given, family, dp, ndp, suffix = name.parts()
 
                 # 东亚姓名不缩写：`张` + `三` 就是 `张三`，不能变成 `张, . 三`。
@@ -1867,7 +1906,7 @@ class Name(CitationStylesElement, Formatted, Affixed, Delimited):
             if sorting:
                 # 排序键里只按 name-delimiter 连姓名：不插 "and"，也不加 et-al 术语
                 # （citeproc-js 的 sort_key_flag 同样跳过这两样）。
-                text = self.join(output, delimiter)
+                text = self.join(output, NAME_BOUNDARY if pinyin else delimiter)
             elif et_al_truncate and et_al:
                 if et_al_last:
                     ellipsis = self.unicode_character('horizontal ellipsis')

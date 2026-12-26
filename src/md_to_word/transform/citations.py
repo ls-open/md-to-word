@@ -206,7 +206,7 @@ class CitationEngine:
         self._initialize_with_hyphen = profile.initialize_with_hyphen
         self._name_as_sort_order = profile.name_as_sort_order
         self._sort_separator = profile.sort_separator
-        # 数字制样式（29 份里 19 份）没有任何消歧设置：reserve() 的逐条探针渲染
+        # 数字制样式（30 份里 19 份）没有任何消歧设置：reserve() 的逐条探针渲染
         # 只为消歧服务，样式不用就可以整段跳过。
         self._needs_disambiguation = profile.needs_disambiguation
         self._cloner = StyleCloner(style_text, profile.et_al_use_first)

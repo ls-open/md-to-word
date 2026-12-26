@@ -1,8 +1,4 @@
 {
-  "gbt-author-date::order": {
-    "reason": "GB/T author-date groups Chinese/Japanese/Western/Russian entries by language, then sorts by code point; citeproc-js uses locale collation (pinyin for Chinese). This is a documented first-party collation choice (manual: Chinese author-date bibliographies), not a missing CSL feature.",
-    "signature": "1a7622c56847e61ad0cdbdf27c7207cb074ad887668d7605565c9f4037f63201"
-  },
   "apa-chinese-et-al::citation::0": {
     "reason": "Per-item script/language inference chooses the Chinese term 等 for a Chinese title; citeproc-js always uses the style locale (et al.). The term choice is a documented first-party behavior. Citation 1 (English title) verifies that Chinese names still get a space before the English term.",
     "signature": "69bea5aefd63885a0c16e48363cc21c3e395202b4101f53768564465416142cc"
@@ -26,6 +22,14 @@
   "all-styles/iso690-numeric-en::bibliography::lee2021": {
     "reason": "citeproc-js emits a doubled period for a book without a container (title suffix + macro suffix: '. .'). The engine's terminal-punctuation pass keeps the single period the CSL intends.",
     "signature": "df953ec00b177db6ece332aebed7a61bdc455fccf69ffbefacfd001e10f09fcc"
+  },
+  "all-styles/shxyj::citation::5": {
+    "reason": "Per-entry language: an English item under the Chinese-locale Sociological Studies style prints et al., while citeproc-js uses the style locale only and prints 等. This is the documented per-item language behavior.",
+    "signature": "2d66b3274fb4e82274a510287a6351d201fb6804e9b61543afdcbf140aafdd55"
+  },
+  "all-styles/shxyj::bibliography::nguyen2018": {
+    "reason": "Per-entry language: an English chapter uses In/(ed.) under the Chinese-locale Sociological Studies style, while citeproc-js uses style-locale terms 收入/主编. This is the documented per-item language behavior.",
+    "signature": "e511c2e5c82786911f3c5a9fd4187cc25c7c023dcbee96f907816fc48db8e53a"
   },
   "edge-cases/chicago-author-date::bibliography::wang2024": {
     "reason": "Entry language selects the entry's structural terms (卷/期/页, 《》) and CJK journal titles keep the style's italic; citeproc-js uses the style locale and suppresses italics for CJK. Documented first-party behavior (manual: Per-entry language).",

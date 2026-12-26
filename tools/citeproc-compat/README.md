@@ -69,10 +69,11 @@ CI 的 `compat` job 会安装 Python 测试依赖、执行 `npm ci`，再运行 
 
 ## 覆盖范围
 
-`cases/all-styles.json` 用同一组英文条目覆盖全部 29 个内置 in-text 样式（引用簇 +
-文献表）。逐条目语言（中文条目的 `等` / 英文条目的 `et al.`）和 CJK 排版是有意的
-第一方行为，放在 `apa-chinese-et-al`、`gbt-author-date`、
-`springer-chinese-et-al` 里单独比较，不混进样式基线。
+`cases/all-styles.json` 用同一组显式标注 `language: en-US` 的英文条目覆盖全部 30 个
+内置 in-text 样式（引用簇 + 文献表）；先固定条目语言，才能把样式差异与脚本推断分开。
+逐条目语言（中文条目的 `等` / 英文条目的 `et al.`）和 CJK 排版是有意的第一方行为：
+仍无法由共享英文条目消除的差异在 `known-differences.json` 逐条登记，专门的边界再由
+`apa-chinese-et-al`、`gbt-author-date`、`springer-chinese-et-al` 单独比较。
 
 `cases/edge-cases.json` 覆盖无作者、只有编者、同作者反序、定位符等于年份、
 `suppress-author` 和中文条目，跑 APA / Chicago / Harvard / ISO 690 / MLA / Emerald /

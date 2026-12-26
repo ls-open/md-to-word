@@ -612,8 +612,13 @@ MD 用 `#` 或 `%% 样式名` 命中；某几个字的局部加粗、斜体、�
 
 | 会看到什么 | 怎么办 |
 |:--|:--|
-| 中文著者-出版年文献表按文种分组（中文、日文、西文、俄文、其他），组内按字符编码排序，不按拼音（如：吴、周、张、王、赵、陈） | 需要拼音/笔画顺序时在 Word 里调整，或改用数字制。CSL 本身没有规定拼音排序；这是本引擎的排序口径，不是“实现不了”的边界 |
+| 简体中文著者-出版年制文献表按汉语拼音排序（`default-locale-sort` 或 `default-locale` 为 `zh`/`zh-CN`/`zh-SG`/`zh-Hans` 时启用，支持常用多音姓氏与同音不同调次序；繁体中文如 `zh-TW`/`zh-HK` 仍按字符编码排序） | 若个别生僻多音姓氏或繁体中文需要笔画顺序，可在 Word 中微调，或改用数字制 |
 | 样式的 `left-margin` / `right-inline` 用于数字制的序号栏；其他排法会按流水排 | 需要不同的栏位排法时在 Word 里调，或改样式 |
+
+CSL-JSON 的 `literal` 作者按机构名或整体名称读音处理，不套用姓氏改读。BibTeX 的单一
+作者字段没有个人/机构类型位：逗号式 `author={单, 雄信}` 会落成 `family` / `given`，其余
+自由文本保持 `literal`，不按字数猜姓名。需要个人姓氏改读时请用逗号式写法或 CSL-JSON。
+词典未覆盖的专名读音仍按上表在 Word 中微调。
 
 叙述式引用的语法只接受**单个 `@key`**（可带定位符，如 `@a [p. 33]`），输出时作者在所选样式的
 括号外（`（张三，2020）` → `张三（2020）`）；`[@a; @b]` 仍是括号式多篇引用。数字制、作者后
@@ -634,7 +639,7 @@ zlib 与 Windows 上 CPython 自带那份打出来内容一致、字节不同。
 
 ## 7. 内置 CSL
 
-包内 `resources/csl/` 有 29 份样式，`<bibliography>` 均已规范化（去掉 direct formatting 属性，
+包内 `resources/csl/` 有 30 份样式，`<bibliography>` 均已规范化（去掉 direct formatting 属性，
 段落格式统一由模板的 `参考文献` 样式控制）。清单：
 
 | 组 | 文件名（`csl:` 直接写这个） |
@@ -643,6 +648,7 @@ zlib 与 Windows 上 CPython 自带那份打出来内容一致、字节不同。
 | 医学与生命科学 | `american-medical-association.csl`、`bmj.csl`、`the-lancet.csl`、`elsevier-vancouver.csl`、`sage-vancouver.csl`、`springer-vancouver.csl`、`american-chemical-society.csl` |
 | 出版商通用 | `elsevier-with-titles.csl`、`elsevier-harvard.csl`、`emerald-harvard.csl`、`springer-basic-author-date.csl`、`springer-mathphys-brackets.csl`、`springer-lecture-notes-in-computer-science.csl`、`multidisciplinary-digital-publishing-institute.csl`、`frontiers.csl` |
 | 中文国标 | `chinese-gb7714-2015-numeric.csl`（简体中文稿默认）、`chinese-gb7714-2015-author-date.csl`、`china-national-standard-gb-t-7714-2025-numeric.csl` |
+| 中文社科期刊 | `shxyj.csl`（《社会学研究》著者—出版年制，由 Zeping Lee 制作，CC BY-SA 3.0） |
 | 其他 | `iso690-author-date-en.csl`、`iso690-numeric-en.csl` |
 
 清单里没有的期刊：从 <https://www.zotero.org/styles> 下载 CSL，`csl:` 指向它即可，导出时会自动规范化。

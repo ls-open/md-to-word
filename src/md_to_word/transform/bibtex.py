@@ -528,6 +528,7 @@ def _parse_names(raw: str) -> list[dict]:
     `{{World Health Organization}}` / `{{Food and Agriculture Organization}}` 整体加花括号是团体作者
     （内含逗号或 `and` 也不拆）；`J. R. {Smith Jr.}` 保留花括号包裹的复合姓氏不拆尾词；
     `Smith, Jr., John` 识别「姓, 后缀, 名」；`Ludwig van Beethoven` 识别小写姓氏前缀。
+    单字段自由文本若不满足逗号式姓名语法，一律保留为 `literal`，不按字符长度猜个人还是机构。
     """
     text = raw.strip()
     people: list[dict] = []

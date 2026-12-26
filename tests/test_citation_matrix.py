@@ -4,7 +4,7 @@
 techreport/phdthesis/mastersthesis/online/software/dataset/patent/standard/booklet/
 unpublished/manual/misc）与常见边角情况（缺省字段、团体/译者/编者、LaTeX 重音、
 大小写保护、多语言混排、同姓首字母分组消歧、`disambiguate="true"`、页码缩写、
-中文序数词、全名/缩写初始化控制），确保全部 29 份内置 CSL 样式零报错、无幽灵标签或
+中文序数词、全名/缩写初始化控制），确保全部 30 份内置 CSL 样式零报错、无幽灵标签或
 静默丢字，并与 CSL 1.0 预期对齐。
 """
 
@@ -339,7 +339,7 @@ def _bib_map(eng: CitationEngine) -> dict[str, str]:
 
 @pytest.mark.parametrize("style", ALL_STYLES)
 def test_all_bundled_styles_render_full_heterogeneous_matrix(style: str) -> None:
-    """29 份内置样式在 36 条异构文献矩阵上全部可渲染，且不漏条目、不泄露未解码实体或报错标记。"""
+    """30 份内置样式在 36 条异构文献矩阵上全部可渲染，且不漏条目、不泄露未解码实体或报错标记。"""
     entries = parse_bibtex(MATRIX_BIB)
     keys = [e["id"] for e in entries]
     assert len(keys) == 36

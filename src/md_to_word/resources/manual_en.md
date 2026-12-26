@@ -759,8 +759,14 @@ percentage above 100% will overflow (a warning, not a stop).
 
 | What you will see | What to do instead |
 |:--|:--|
-| Chinese author-date bibliographies are grouped by language (Chinese, Japanese, Western, Russian, other), then sorted by code point rather than pinyin (for example: 吴, 周, 张, 王, 赵, 陈) | Reorder in Word if pinyin or stroke order is required, or use a numeric style. CSL itself does not define pinyin sorting; this is our collation choice, not an "impossible" boundary |
+| Simplified Chinese author-date bibliographies sort Chinese entries by Hanyu Pinyin (enabled when `default-locale-sort` or `default-locale` is `zh`/`zh-CN`/`zh-SG`/`zh-Hans`, including common polyphonic surname readings and per-syllable tone tie-breaking; Traditional Chinese locales such as `zh-TW`/`zh-HK` still sort by code point) | Adjust rare polyphonic surnames or Traditional Chinese stroke order in Word if required, or use a numeric style |
 | `left-margin` / `right-inline` drive the number column of numeric styles; other layouts flow inline | Adjust the layout in Word, or edit the style |
+
+CSL-JSON `literal` authors are read as organization/whole names without surname overrides.
+BibTeX has one untyped author field: comma form `author={单, 雄信}` becomes `family` / `given`,
+while other free text stays `literal` and is never guessed as personal by character count. Use
+comma form or CSL-JSON when personal surname readings are required. Readings absent from the
+built-in dictionary still need the manual adjustment described above.
 
 A narrative citation takes a **single `@key`** (optionally with a locator, `@a [p. 33]`) and puts
 the author outside the selected style's brackets (`(Smith, 2020)` → `Smith (2020)`); `[@a; @b]`
@@ -786,7 +792,7 @@ different bytes. Compare unpacked content when checking across machines.
 
 ## 7. Built-in CSL
 
-`resources/csl/` inside the package holds 29 styles; every `<bibliography>` has been normalised
+`resources/csl/` inside the package holds 30 styles; every `<bibliography>` has been normalised
 (direct-formatting attributes removed, paragraph formatting controlled by the template's
 `Bibliography` style). The inventory:
 
@@ -796,6 +802,7 @@ different bytes. Compare unpacked content when checking across machines.
 | Medicine and life sciences | `american-medical-association.csl`, `bmj.csl`, `the-lancet.csl`, `elsevier-vancouver.csl`, `sage-vancouver.csl`, `springer-vancouver.csl`, `american-chemical-society.csl` |
 | Publisher-generic | `elsevier-with-titles.csl`, `elsevier-harvard.csl`, `emerald-harvard.csl`, `springer-basic-author-date.csl`, `springer-mathphys-brackets.csl`, `springer-lecture-notes-in-computer-science.csl`, `multidisciplinary-digital-publishing-institute.csl`, `frontiers.csl` |
 | Chinese national standard | `chinese-gb7714-2015-numeric.csl` (default for Simplified Chinese manuscripts), `chinese-gb7714-2015-author-date.csl`, `china-national-standard-gb-t-7714-2025-numeric.csl` |
+| Chinese social science journal | `shxyj.csl` (*Sociological Studies* / 《社会学研究》 author-date, by Zeping Lee, CC BY-SA 3.0) |
 | Other | `iso690-author-date-en.csl`, `iso690-numeric-en.csl` |
 
 If a journal is missing from the list, download its CSL from <https://www.zotero.org/styles> and

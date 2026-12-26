@@ -80,6 +80,11 @@
       "style": "science"
     },
     {
+      "style": "shxyj",
+      "locale": "zh-CN",
+      "lang": "zh"
+    },
+    {
       "style": "springer-basic-author-date"
     },
     {
@@ -101,6 +106,7 @@
     {
       "id": "smith2020",
       "type": "book",
+      "language": "en-US",
       "title": "A book about testing",
       "author": [
         {
@@ -121,6 +127,7 @@
     {
       "id": "doe2019",
       "type": "article-journal",
+      "language": "en-US",
       "title": "A study of citations",
       "author": [
         {
@@ -144,6 +151,7 @@
     {
       "id": "lee2021",
       "type": "book",
+      "language": "en-US",
       "title": "Collaborative writing",
       "author": [
         {
@@ -167,6 +175,7 @@
     {
       "id": "nguyen2018",
       "type": "chapter",
+      "language": "en-US",
       "title": "Methods in practice",
       "author": [
         {
@@ -195,6 +204,7 @@
     {
       "id": "same2020a",
       "type": "article-journal",
+      "language": "en-US",
       "title": "First study",
       "author": [
         {
@@ -216,6 +226,7 @@
     {
       "id": "same2020b",
       "type": "article-journal",
+      "language": "en-US",
       "title": "Second study",
       "author": [
         {
@@ -237,6 +248,7 @@
     {
       "id": "three2023",
       "type": "article-journal",
+      "language": "en-US",
       "title": "A three-author study",
       "author": [
         {

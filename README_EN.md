@@ -6,7 +6,7 @@
 [![ls-open/md-to-word MCP server](https://glama.ai/mcp/servers/ls-open/md-to-word/badges/score.svg)](https://glama.ai/mcp/servers/ls-open/md-to-word)
 [![Release](https://img.shields.io/github/v/release/ls-open/md-to-word)](https://github.com/ls-open/md-to-word/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ls-open/md-to-word/blob/main/LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-brightgreen.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-brightgreen.svg)](https://www.python.org/)
 
 **English** | [简体中文](README.md) | [Sample Gallery](https://ls-open.github.io/md-to-word/)
 
@@ -89,7 +89,7 @@ Add to your `mcpServers` configuration (`uvx` runs in an isolated virtual enviro
 - **Native Vector Equations**: Renders native Word OMML math objects (vector, double-click editable in Word, not raster images), centered with equation numbers right-aligned, supporting `@eq-` cross-references.
 - **Three-Line Tables**: Rule weights declared per style; with `repeat header` (`跨页重复`) in the format file, header rows repeat across page breaks (built-in presets enable it).
 - **Independent Section Pagination**: Roman front-matter numerals (`i, ii`) and Arabic body numerals (`1, 2`) with native Word Table of Contents field (F9 to refresh) and dynamic chapter running headers.
-- **29 Built-in CSL Styles**: Supports GB/T 7714, Nature, IEEE, APA, Science, and more; bibliography generated automatically from `.bib` or CSL-JSON (Zotero, Mendeley, Crossref exports).
+- **30 Built-in CSL Styles**: Supports GB/T 7714, *Sociological Studies* (`shxyj.csl`), Nature, IEEE, APA, Science, and more; bibliography generated automatically from `.bib` or CSL-JSON (Zotero, Mendeley, Crossref exports).
 - **Line-Numbered Quality Gates**: Pre-flight manuscript validation, post-flight content-loss check, and OpenXML styling reconciliation with line numbers for fast remediation. `--validate-only` runs the pre-flight check without writing a file.
 - **UTF-8 input only**: Manuscripts, format files and `.bib` files must be UTF-8 (with or without BOM); other encodings fail with a clear error asking you to save the file as UTF-8 instead of guessing.
 - **Byte-Identical on Same Platform**: Fixed timestamps, file permissions, and packaging sequencing ensure byte-identical outputs on the same platform for reliable Git diffs.
@@ -122,7 +122,7 @@ When you already hold a school or institutional `.docx` template, you can keep i
 - **Unsupported layouts**: Markdown and the single-column document model do not support merged cells, diagonal table headers, multi-column mixing, or text-wrapped floating shapes.
 - **PDF rendering**: The `--pdf` flag requires Word on macOS to expand Word fields; without Word, the `.docx` is produced and PDF is skipped.
 - **Fonts and office suites**: a `.docx` records font names, not the fonts themselves; if the opening machine lacks one, Word substitutes it and pagination can shift. WPS opens the file, but does not expand the TOC field and may show an error in a `STYLEREF` chapter header. Microsoft Word is the acceptance target.
-- **Citations**: citations and the bibliography are static text written at export time, not Word fields; re-export after editing, and use a Zotero plugin if you need live updates inside Word. CSL `class="note"` (footnote/ibid) styles and a few advanced constructs are refused with a clear error; Chinese author-date names sort by code point, not pinyin. See manual §4/§6 for details.
+- **Citations**: citations and the bibliography are static text written at export time, not Word fields; re-export after editing, and use a Zotero plugin if you need live updates inside Word. CSL `class="note"` (footnote/ibid) styles and a few advanced constructs are refused with a clear error; Simplified Chinese author-date styles sort Chinese entries by Hanyu Pinyin (with common polyphonic surname readings and tone tie-breaking), while Traditional Chinese and other locales sort by code point. See manual §4/§6 for details.
 
 ### Ecosystem
 

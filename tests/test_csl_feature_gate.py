@@ -29,8 +29,8 @@ def _engine(tmp_path: Path, style: str) -> CitationEngine:
 
 def test_every_bundled_style_passes_the_gate() -> None:
     styles = sorted(get_csl_dir().glob("*.csl"))
-    # 目录空了就是打包坏了；数量也必须和 README/手册里的「29 套」对上。
-    assert len(styles) == 29, f"内置 CSL 数量异常：{len(styles)}"
+    # 目录空了就是打包坏了；数量也必须和 README/手册里的「30 套」对上。
+    assert len(styles) == 30, f"内置 CSL 数量异常：{len(styles)}"
     for path in styles:
         check_style(path)
 

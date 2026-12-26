@@ -8,7 +8,7 @@
 [![ls-open/md-to-word MCP server](https://glama.ai/mcp/servers/ls-open/md-to-word/badges/score.svg)](https://glama.ai/mcp/servers/ls-open/md-to-word)
 [![Release](https://img.shields.io/github/v/release/ls-open/md-to-word)](https://github.com/ls-open/md-to-word/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ls-open/md-to-word/blob/main/LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-brightgreen.svg)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-brightgreen.svg)](https://www.python.org/)
 
 [English](README_EN.md) | **简体中文** | [在线样张预览](https://ls-open.github.io/md-to-word/)
 
@@ -92,7 +92,7 @@ npx skills add ls-open/md-to-word
 - **Word 原生数学公式**：输出原生 OMML 矢量公式（Word 中双击可二次编辑，非位图），公式绝对居中、编号精准靠右对齐，支持 `@eq-` 交叉引用。
 - **学术三线表**：边框线宽精准可控；要求文件写「跨页重复」后，长表格跨页会重复表头（内置预设默认开启）。
 - **独立分节与页码**：支持前置页罗马页码（`i, ii`）、正文阿拉伯页码（`1, 2`）独立计数，生成 Word 原生动态目录域（按 F9 刷新）与随章变换页眉。
-- **29 套 CSL 参考文献**：内置国标 GB/T 7714、Nature、IEEE、APA 等常用样式，由 `.bib` 或 CSL-JSON（Zotero / Mendeley / Crossref 导出）自动生成引文列表。
+- **30 套 CSL 参考文献**：内置国标 GB/T 7714、《社会学研究》、Nature、IEEE、APA 等常用样式，由 `.bib` 或 CSL-JSON（Zotero / Mendeley / Crossref 导出）自动生成引文列表。
 - **带精确行号的双向门禁**：导前语法预检、导后防丢内容核对、底模 XML 样式对账。格式不合规时带行号报错中止，方便人类与 AI Agent 定位修改；`--validate-only` 可单独跑预检、不写文件。
 - **输入编码统一为 UTF-8**：稿件、格式文件与 `.bib` 只接受 UTF-8（可带 BOM）；其他编码会明确报错并提示另存为 UTF-8，不静默猜编码。
 - **同一平台逐字节一致**：固定时间戳、权限与打包顺序，相同源文件在同系统下重复编译产物二进制完全一致，便于 Git 差异比对。
@@ -125,7 +125,7 @@ npx skills add ls-open/md-to-word
 - **不便支持的复杂版式**：受 Markdown 与单栏样式模型所限，暂不支持单元格合并、斜线表头、多栏混排及文字环绕浮动图。
 - **PDF 导出**：`--pdf` 展开目录域依赖 macOS 系统的 Word 环境；无 Word 环境时跳过 PDF，`.docx` 正常生成。
 - **字体与打开软件**：`.docx` 只记录字体名、不嵌入字体；打开机器缺少声明字体时 Word 会替换，分页可能变化。WPS 能打开，但目录域不会自动展开，`STYLEREF` 章名页眉可能显示错误；正式交付以 Microsoft Word 打开核对为准。
-- **引文**：引文与文献表是导出时写成的静态文本，不是 Word 域；改稿后重新导出，需要 Word 内实时更新请用 Zotero 插件。CSL `class="note"`（脚注/ibid）及少数高级构造会明确报错；中文作者-年份的姓名排序按字符编码，不按拼音。详见手册 §4/§6。
+- **引文**：引文与文献表是导出时写成的静态文本，不是 Word 域；改稿后重新导出，需要 Word 内实时更新请用 Zotero 插件。CSL `class="note"`（脚注/ibid）及少数高级构造会明确报错；简体中文著者—出版年制按汉语拼音排序（含常用多音姓氏与声调兜底），繁体中文等未声明拼音排序的样式按字符编码排序。详见手册 §4/§6。
 
 ---
 

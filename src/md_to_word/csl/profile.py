@@ -168,7 +168,9 @@ class StyleProfile:
             citation_options=options,
             collapse=mode,
             collapse_delimiter=(
-                layout_attrs.get("delimiter", "; ")
+                options["cite-group-delimiter"]
+                if options.get("cite-group-delimiter") is not None
+                else layout_attrs.get("delimiter", "; ")
                 if options.get("after-collapse-delimiter") is not None
                 else options.get("year-suffix-delimiter")
                 if mode in ("year-suffix", "year-suffix-ranged")

@@ -5,7 +5,7 @@ components; their licenses apply to those components, not to the project as a
 whole.
 
 Runtime dependencies installed separately from PyPI (python-docx, lxml, PyYAML,
-latex2mathml, pypdfium2, and the optional `mcp`) are not
+latex2mathml, pypdfium2, pypinyin, and the optional `mcp`) are not
 vendored; each keeps its own license.
 
 ## citeproc-py 0.12.2
@@ -42,3 +42,7 @@ vendored; each keeps its own license.
   enable the upstream commented-out `locale="en"` layouts so Chinese and
   English entries can share one bibliography. These changes are indicated here
   as required by CC BY-SA 3.0.
+- `shxyj.csl`: 《社会学研究》 (Sociological Studies), credited to Zeping Lee in
+  the supplied style and licensed under CC BY-SA 3.0. Bundled copy keeps all
+  upstream attribution and removes an inactive bibliography-formatting comment
+  while clarifying the language-sort comment.
