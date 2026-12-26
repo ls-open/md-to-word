@@ -63,11 +63,11 @@ jobs:
           python-version: "3.11"
       - name: Install the lower bounds declared in pyproject.toml
         run: |
-          python scripts/runtime_dependencies.py --print-minimum --with-test \
+          python scripts/runtime_dependencies.py --print-minimum --with-test --with-build \
             > "$RUNNER_TEMP/runtime-minimum.txt"
           pip install -r "$RUNNER_TEMP/runtime-minimum.txt"
-          pip install --no-deps -e .
-      - run: python scripts/runtime_dependencies.py --check --with-test
+          pip install --no-deps --no-build-isolation -e .
+      - run: python scripts/runtime_dependencies.py --check --with-test --with-build
       - run: pytest -q -m "not word and not localdata"
 
   lint:

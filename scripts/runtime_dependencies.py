@@ -5,7 +5,8 @@ This is the single repository-side entry point for dependency checks:
 
 * ``--check`` verifies that the selected dependencies are installed in the
   current interpreter;
-* ``--print-minimum`` prints exact lower-bound pins for CI's minimum-deps job.
+* ``--print-minimum`` prints exact lower-bound pins for CI's minimum-deps job,
+  optionally including test and build-system requirements.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ _IMPORT_PROBES = {
     "pytest": ("pytest",),
     "pytest-cov": ("pytest_cov",),
     "mcp": ("mcp",),
+    "setuptools": ("setuptools",),
 }
 
 
@@ -71,12 +73,20 @@ def _requirement(spec: str) -> Requirement:
     return Requirement(match.group(1), match.group(2))
 
 
-def load_requirements(path: Path = PYPROJECT, *, include_test: bool = False) -> list[Requirement]:
-    """Return declared runtime requirements, optionally plus the ``test`` extra."""
-    project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+def load_requirements(
+    path: Path = PYPROJECT,
+    *,
+    include_test: bool = False,
+    include_build: bool = False,
+) -> list[Requirement]:
+    """Return runtime requirements, optionally plus build or test floors."""
+    document = tomllib.loads(path.read_text(encoding="utf-8"))
+    project = document["project"]
     specs = list(project["dependencies"])
     if include_test:
         specs += list(project["optional-dependencies"]["test"])
+    if include_build:
+        specs += list(document["build-system"]["requires"])
     return [_requirement(spec) for spec in specs]
 
 
@@ -89,7 +99,8 @@ def validate_dependency_policy(path: Path = PYPROJECT) -> list[str]:
     public module actually loading.  Keeping both checks beside the lower-bound
     parser makes a typo fail before tests spend time installing the environment.
     """
-    project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+    document = tomllib.loads(path.read_text(encoding="utf-8"))
+    project = document["project"]
     problems: list[str] = []
     try:
         runtime = [_requirement(spec) for spec in project["dependencies"]]
@@ -122,7 +133,12 @@ def validate_dependency_policy(path: Path = PYPROJECT) -> list[str]:
                 f"all 可选依赖与其他 extra 不一致，缺少 {missing}，多出 {extra}"
             )
 
-    declared = runtime + [item for items in parsed_extras.values() for item in items]
+    try:
+        build = [_requirement(spec) for spec in document["build-system"]["requires"]]
+    except (KeyError, ValueError) as exc:
+        problems.append(f"构建依赖声明无效: {exc}")
+        build = []
+    declared = runtime + build + [item for items in parsed_extras.values() for item in items]
     unprobed = sorted({
         item.name for item in declared
         if _canonical_name(item.name) not in _IMPORT_PROBES
@@ -202,10 +218,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="include the test extra (default: runtime dependencies only)",
     )
+    parser.add_argument(
+        "--with-build",
+        action="store_true",
+        help="include build-system requirements",
+    )
     parser.add_argument("--pyproject", type=Path, default=PYPROJECT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
-    requirements = load_requirements(args.pyproject, include_test=args.with_test)
+    requirements = load_requirements(
+        args.pyproject,
+        include_test=args.with_test,
+        include_build=args.with_build,
+    )
     if args.print_minimum:
         for requirement in requirements:
             print(requirement.minimum_pin)

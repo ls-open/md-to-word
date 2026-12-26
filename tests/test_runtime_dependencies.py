@@ -34,13 +34,26 @@ def test_test_extra_extends_runtime_floor() -> None:
     assert with_test - runtime == {"pytest", "pytest-cov", "mcp"}
 
 
+def test_build_floor_is_included_only_when_requested() -> None:
+    runtime = {item.name for item in load_requirements()}
+    with_build = {item.name for item in load_requirements(include_build=True)}
+    assert with_build - runtime == {"setuptools"}
+    assert next(
+        item.minimum_pin for item in load_requirements(include_build=True)
+        if item.name == "setuptools"
+    ) == "setuptools==80.0"
+
+
 def test_python_floor_matches_pyproject() -> None:
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
     assert project["requires-python"] == f">={MINIMUM_PYTHON[0]}.{MINIMUM_PYTHON[1]}"
 
 
 def test_every_requirement_has_an_import_probe() -> None:
-    names = {_canonical_name(item.name) for item in load_requirements(include_test=True)}
+    names = {
+        _canonical_name(item.name)
+        for item in load_requirements(include_test=True, include_build=True)
+    }
     assert names <= set(_IMPORT_PROBES)
 
 
