@@ -34,6 +34,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[test]"
+      - run: python scripts/runtime_dependencies.py --check --with-test
       - run: pytest -q -m "not word and not localdata"
 
   compat:
@@ -66,6 +67,7 @@ jobs:
             > "$RUNNER_TEMP/runtime-minimum.txt"
           pip install -r "$RUNNER_TEMP/runtime-minimum.txt"
           pip install --no-deps -e .
+      - run: python scripts/runtime_dependencies.py --check --with-test
       - run: pytest -q -m "not word and not localdata"
 
   lint:

@@ -80,6 +80,58 @@ def load_requirements(path: Path = PYPROJECT, *, include_test: bool = False) -> 
     return [_requirement(spec) for spec in specs]
 
 
+def validate_dependency_policy(path: Path = PYPROJECT) -> list[str]:
+    """Check the declarations before a CI or release environment installs them.
+
+    The ``all`` extra is a promise that installing it provides every optional
+    capability.  It must therefore be exactly the union of the other extras.
+    Import probes cover the gap between a distribution being installed and its
+    public module actually loading.  Keeping both checks beside the lower-bound
+    parser makes a typo fail before tests spend time installing the environment.
+    """
+    project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+    problems: list[str] = []
+    try:
+        runtime = [_requirement(spec) for spec in project["dependencies"]]
+    except (KeyError, ValueError) as exc:
+        return [f"运行时依赖声明无效: {exc}"]
+
+    extras = project.get("optional-dependencies") or {}
+    parsed_extras: dict[str, list[Requirement]] = {}
+    for extra, specs in extras.items():
+        try:
+            parsed_extras[extra] = [_requirement(spec) for spec in specs]
+        except ValueError as exc:
+            problems.append(f"可选依赖 {extra} 声明无效: {exc}")
+
+    all_requirements = parsed_extras.get("all")
+    if all_requirements is None:
+        problems.append("缺少 all 可选依赖集合")
+    else:
+        expected = {
+            (item.name.lower(), item.minimum)
+            for name, items in parsed_extras.items()
+            if name != "all"
+            for item in items
+        }
+        actual = {(item.name.lower(), item.minimum) for item in all_requirements}
+        if actual != expected:
+            missing = sorted(f"{name}>={version}" for name, version in expected - actual)
+            extra = sorted(f"{name}>={version}" for name, version in actual - expected)
+            problems.append(
+                f"all 可选依赖与其他 extra 不一致，缺少 {missing}，多出 {extra}"
+            )
+
+    declared = runtime + [item for items in parsed_extras.values() for item in items]
+    unprobed = sorted({
+        item.name for item in declared
+        if _canonical_name(item.name) not in _IMPORT_PROBES
+    })
+    if unprobed:
+        problems.append(f"缺少导入探针: {', '.join(unprobed)}")
+    return problems
+
+
 def _version_key(version: str) -> tuple[tuple[int, ...], int]:
     match = _VERSION_RE.fullmatch(version.strip())
     if match is None:
@@ -159,9 +211,11 @@ def main(argv: list[str] | None = None) -> int:
             print(requirement.minimum_pin)
         return 0
 
-    problems = missing_requirements(requirements)
+    problems = validate_dependency_policy(args.pyproject)
+    if not args.print_minimum:
+        problems += missing_requirements(requirements)
     if problems:
-        print("依赖不满足：", file=sys.stderr)
+        print("依赖检查失败：", file=sys.stderr)
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1

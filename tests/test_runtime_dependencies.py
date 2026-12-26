@@ -12,6 +12,7 @@ from scripts.runtime_dependencies import (
     _canonical_name,
     load_requirements,
     missing_requirements,
+    validate_dependency_policy,
 )
 from scripts.runtime_dependencies import PYPROJECT
 
@@ -84,3 +85,37 @@ def test_installed_but_unimportable_dependency_is_reported() -> None:
     )
     assert len(problems) == 1
     assert "无法导入 yaml" in problems[0]
+
+
+def test_repository_dependency_policy_is_consistent() -> None:
+    assert validate_dependency_policy() == []
+
+
+def test_dependency_policy_reports_drift_between_extras(tmp_path) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text(
+        """[project]
+dependencies = ["PyYAML>=6.0.3"]
+[project.optional-dependencies]
+mcp = ["mcp>=2.3.0"]
+test = ["pytest>=9.1.1"]
+all = ["mcp>=2.3.0"]
+""",
+        encoding="utf-8",
+    )
+    problems = validate_dependency_policy(path)
+    assert any("all 可选依赖" in problem for problem in problems)
+
+
+def test_dependency_policy_reports_a_missing_import_probe(tmp_path) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text(
+        """[project]
+dependencies = ["unknown-runtime>=1.0.0"]
+[project.optional-dependencies]
+all = []
+""",
+        encoding="utf-8",
+    )
+    problems = validate_dependency_policy(path)
+    assert any("unknown-runtime" in problem for problem in problems)
