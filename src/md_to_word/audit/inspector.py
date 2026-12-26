@@ -21,6 +21,8 @@ from pathlib import Path
 
 from lxml import etree
 
+from md_to_word.utils.xml import parse_xml
+
 from md_to_word.spec.models import MinLineSpacing
 from md_to_word.template.core import (
     BOTTOM_BORDER_STYLE, _pt_to_border_sz, doc_grid_pitch, page_size_twips,
@@ -71,7 +73,7 @@ def _styles_by_name(z: zipfile.ZipFile) -> dict:
     两个都要：查样式用 w:name（小写——底模里是 `heading 1`，而要求文件写
     `Heading 1`，大小写敏感会全部查不到）；沿 basedOn 链上溯用的是 styleId。
     """
-    root = etree.fromstring(z.read('word/styles.xml'))
+    root = parse_xml(z.read('word/styles.xml'))
     out = {}
     for s in root.iter(W + 'style'):
         sid = s.get(W + 'styleId')
@@ -436,7 +438,7 @@ def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
 
     # ── 1b. 校对语言：写了 zh-CN 而产物仍是 en-US 时，Word 拿英文校对器查中文 ──
     if spec.proofing_lang:
-        st_root = etree.fromstring(z.read('word/styles.xml'))
+        st_root = parse_xml(z.read('word/styles.xml'))
         lang_el = st_root.find(f'.//{W}lang') if st_root is not None else None
         got = lang_el.get(W + 'eastAsia') if lang_el is not None else None
         if got != spec.proofing_lang:
@@ -445,7 +447,7 @@ def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
                                want=spec.proofing_lang, got=got)))
 
     # ── 2. 页面：纸张 / 页边距 ──
-    doc = etree.fromstring(z.read('word/document.xml'))
+    doc = parse_xml(z.read('word/document.xml'))
     # 取 **body 末尾那个** sectPr，不是文档里第一个：要求文件里的纸张/页边距/页码描述的是
     # 正文节（参考模板给的那套）。正文里用 {{< section >}} 分出来的节另带自己的 sectPr，
     # 出现在它之前，按"第一个"取就会拿前置节的页码去对正文的要求。
@@ -667,7 +669,7 @@ def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
                                  t('audit.msg.table_space_after', lang, want=want_gap)))
 
     # ── 8. 奇偶页不同 / 对称页边距 / 标点压缩 ──
-    settings = etree.fromstring(z.read('word/settings.xml'))
+    settings = parse_xml(z.read('word/settings.xml'))
     wants_even = any(k[1] == 'even' for k in spec.decor)
     has_even = settings.find(W + 'evenAndOddHeaders') is not None
     if wants_even and not has_even:
@@ -709,7 +711,7 @@ def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
                   got=sorted(got_set) if got_header_meta is not None else 'missing'),
             ))
     if want_header:
-        doc_root = etree.fromstring(z.read('word/document.xml'))
+        doc_root = parse_xml(z.read('word/document.xml'))
         for r in targets:
             if not r.get('join_header'):
                 continue

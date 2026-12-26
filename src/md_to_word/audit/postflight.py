@@ -18,6 +18,7 @@ from md_to_word.preprocessor.cleaner import strip_html_comments
 from md_to_word.utils.skill_utils import split_frontmatter
 from md_to_word.utils.text_syntax import CJK_RE
 from md_to_word.utils.textio import read_text_file
+from md_to_word.utils.xml import parse_xml
 
 _RE_OPENXML_FENCE = re.compile(
     r"^(`{3}|~{3})\{=openxml\}.*?^\1\s*$", re.DOTALL | re.MULTILINE
@@ -95,10 +96,7 @@ def docx_text(docx_path: Path | str) -> str:
                     # 调用方给出结构化失败，不许把读不出误报成丢字。
                     raise DocxPartDecodeError(name, exc) from exc
                 try:
-                    root = etree.fromstring(
-                        xml.encode("utf-8"),
-                        etree.XMLParser(resolve_entities=False, no_network=True),
-                    )
+                    root = parse_xml(xml)
                 except etree.XMLSyntaxError as exc:
                     raise DocxPartDecodeError(name, exc) from exc
                 for para in root.iter(_W + "p"):

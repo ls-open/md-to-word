@@ -20,6 +20,8 @@ from pathlib import Path
 
 from lxml import etree
 
+from md_to_word.utils.xml import parse_xml
+
 from md_to_word.i18n import t
 
 _CORE = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
@@ -97,7 +99,7 @@ def identifying_metadata(path: Path | str) -> list[IdentityFinding]:
         with zipfile.ZipFile(path) as archive:
             names = set(archive.namelist())
             if "docProps/core.xml" in names:
-                root = etree.fromstring(archive.read("docProps/core.xml"))
+                root = parse_xml(archive.read("docProps/core.xml"))
                 for tag, code in _CORE_FIELDS:
                     value = _text_of(root, tag)
                     if not value:
@@ -111,7 +113,7 @@ def identifying_metadata(path: Path | str) -> list[IdentityFinding]:
                         continue  # 工具自动写的出处，不是身份
                     found.append(IdentityFinding(code, value))
             if "docProps/app.xml" in names:
-                root = etree.fromstring(archive.read("docProps/app.xml"))
+                root = parse_xml(archive.read("docProps/app.xml"))
                 for tag, code in _APP_FIELDS:
                     # 模板名/超链接基址/上次打印时间不是身份：清理时一起清，但不报警，
                     # 否则每个底模都会提示一遍「Normal.dotm」，提醒就失去意义。
@@ -138,7 +140,7 @@ def _is_dropped(name: str) -> bool:
 
 
 def _drop_relationships(blob: bytes, *, doc_props: bool) -> bytes:
-    root = etree.fromstring(blob)
+    root = parse_xml(blob)
     for rel in list(root):
         target = rel.get("Target", "")
         rel_type = rel.get("Type", "")
@@ -154,7 +156,7 @@ def _drop_relationships(blob: bytes, *, doc_props: bool) -> bytes:
 
 
 def _drop_content_type_overrides(blob: bytes) -> bytes:
-    root = etree.fromstring(blob)
+    root = parse_xml(blob)
     for override in list(root):
         part = override.get("PartName", "").lstrip("/")
         if _is_dropped(part):
@@ -163,7 +165,7 @@ def _drop_content_type_overrides(blob: bytes) -> bytes:
 
 
 def _clear_core(blob: bytes) -> bytes:
-    root = etree.fromstring(blob)
+    root = parse_xml(blob)
     for tag, _code in _CORE_FIELDS:
         el = root.find(tag)
         if el is not None:
@@ -176,7 +178,7 @@ def _clear_core(blob: bytes) -> bytes:
 
 
 def _clear_app(blob: bytes) -> bytes:
-    root = etree.fromstring(blob)
+    root = parse_xml(blob)
     for tag, _code in _APP_FIELDS:
         el = root.find(tag)
         if el is not None:
@@ -186,7 +188,7 @@ def _clear_app(blob: bytes) -> bytes:
 
 def _neutralize_authors(blob: bytes) -> bytes:
     """修订与批注里的作者名换成中性值；内容不动。"""
-    root = etree.fromstring(blob)
+    root = parse_xml(blob)
     author, initials = f"{{{_W}}}author", f"{{{_W}}}initials"
     for el in root.iter():
         if author in el.attrib:
@@ -197,7 +199,7 @@ def _neutralize_authors(blob: bytes) -> bytes:
 
 
 def _strip_comment_anchors(blob: bytes) -> bytes:
-    root = etree.fromstring(blob)
+    root = parse_xml(blob)
     for el in list(root.iter(*_COMMENT_ANCHORS)):
         parent = el.getparent()
         if parent is not None:
@@ -219,7 +221,7 @@ def _verify_scrubbed(path: Path, lang: str = "zh") -> None:
             if not name.endswith(".rels"):
                 continue
             base = posixpath.dirname(posixpath.dirname(name))
-            root = etree.fromstring(archive.read(name))
+            root = parse_xml(archive.read(name))
             for rel in root:
                 if rel.get("TargetMode") == "External":
                     continue
@@ -238,7 +240,7 @@ def _verify_scrubbed(path: Path, lang: str = "zh") -> None:
                     raise MetadataError(t("metadata.verify.comment_anchor", lang, tag=tag))
         for name in names:
             if name.endswith((".xml", ".rels")):
-                etree.fromstring(archive.read(name))
+                parse_xml(archive.read(name))
         leftover = [name for name in names
                     if any(name.startswith(prefix) for prefix in _DROP_PREFIXES)]
         if leftover:

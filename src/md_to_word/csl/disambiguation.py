@@ -26,6 +26,7 @@ from pathlib import Path
 from lxml import etree
 
 from md_to_word.utils.names import initialize_given
+from md_to_word.utils.xml import parse_xml
 
 
 _CSL_NS = "http://purl.org/net/xbiblio/csl"
@@ -60,11 +61,8 @@ BASE = Variant()
 
 def clone(style_text: str, base_use_first: int, variant: Variant) -> str:
     """返回把名字参数改成 `variant` 的样式副本文本。"""
-    parser = etree.XMLParser(
-        resolve_entities=False, no_network=True, remove_blank_text=False
-    )
     try:
-        root = etree.fromstring(style_text.encode("utf-8"), parser)
+        root = parse_xml(style_text)
     except (etree.XMLSyntaxError, ValueError):
         return style_text
     citation = root.find(_csl("citation"))

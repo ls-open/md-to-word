@@ -15,6 +15,8 @@ from collections import Counter
 
 from lxml import etree
 
+from md_to_word.utils.xml import parse_xml
+
 from md_to_word.i18n import t
 from md_to_word.utils.xml import local_name as _local
 
@@ -811,7 +813,7 @@ def mathml_to_omml(mathml: str | bytes, lang: str = "zh"):
     """
     data = mathml.encode("utf-8") if isinstance(mathml, str) else mathml
     try:
-        root = etree.fromstring(data)
+        root = parse_xml(data)
     except etree.XMLSyntaxError as exc:
         # 转换器偶有产出非法 XML 的情形（`aligned` 里的 `&` 会漏成裸实体）。这类失败要
         # 一句话说清是哪条公式，不能把 lxml 的 traceback 甩给作者。

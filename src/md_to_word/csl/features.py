@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from lxml import etree
 
+from md_to_word.utils.xml import parse_xml_tree
+
 from md_to_word.utils.xml import local_name
 
 CSL_NS = "http://purl.org/net/xbiblio/csl"
@@ -84,7 +86,7 @@ def _ancestor(element, name: str) -> bool:
 def check_style(style) -> None:
     """Raise `CslFeatureError` when a style uses an unsupported construct."""
     try:
-        root = etree.parse(str(style)).getroot()
+        root = parse_xml_tree(str(style)).getroot()
     except (OSError, etree.XMLSyntaxError) as exc:
         raise CslParseError(exc) from exc
 

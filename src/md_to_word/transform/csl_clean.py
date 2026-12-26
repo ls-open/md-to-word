@@ -12,15 +12,14 @@ from __future__ import annotations
 
 from lxml import etree
 
+from md_to_word.utils.xml import parse_xml
+
 DIRECT_FORMAT_ATTRS = ("hanging-indent", "line-spacing")
 
 
 def _parse(text: str):
-    parser = etree.XMLParser(
-        resolve_entities=False, no_network=True, remove_blank_text=False
-    )
     try:
-        return etree.fromstring(text.encode("utf-8"), parser)
+        return parse_xml(text)
     except (etree.XMLSyntaxError, ValueError):
         return None
 

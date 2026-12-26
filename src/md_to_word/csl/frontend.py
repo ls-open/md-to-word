@@ -6,6 +6,7 @@ from . import LOCALES_PATH
 from .formatter import segments
 from .model import CitationStylesElement
 from .source import CitationItem
+from md_to_word.utils.xml import parse_xml_tree, xml_parser
 
 
 class CitationStylesXML:
@@ -16,10 +17,10 @@ class CitationStylesXML:
         namespace.update(dict([(cls.__name__.replace('_', '-').lower(), cls)
                                for cls in CitationStylesElement.__subclasses__()]))
 
-        self.parser = etree.XMLParser(remove_comments=True, encoding='UTF-8',
-                                      no_network=True)
-        self.parser.set_element_class_lookup(lookup)
-        self.xml = etree.parse(f, self.parser)
+        self.parser = xml_parser(
+            remove_comments=True, encoding='UTF-8', element_class_lookup=lookup,
+        )
+        self.xml = parse_xml_tree(f, parser=self.parser)
         self.root = self.xml.getroot()
 
 

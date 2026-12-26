@@ -17,6 +17,8 @@ from typing import Optional
 
 from lxml import etree
 
+from md_to_word.utils.xml import parse_xml
+
 from md_to_word.i18n import t
 from md_to_word.spec.constants import TOC_MAX_DEPTH
 from md_to_word.utils.masking import (
@@ -103,7 +105,7 @@ def clear_color_theme_attrs(el) -> bool:
 
 def strip_theme_attrs_from_xml(xml_bytes: bytes) -> bytes:
     """递归清除 XML 里任意层级的全部主题属性，返回同 XML 声明的字节流。"""
-    root = etree.fromstring(xml_bytes)
+    root = parse_xml(xml_bytes)
     for el in root.iter():
         _drop_theme_attrs(el, THEME_ATTRS)
     return etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone='yes')

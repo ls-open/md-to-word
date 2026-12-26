@@ -10,6 +10,8 @@ from docx.opc.packuri import PackURI
 from docx.opc.part import Part
 from lxml import etree
 
+from md_to_word.utils.xml import parse_xml
+
 from md_to_word.i18n import t
 from md_to_word.spec.constants import STYLE_MAP, W
 from md_to_word.template.checks import collect_styleref_names, ensure_style_alias
@@ -145,7 +147,7 @@ def _read_meta_root(source):
     if not raw:
         return None
     try:
-        return etree.fromstring(raw)
+        return parse_xml(raw)
     except etree.XMLSyntaxError:
         return None
 
