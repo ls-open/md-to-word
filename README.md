@@ -10,69 +10,57 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ls-open/md-to-word/blob/main/LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-brightgreen.svg)](https://www.python.org/)
 
-[English](README_EN.md) | **简体中文** | [在线样张预览](https://ls-open.github.io/md-to-word/)
+[English](https://github.com/ls-open/md-to-word/blob/main/README_EN.md) | **简体中文** | [在线样张预览](https://ls-open.github.io/md-to-word/)
 
-把 Markdown 确定性编译为规范 Word（`.docx`）。适用于学位论文、学术论文、技术报告、公文等多种场景，也是面向 AI Agent 设计的确定性排版引擎。
+**改稿只改纯文本，交稿随时重编规范 Word（`.docx`）。**
 
-解决通用工具导出 Word 时的格式漂移、公式无法二次编辑、三线表跨页无表头、无法独立分节分页码等问题。内容写在 Markdown 中，格式规则写在纯文本 `format.txt` 里，随稿件进 Git 版本管理。
+面向学位论文、期刊投稿、技术报告、正式公文等**需要反复改稿的长文档**，也可作为 AI Agent 的确定性排版引擎。
+
+Markdown 适合反复改稿，但论文和长报告最终通常仍要交 Word。常见导出工具容易出现格式漂移、公式不可编辑、表格跨页丢表头等问题。`md-to-word` 补上的正是导出兜底这一环——改字交给 AI，回查交给 Git，交稿时随时重新编译成规范 `.docx`。
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/docs/assets/demo.gif" alt="md-to-word 演示：从 Markdown 编译为 GB/T 7714 与 APA 7 规范 Word" width="880">
+  <br>
+  <sub>演示：在 AI 智能体中调用 md-to-word</sub>
+</p>
 
 ---
 
 ### 成品效果
 
-以下为实际导出的 Word 样张（由生成的 PDF 真实渲染，非示意图，[在线样张页](https://ls-open.github.io/md-to-word/) 可直接下载 `.docx` 成品核对）：
+以下为真实导出的 Word 样张（[在线样张页](https://ls-open.github.io/md-to-word/) 可直接下载 `.docx` 核对）：
 
-| <a href="demo/00_quickstart/hello.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/00_quickstart/page-1.png" width="220"></a> | <a href="demo/01_chinese_thesis/thesis_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/01_chinese_thesis/page-1.png" width="220"></a> | <a href="demo/02_modern_report/report_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/02_modern_report/page-1.png" width="220"></a> | <a href="demo/03_english_paper/paper.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/03_english_paper/page-1.png" width="220"></a> |
+| <a href="https://github.com/ls-open/md-to-word/blob/main/demo/00_quickstart/hello.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/00_quickstart/page-1.png" width="220"></a> | <a href="https://github.com/ls-open/md-to-word/blob/main/demo/01_chinese_thesis/thesis_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/01_chinese_thesis/page-1.png" width="220"></a> | <a href="https://github.com/ls-open/md-to-word/blob/main/demo/02_modern_report/report_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/02_modern_report/page-1.png" width="220"></a> | <a href="https://github.com/ls-open/md-to-word/blob/main/demo/03_english_paper/paper.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/03_english_paper/page-1.png" width="220"></a> |
 |:--:|:--:|:--:|:--:|
-| **最小起步样例**<br>一页纸最短路径 | **中文学位论文**<br>目录域 / 罗马页码 / 章名双线页眉 | **现代技术报告**<br>全网格表 / 引用块 / 彩色标题 | **英文期刊投稿**<br>APA 作者-年份制 / 交叉引用 |
+| **最小起步样例**<br>一页纸最短路径 | **中文学位论文**<br>目录域 / 罗马页码 / 章名页眉 | **现代技术报告**<br>全网格表 / 引用块 / 彩色标题 | **英文期刊投稿**<br>APA 作者-年份制 / 交叉引用 |
 
-> 💡 另含繁体中文期刊、党政机关公文正文（GB/T 9704）与 APA 7 学生论文样例（[`demo/04_zh_tw_paper`](demo/04_zh_tw_paper)、[`demo/05_gb9704`](demo/05_gb9704)、[`demo/06_apa_student`](demo/06_apa_student)），7 套样张的源码与成品详见 [demo/ 目录](demo/)（05、06 的格式声明见内置预设）。
+> 另含繁体中文期刊、党政机关公文（GB/T 9704）与 APA 7 学生论文样例，7 套源码与成品见 [demo/](https://github.com/ls-open/md-to-word/tree/main/demo)。
 
 ---
 
 ### 快速开始
 
-根据你的使用习惯选择接入方式：
+#### 1. AI 智能体（Claude Code / 终端 Agent）
 
-#### 1. 终端命令行（CLI）
-
-纯 Python 实现，不依赖 Pandoc、Quarto 或 Office：
+不用自己背格式规则——直接告诉 AI 你的排版要求，它会自动调用本工具并按提示修正：
 
 ```bash
-# 1. 安装核心编译器
-pip install md-to-word-docx
-
-# 2. 初始化示例文件（写入 format.txt 与示例稿件）
-md-to-word init
-
-# 3. 编译导出
-md-to-word hello.md -f format.txt -o hello.docx
-
-# （可选）先只跑预检、不生成文件
-md-to-word hello.md --validate-only
-
-# （可选）没有格式文件时，使用内置学术预设快速出稿
-md-to-word hello.md --preset zh-academic -o hello.docx
-
-# （可选）给 Agent / 脚本的机器可读契约与结构化诊断
-md-to-word --contract --json
-md-to-word hello.md -o hello.docx --json
-```
-
-#### 2. AI 智能体（Claude Code / 终端 Agent）
-
-作为 Agent Skill 接入，让 AI 按照规范排版并根据行号门禁自我修正：
-
-```bash
-# 通过 npx 直接安装技能
 npx skills add ls-open/md-to-word
 ```
 
-*说明：若已集成 [Nature Skills](https://github.com/Yuan1z0825/nature-skills)，直接对 AI 说“把论文导出为 Word”或“按学校规范排版”即可由 Agent 自动调度触发。*
+*若已集成 [Nature Skills](https://github.com/Yuan1z0825/nature-skills)，直接说“把论文导出为 Word”或“按学校规范排版”即可自动触发。*
+
+#### 2. 终端命令行（生成 `.docx` 不依赖 Pandoc / Quarto / Office）
+
+```bash
+pip install md-to-word-docx
+md-to-word init
+md-to-word hello.md -f format.txt -o hello.docx
+```
+
+*没有格式文件时，可直接用内置预设快速出稿：`md-to-word hello.md --preset zh-academic -o hello.docx`。*
 
 #### 3. 桌面端 MCP（Claude Desktop / Cursor）
-
-在客户端的 `mcpServers` 配置中添加（使用 `uvx` 自动隔离运行，无需手动配环境）：
 
 ```json
 {
@@ -87,58 +75,32 @@ npx skills add ls-open/md-to-word
 
 ---
 
-### 核心特性
+### 核心优势
 
-- **Word 原生数学公式**：输出原生 OMML 矢量公式（Word 中双击可二次编辑，非位图），公式绝对居中、编号精准靠右对齐，支持 `@eq-` 交叉引用。
-- **学术三线表**：边框线宽精准可控；要求文件写「跨页重复」后，长表格跨页会重复表头（内置预设默认开启）。
-- **独立分节与页码**：支持前置页罗马页码（`i, ii`）、正文阿拉伯页码（`1, 2`）独立计数，生成 Word 原生动态目录域（按 F9 刷新）与随章变换页眉。
-- **30 套 CSL 参考文献**：内置国标 GB/T 7714、《社会学研究》、Nature、IEEE、APA 等常用样式，由 `.bib` 或 CSL-JSON（Zotero / Mendeley / Crossref 导出）自动生成引文列表。
-- **带精确行号的双向门禁**：导前语法预检、导后防丢内容核对、底模 XML 样式对账。格式不合规时带行号报错中止，方便人类与 AI Agent 定位修改；`--validate-only` 可单独跑预检、不写文件。
-- **输入编码统一为 UTF-8**：稿件、格式文件与 `.bib` 只接受 UTF-8（可带 BOM）；其他编码会明确报错并提示另存为 UTF-8，不静默猜编码。
-- **同一平台逐字节一致**：固定时间戳、权限与打包顺序，相同源文件在同系统下重复编译产物二进制完全一致，便于 Git 差异比对。
+- **内容与格式分离**：正文写在 Markdown，排版规则写在纯文本 `format.txt`（或内置预设）。换刊或换模板时，改规则后重新导出即可。
+- **输出 Word 原生对象**：双击可编辑的 OMML 数学公式（绝对居中、编号右对齐）、可声明跨页重复表头的三线表、独立分节页码（罗马/阿拉伯）、动态目录域与随章页眉。
+- **30 套 CSL 引文样式**：内置 GB/T 7714、APA、Nature、IEEE、《社会学研究》等样式，优先推荐 `CSL-JSON`（Zotero 等直接导出），兼容 `.bib`；简体中文著者—出版年制支持汉语拼音排序。
+- **确定性编译与质量门禁**：导前语法预检、导后防丢核对、使用底模时的 XML 对账；语法与格式不合规时带行号报错中止，方便人类与 AI Agent 闭环修正；同平台重复编译结果逐字节一致。
 
 ---
 
-### 已有 Word 模板
+### 文档与适用边界
 
-已有学校/单位 `.docx` 模板时，可保留其封面（正文灌入底模）或从中反推格式草稿，规则见手册 §5.1、§9.3。
-
----
-
-### 常用写法速查
-
-| 结构 | Markdown 语法 | 说明 |
-|:--|:--|:--|
-| **段落样式** | `%% 摘要 本文提出……` | 行首 `%% 样式名`，指定该段使用的排版样式 |
-| **编号公式** | `$$E=mc^2$$ {#eq-mass}` | 独立成行；正文使用 `@eq-mass` 交叉引用 |
-| **图表题注** | 表前 `%% 表格题注 **表 1** 数据对比`<br>图后 `%% 图片题注 图 1 架构图` | 题注与图表同页绑定，换页不分离 |
-| **参考文献** | 正文 `[@smith2024]`，YAML 中声明 `bibliography: refs.bib` | 文献表按 CSL 样式自动渲染 |
-| **结构标记** | `{{< toc >}}`、`{{< section 正文 >}}` | 目录域、按节名切换页码与页眉页脚；各自独立成行 |
-
-> 完整词表与规范详见[使用手册](src/md_to_word/resources/manual.md)，亦可运行 `md-to-word --contract` 打印。
-
----
-
-### 已知局限
-
-- **逐字节一致限同平台**：跨平台受系统底层 zlib deflate 压缩实现差异影响，二进制会略有不同。
-- **不便支持的复杂版式**：受 Markdown 与单栏样式模型所限，暂不支持单元格合并、斜线表头、多栏混排及文字环绕浮动图。
-- **PDF 导出**：`--pdf` 展开目录域依赖 macOS 系统的 Word 环境；无 Word 环境时跳过 PDF，`.docx` 正常生成。
-- **字体与打开软件**：`.docx` 只记录字体名、不嵌入字体；打开机器缺少声明字体时 Word 会替换，分页可能变化。WPS 能打开，但目录域不会自动展开，`STYLEREF` 章名页眉可能显示错误；正式交付以 Microsoft Word 打开核对为准。
-- **引文**：引文与文献表是导出时写成的静态文本，不是 Word 域；改稿后重新导出，需要 Word 内实时更新请用 Zotero 插件。CSL `class="note"`（脚注/ibid）及少数高级构造会明确报错；简体中文著者—出版年制按汉语拼音排序（含常用多音姓氏与声调兜底），繁体中文等未声明拼音排序的样式按字符编码排序。详见手册 §4/§6。
+- **上手与完整规则**：[中文快速指引](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/guide_zh.md) · [完整使用手册](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)（含全部语法、已有学校 `.docx` 模板保留封面/反推草稿、`--validate-only` / `--json` / `--contract` 等进阶选项）。
+- **适用边界**：暂不支持合并单元格、斜线表头、多栏混排、浮动图等复杂版式，以及脚注类 CSL 引文样式；引文为导出时生成的静态文本（非 Word 域），正式交付以 Microsoft Word 打开核对为准。详见[使用手册 §4/§6](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)。
 
 ---
 
 ### 协同生态
 
-- **[Nature Skills](https://github.com/Yuan1z0825/nature-skills)**：科研论文全流程写作 Agent 技能集。本项目的技能版已合并入该仓库（即 `nature-paper2word` 技能），负责终稿阶段的规范 Word 编译交付。
-- **[Academic Research Skills](https://github.com/Imbad0202/academic-research-skills)**：由五个研究技能组成、采用十阶段流水线的学术研究框架。本项目被收录在其第三方项目列表中，在 Stage 5（FINALIZE）产出 Markdown 草稿与参考文献后，直接承接出规范 `.docx`。
+- **[Nature Skills](https://github.com/Yuan1z0825/nature-skills)**：科研论文全流程写作 Agent 技能集。本项目的技能版已收录于该仓库（即 `nature-paper2word` 技能），负责终稿阶段的规范 Word 编译交付。
+- **[Academic Research Skills](https://github.com/Imbad0202/academic-research-skills)**：由五个研究技能组成、采用十阶段流水线的学术研究框架。本项目被收录在其第三方项目列表中，可用于将 Stage 5（FINALIZE）产出的 Markdown 草稿与参考文献编译为规范 `.docx`。
 - **[中文独立开发者](https://github.com/1c7/chinese-independent-developer/blob/master/.github/pages/README-Programmer-Edition.md)**：收录于程序员专刊精选独立项目。
 
 ---
 
 ### 许可与第三方声明
 
-本项目采用 [MIT License](LICENSE)。
+本项目采用 [MIT License](https://github.com/ls-open/md-to-word/blob/main/LICENSE)。
 
-内置 CSL 引文引擎位于 `src/md_to_word/csl/`，由项目直接维护；早期版本派生自 [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py)，按 BSD-2-Clause-Views 许可保留署名与许可全文（[src/md_to_word/csl/LICENSE](src/md_to_word/csl/LICENSE)）。内置 CSL 样式来自 [citation-style-language/styles](https://github.com/citation-style-language/styles)，CSL locale 来自 [citation-style-language/locales](https://github.com/citation-style-language/locales)，均为 CC BY-SA 3.0。完整清单与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+内置 CSL 引文引擎位于 `src/md_to_word/csl/`，由项目直接维护；早期版本派生自 [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py)，按 BSD-2-Clause-Views 许可保留署名与许可全文（[src/md_to_word/csl/LICENSE](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/csl/LICENSE)）。内置 CSL 样式来自 [citation-style-language/styles](https://github.com/citation-style-language/styles)，CSL locale 来自 [citation-style-language/locales](https://github.com/citation-style-language/locales)，均为 CC BY-SA 3.0。完整清单与许可见 [THIRD_PARTY_NOTICES.md](https://github.com/ls-open/md-to-word/blob/main/THIRD_PARTY_NOTICES.md)。

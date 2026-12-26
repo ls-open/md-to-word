@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.ls-open/md-to-word -->
+
 # md-to-word
 
 [![Skill: Nature Skills](https://img.shields.io/badge/Skill-Nature%20Skills-d9381e?logo=github&logoColor=white)](https://github.com/Yuan1z0825/nature-skills/tree/main/skills/nature-paper2word)
@@ -8,68 +10,57 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/ls-open/md-to-word/blob/main/LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11+-brightgreen.svg)](https://www.python.org/)
 
-**English** | [简体中文](README.md) | [Sample Gallery](https://ls-open.github.io/md-to-word/)
+**English** | [简体中文](https://github.com/ls-open/md-to-word/blob/main/README.md) | [Live Sample Gallery](https://ls-open.github.io/md-to-word/)
 
-Compile Markdown into compliant Word (`.docx`) documents matching strict formatting specifications. Designed for academic papers, theses, technical reports, and official documents — and built as a deterministic Word compilation engine for AI Agents.
+**Edit plain text. Recompile a compliant Word (`.docx`) document whenever you need to deliver.**
 
-Solves common issues in generic Markdown-to-Word conversions: styling drifts, non-editable equations, tables losing header rows across page breaks, and section-based pagination. Content stays in Markdown; typography rules live in a plain-text `format.txt` tracked in Git.
+Built for **iterative long-form documents**—theses, journal manuscripts, technical reports, and official documents—and as a deterministic typesetting engine for AI agents.
+
+Markdown works well for drafting and revision, yet final submissions still require Word. General exporters often drift in formatting, turn equations into static images, or lose repeated table headers across page breaks. `md-to-word` provides a deterministic compilation layer—so you can revise text with AI, track history with Git, and recompile a compliant `.docx` on demand.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/docs/assets/demo-en.gif" alt="md-to-word demo: compiling Markdown into Nature and APA 7 compliant Word documents" width="880">
+  <br>
+  <sub>Demo: calling md-to-word from an AI agent</sub>
+</p>
 
 ---
 
-### Sample Gallery
+### Rendered Samples
 
-Real documents exported by the compiler (rendered via PDF, not mockups; download `.docx` files on the [Sample Gallery](https://ls-open.github.io/md-to-word/)):
+Real Word outputs rendered from generated PDFs (download `.docx` files directly from the [live sample gallery](https://ls-open.github.io/md-to-word/)):
 
-| <a href="demo/00_quickstart/hello.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/00_quickstart/page-1.png" width="220"></a> | <a href="demo/01_chinese_thesis/thesis_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/01_chinese_thesis/page-1.png" width="220"></a> | <a href="demo/02_modern_report/report_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/02_modern_report/page-1.png" width="220"></a> | <a href="demo/03_english_paper/paper.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/03_english_paper/page-1.png" width="220"></a> |
+| <a href="https://github.com/ls-open/md-to-word/blob/main/demo/00_quickstart/hello.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/00_quickstart/page-1.png" width="220"></a> | <a href="https://github.com/ls-open/md-to-word/blob/main/demo/01_chinese_thesis/thesis_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/01_chinese_thesis/page-1.png" width="220"></a> | <a href="https://github.com/ls-open/md-to-word/blob/main/demo/02_modern_report/report_sample.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/02_modern_report/page-1.png" width="220"></a> | <a href="https://github.com/ls-open/md-to-word/blob/main/demo/03_english_paper/paper.docx"><img src="https://raw.githubusercontent.com/ls-open/md-to-word/main/demo/03_english_paper/page-1.png" width="220"></a> |
 |:--:|:--:|:--:|:--:|
-| **Minimal Quickstart**<br>One-page shortest path | **Chinese Thesis**<br>TOC field / Roman pages / Header rules | **Modern Technical Report**<br>Grid tables / Callouts / Heading colors | **English Journal Paper**<br>APA author-date / Cross-references |
+| **Quickstart**<br>One-page shortest path | **Chinese Thesis**<br>TOC field / Roman pages / chapter headers | **Technical Report**<br>Full grid table / block quote / colored headings | **English Journal**<br>APA author-date / cross-references |
 
-> 💡 Also includes Traditional Chinese journal, GB/T 9704 official-document body and APA 7 student-paper samples ([`demo/04_zh_tw_paper`](demo/04_zh_tw_paper), [`demo/05_gb9704`](demo/05_gb9704), [`demo/06_apa_student`](demo/06_apa_student)); see [demo/](demo/) for the sources and built files (05 and 06 use built-in presets for their specs).
+> Also includes Traditional Chinese journal, GB/T 9704 official document, and APA 7 student paper samples. See all 7 sources and outputs in [demo/](https://github.com/ls-open/md-to-word/tree/main/demo).
 
 ---
 
 ### Quick Start
 
-Choose your preferred workflow:
+#### 1. AI Agents (Claude Code / Terminal Agents)
 
-#### 1. Command Line (CLI)
-
-Pure Python, no Pandoc, Quarto, or Office required:
-
-```bash
-# 1. Install
-pip install md-to-word-docx
-
-# 2. Initialize sample project (creates format.txt and a sample manuscript)
-md-to-word init
-
-# 3. Compile
-md-to-word hello.md -f format.txt -o hello.docx
-
-# (Optional) Run the pre-flight check only; write no file
-md-to-word hello.md --validate-only
-
-# (Optional) Export with a built-in preset when no format file is ready
-md-to-word hello.md --preset zh-academic -o hello.docx
-
-# (Optional) Machine-readable contract and structured diagnostics for agents
-md-to-word --contract --json
-md-to-word hello.md -o hello.docx --json
-```
-
-#### 2. AI Agents (Claude Code / Terminal Agents)
-
-Install as an Agent Skill so the model typesets according to contract and self-corrects on line-numbered gate errors:
+No need to memorize formatting rules—tell the agent what you want and it invokes the compiler and fixes reported issues:
 
 ```bash
 npx skills add ls-open/md-to-word
 ```
 
-*(If using [Nature Skills](https://github.com/Yuan1z0825/nature-skills), prompt the agent with requests like "export paper to Word" or "format as submission docx" to trigger automatically.)*
+*If [Nature Skills](https://github.com/Yuan1z0825/nature-skills) is already installed, asking to export a paper to Word triggers it automatically.*
 
-#### 3. Desktop MCP Clients (Claude Desktop / Cursor)
+#### 2. CLI (Generating `.docx` does not require Pandoc, Quarto, or Office)
 
-Add to your `mcpServers` configuration (`uvx` runs in an isolated virtual environment automatically):
+```bash
+pip install md-to-word-docx
+md-to-word init --preset en-nature --lang en
+md-to-word hello.md -f format.txt -o hello.docx
+```
+
+*Without a custom format file, start with a built-in preset: `md-to-word hello.md --preset en-nature -o hello.docx`.*
+
+#### 3. Desktop MCP (Claude Desktop / Cursor)
 
 ```json
 {
@@ -84,56 +75,32 @@ Add to your `mcpServers` configuration (`uvx` runs in an isolated virtual enviro
 
 ---
 
-### Key Capabilities
+### Why md-to-word
 
-- **Native Vector Equations**: Renders native Word OMML math objects (vector, double-click editable in Word, not raster images), centered with equation numbers right-aligned, supporting `@eq-` cross-references.
-- **Three-Line Tables**: Rule weights declared per style; with `repeat header` (`跨页重复`) in the format file, header rows repeat across page breaks (built-in presets enable it).
-- **Independent Section Pagination**: Roman front-matter numerals (`i, ii`) and Arabic body numerals (`1, 2`) with native Word Table of Contents field (F9 to refresh) and dynamic chapter running headers.
-- **30 Built-in CSL Styles**: Supports GB/T 7714, *Sociological Studies* (`shxyj.csl`), Nature, IEEE, APA, Science, and more; bibliography generated automatically from `.bib` or CSL-JSON (Zotero, Mendeley, Crossref exports).
-- **Line-Numbered Quality Gates**: Pre-flight manuscript validation, post-flight content-loss check, and OpenXML styling reconciliation with line numbers for fast remediation. `--validate-only` runs the pre-flight check without writing a file.
-- **UTF-8 input only**: Manuscripts, format files and `.bib` files must be UTF-8 (with or without BOM); other encodings fail with a clear error asking you to save the file as UTF-8 instead of guessing.
-- **Byte-Identical on Same Platform**: Fixed timestamps, file permissions, and packaging sequencing ensure byte-identical outputs on the same platform for reliable Git diffs.
+- **Content and layout separation**: prose lives in Markdown; typography rules live in plain-text `format.txt` (or a built-in preset). When switching journals or templates, update the rules and re-export.
+- **Native Word objects**: editable OMML equations (centered with right-aligned numbers), three-line tables with opt-in repeated headers across page breaks, per-section Roman/Arabic page numbering, dynamic TOC fields, and chapter running headers.
+- **30 CSL citation styles**: ships with GB/T 7714, APA, Nature, IEEE, *Sociological Studies* (`shxyj.csl`), and more; prefers `CSL-JSON` (direct Zotero/Mendeley/Crossref export) and supports `.bib`; Simplified Chinese author-date styles sort by Hanyu Pinyin.
+- **Deterministic compilation & quality gates**: pre-flight validation, post-export content-loss checks, and XML reconciliation when using a base template; syntax and format violations stop with line numbers for closed-loop fixes; byte-identical output on repeated runs on the same platform.
 
 ---
 
-### Existing Word Templates
+### Documentation & Boundaries
 
-When you already hold a school or institutional `.docx` template, you can keep its cover (body injected into the base) or reverse-engineer a format draft from it — see manual §5.1 and §9.3.
-
----
-
-### Syntax Quick Reference
-
-| Element | Markdown Syntax | Description |
-|:--|:--|:--|
-| **Paragraph Style** | `%% Abstract This paper presents...` | `%% StyleName` at line start assigns specific Word style |
-| **Numbered Equation** | `$$E=mc^2$$ {#eq-mass}` | Standalone line; referenced in body text via `@eq-mass` |
-| **Captions** | `%% Table-Caption **Table 1** Performance`<br>`%% Image-Caption Figure 1 Architecture` | The caption stays on the same page as its figure or table |
-| **Citations** | Body `[@smith2024]`, YAML `bibliography: refs.bib` | Formatted according to selected CSL style |
-| **Structure Tags** | `{{< toc >}}`, `{{< section body >}}` | Table of contents; named sections (declare `Section: body` in the format file first) |
-
-> For the full vocabulary and contract specifications, see the [Manual](src/md_to_word/resources/manual_en.md) or run `md-to-word --contract`.
+- **Guides & full specification**: [Agent guide](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/guide.md) · [Full manual](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual_en.md) (complete vocabulary, preserving an existing `.docx` cover with `--base-template`, reverse-engineering style drafts, `--validate-only` / `--json` / `--contract`).
+- **Boundaries**: merged cells, diagonal table headers, multi-column layouts, floating figures, and note-class CSL styles are not supported; citations and bibliographies are static text written at export time (not live Word fields). Verify final layout in Microsoft Word. See [manual §4/§6](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual_en.md).
 
 ---
-
-### Known Limitations
-
-- **Byte-identical scope**: Binaries are byte-identical on the same operating system platform; cross-platform builds differ in underlying zlib deflate compression streams.
-- **Unsupported layouts**: Markdown and the single-column document model do not support merged cells, diagonal table headers, multi-column mixing, or text-wrapped floating shapes.
-- **PDF rendering**: The `--pdf` flag requires Word on macOS to expand Word fields; without Word, the `.docx` is produced and PDF is skipped.
-- **Fonts and office suites**: a `.docx` records font names, not the fonts themselves; if the opening machine lacks one, Word substitutes it and pagination can shift. WPS opens the file, but does not expand the TOC field and may show an error in a `STYLEREF` chapter header. Microsoft Word is the acceptance target.
-- **Citations**: citations and the bibliography are static text written at export time, not Word fields; re-export after editing, and use a Zotero plugin if you need live updates inside Word. CSL `class="note"` (footnote/ibid) styles and a few advanced constructs are refused with a clear error; Simplified Chinese author-date styles sort Chinese entries by Hanyu Pinyin (with common polyphonic surname readings and tone tie-breaking), while Traditional Chinese and other locales sort by code point. See manual §4/§6 for details.
 
 ### Ecosystem
 
-- **[Nature Skills](https://github.com/Yuan1z0825/nature-skills)**: Academic research and writing agent toolkit. The skill version is merged into that repository (as `nature-paper2word`) to deliver compliant Word documents in the final stage.
-- **[Academic Research Skills](https://github.com/Imbad0202/academic-research-skills)**: a suite of five research skills with a 10-stage pipeline. Listed among its third-party projects, directly compiling Stage 5 (FINALIZE) Markdown and `.bib` outputs into Word.
-- **[Chinese Independent Developer](https://github.com/1c7/chinese-independent-developer/blob/master/.github/pages/README-Programmer-Edition.md)**: Featured in the developer showcase.
+- **[Nature Skills](https://github.com/Yuan1z0825/nature-skills)**: end-to-end research-paper agent skill suite. This project's skill is listed in that repository (`nature-paper2word`) for final compliant `.docx` delivery.
+- **[Academic Research Skills](https://github.com/Imbad0202/academic-research-skills)**: a five-skill, ten-stage academic research framework. Listed under third-party projects; can compile Stage 5 (`FINALIZE`) Markdown drafts and references into compliant `.docx`.
+- **[Chinese Independent Developers](https://github.com/1c7/chinese-independent-developer/blob/master/.github/pages/README-Programmer-Edition.md)**: featured in the Programmer Edition.
 
 ---
 
-### License and third-party notices
+### License & Third-Party Notices
 
-This project is [MIT licensed](LICENSE).
+This project is licensed under the [MIT License](https://github.com/ls-open/md-to-word/blob/main/LICENSE).
 
-The built-in CSL citation engine lives in `src/md_to_word/csl/` and is maintained directly by this project; it was originally derived from [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py), and the BSD-2-Clause-Views attribution and license text are kept in [src/md_to_word/csl/LICENSE](src/md_to_word/csl/LICENSE). Built-in CSL styles come from [citation-style-language/styles](https://github.com/citation-style-language/styles), and CSL locales from [citation-style-language/locales](https://github.com/citation-style-language/locales), both CC BY-SA 3.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the complete list and licenses.
+The bundled CSL citation engine lives in `src/md_to_word/csl/` and is maintained directly in this repository; its earlier base was derived from [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py) under the BSD-2-Clause-Views license ([src/md_to_word/csl/LICENSE](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/csl/LICENSE)). Bundled CSL styles come from [citation-style-language/styles](https://github.com/citation-style-language/styles) and CSL locales from [citation-style-language/locales](https://github.com/citation-style-language/locales), both under CC BY-SA 3.0. See [THIRD_PARTY_NOTICES.md](https://github.com/ls-open/md-to-word/blob/main/THIRD_PARTY_NOTICES.md) for the full list.
