@@ -11,8 +11,9 @@ BibTeX / CSL-JSON 先解析成条目（见 transform/bibtex.py），再交给引
 渲染出的作者段，数字制里与普通引用相同。这条边界写在手册里，不藏着。
 
 分阶段：`csl/` 负责求值、排序、样式画像（`profile.py`）、消歧
-（`disambiguation.py`）、运行输出归一化（`output.py`，数字/年份折叠、标点、
-年份后缀等）和 GB/T 文种分组（`sort_policy.py`）；本文件只做文档级编排与公开 API。
+（`disambiguation.py`）、结构化数字引用组装（`structured_output.py`）、运行输出
+归一化（`output.py`，年份折叠、标点、年份后缀等）和 GB/T 文种分组
+（`sort_policy.py`）；本文件只做文档级编排与公开 API。
 """
 
 from __future__ import annotations
@@ -42,6 +43,9 @@ from md_to_word.csl.output import (
     _normalize_spaces_segments, _punctuation_in_quote_segments,
     _strip_author_segments, separate_first_field,
 )
+from md_to_word.csl.structured_output import (
+    assemble_numeric_citation, layout_run_format, rendered_item,
+)
 from md_to_word.csl.sort_policy import _language_group
 from md_to_word.csl.disambiguation import (
     BASE, StyleCloner, Variant, _suffix_label, groups,
@@ -56,6 +60,7 @@ from md_to_word.csl.model import (
     SUBSTITUTE_NAME_PARTS,
     _script_language,
 )
+from md_to_word.csl.model_context import CITATION_ITEM_OUTPUTS
 from md_to_word.csl.string import LINE_BREAK
 
 
@@ -476,6 +481,47 @@ class CitationEngine:
         return merge_segments(
             [(prefix, {})] + body + [(suffix, {})])
 
+    def _render_structured_numeric(
+            self, citation: Citation) -> list[tuple[str, dict]]:
+        """Render numeric cites from known item numbers instead of guessing.
+
+        The complete layout runs once. While it renders each item, it captures
+        that item's independently formatted layout value in the same ContextVar
+        list. Rebuilding the uncollapsed citation from those known pieces and
+        comparing it with the complete render is the compatibility check: an
+        unusual style falls back to the old helper instead of changing output.
+        """
+        captured: list[tuple[int, object]] = []
+        token = CITATION_ITEM_OUTPUTS.set(captured)
+        try:
+            rendered_output = self._bibliography.cite(citation, lambda item: item)
+        finally:
+            CITATION_ITEM_OUTPUTS.reset(token)
+
+        baseline = merge_segments(to_segments(rendered_output))
+        if len(captured) != len(citation.cites):
+            return _collapse_numeric_segments(baseline, bare=True, enabled=True)
+        rendered = [
+            rendered_item(number, to_segments(output))
+            for number, output in captured
+        ]
+
+        prefix, suffix, delimiter = self._layout
+        layout_format = layout_run_format(self._profile.citation_layout)
+        kwargs = dict(
+            prefix=prefix,
+            suffix=suffix,
+            delimiter=delimiter,
+            layout_format=layout_format,
+        )
+        uncollapsed = assemble_numeric_citation(rendered, collapse=False, **kwargs)
+        if uncollapsed is None or merge_segments(uncollapsed) != baseline:
+            return _collapse_numeric_segments(baseline, bare=True, enabled=True)
+        collapsed = assemble_numeric_citation(rendered, collapse=True, **kwargs)
+        if collapsed is None:
+            return baseline
+        return collapsed
+
     def _split_author(self, key: str, segments: list[tuple[str, dict]],
                       author: str = ""):
         """把一条渲染好的引用拆成「作者部分」与「年份部分」，供 collapse 归并。
@@ -666,6 +712,7 @@ class CitationEngine:
         narrative_names: list[str] = []
         capture_names = narrative and len(requests) == 1
         names_token = FIRST_NAMES.set(narrative_names) if capture_names else None
+        numeric_structured = False
         try:
             with self._disambiguation_context():
                 # 样式没显式渲染 `year-suffix` 时，后缀由 `_render` 补；单条引用也必须走
@@ -686,6 +733,15 @@ class CitationEngine:
                     and not narrative
                 ):
                     segments = self._render_numeric_with_locators(requests)
+                elif (
+                    self._numeric
+                    and not any(
+                        request.locator or request.prefix
+                        for request in requests
+                    )
+                ):
+                    segments = self._render_structured_numeric(citation)
+                    numeric_structured = True
                 elif (
                     needs_suffix
                     or any(
@@ -725,9 +781,13 @@ class CitationEngine:
         has_extra = any(
             request.locator or request.prefix for request in requests
         )
-        segments = _collapse_numeric_segments(
-            segments, bare=self._numeric,
-            enabled=self._numeric and not has_extra)
+        # Structured numeric rendering already folded known citation-number
+        # runs. Extra locator/prefix content must stay verbatim; other numeric
+        # styles without collapse semantics never enter the structured branch.
+        if not numeric_structured:
+            segments = _collapse_numeric_segments(
+                segments, bare=self._numeric,
+                enabled=self._numeric and not has_extra)
         segments = self._finish(segments)
         self._rendered[cache_key] = segments
         return segments

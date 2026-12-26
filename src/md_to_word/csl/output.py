@@ -1,9 +1,19 @@
 """Run-level output normalization for the CSL engine.
 
-This module handles output-level CSL behavior: numeric-run and year collapsing,
-terminal punctuation, punctuation-in-quote, narrative citations, year suffixes,
-page-range expansion, and the number-column tab. It operates on `(text, format)`
-runs without parsing markup.
+Year collapsing, terminal punctuation, punctuation-in-quote, narrative
+citations, year suffixes, page-range expansion and the number-column tab live
+here. Numeric citation ranges are assembled from known citation items and
+assigned citation numbers in ``structured_output.py``; the ``_collapse_numeric_*``
+helpers here remain as a conservative compatibility fallback for styles whose
+rendered item cannot be reconstructed from that structure, and for existing
+internal callers.
+
+The final punctuation and spacing passes cannot be replaced by the same kind of
+structural assembly yet. ``to_segments`` intentionally preserves only public
+text and run formatting, while punctuation-in-quote and duplicated terminal
+periods depend on which nested CSL element supplied a separator or suffix.
+Those roles are not present on a flat run list, so the text passes stay visible
+here instead of being presented as structured facts.
 """
 
 from __future__ import annotations
@@ -80,10 +90,11 @@ _BARE_NUMERIC_RE = re.compile(r"(?<![\d.])(\d+(?:\s*,\s*\d+){2,})(?![\d.])")
 
 
 def _collapse_numeric_runs(text: str, bare: bool = False) -> str:
-    """数字制的连续编号合并成区间：`[4,5,6]` → `[4–6]`。
+    """兼容路径：把最终文本里的连续编号合并成区间：`[4,5,6]` → `[4–6]`。
 
-    GB/T 7714、IEEE 这类用方括号，Nature、AMA 这类直接写上标数字。三条以上连续才
-    合并，`[4,5]` 保持原样。
+    正常数字制引文走 ``structured_output.py``，按已分配的 citation-number 组装；
+    这里只服务无法精确还原结构化 render 的样式与既有内部调用。三条以上连续才合并，
+    `[4,5]` 保持原样。
     """
 
     def merge(numbers: list[int], separator: str = ",") -> str:
@@ -165,6 +176,10 @@ def _collapse_numeric_mixed(segments: list[tuple[str, dict]]
                 else:
                     break
             numbers = [int(part) for part, _fmt in run[0::2]]
+            if numbers != sorted(numbers) or len(set(numbers)) != len(numbers):
+                output.extend(run)
+                index = end
+                continue
             groups: list[tuple[int, int]] = []
             start = 0
             for position in range(1, len(numbers)):
@@ -195,11 +210,12 @@ def _collapse_numeric_mixed(segments: list[tuple[str, dict]]
 def _collapse_numeric_segments(segments: list[tuple[str, dict]],
                                bare: bool = False,
                                enabled: bool = True) -> list[tuple[str, dict]]:
-    """Apply numeric-run collapsing to structured runs.
+    """Compatibility fallback for numeric-run collapsing on final runs.
 
     Numeric citations are uniform (all plain brackets or all superscript). Merge
     same-format runs first so the regex can see the whole cluster; if a style
-    splits the pattern across formats, leave it alone rather than guess.
+    splits the pattern across formats, leave it alone rather than guess. New
+    numeric rendering uses ``assemble_numeric_citation`` instead.
     """
     merged = merge_segments(segments)
     if not merged or not enabled:
@@ -228,6 +244,8 @@ def _merge_period_segments(segments: list[tuple[str, dict]]) -> list[tuple[str, 
     """终止标点后面不再补句点：`Automated?.` → `Automated?`、`标题？.` → `标题？`。
 
     只看可见文本，格式边界不打断判断：APA 的书名是斜体，句点可能落在斜体 run 之后。
+    前一个终止标点、后一个补位句点可能来自任意嵌套的 text/group/affix；扁平 run 只
+    留下字符，没有「这是布局补的句点」这一角色，因此只能在完整拼接后处理。
     """
     output: list[tuple[str, dict]] = []
     tail = ""
@@ -251,7 +269,8 @@ def _normalize_spaces_segments(segments: list[tuple[str, dict]]) -> list[tuple[s
     """合并连续空格、去掉标点前的空格。
 
     样式常用 `suffix=" "` 把两段隔开；当相邻的组为空时，那个空格会留在句点前
-    （`Self-published .`）或与分隔符叠成双空格（`2017.  University`）。
+    （`Self-published .`）或与分隔符叠成双空格（`2017.  University`）。空格来源
+    同样已被 run 扁平化，只有整段拼完才能看到空组留下的残余。
     """
     output: list[tuple[str, dict]] = []
     for text, fmt in segments:
@@ -303,6 +322,10 @@ def _punctuation_in_quote_segments(
     标点可能来自 group 分隔符，也可能来自 affix，单看某一层接不上。
     """
     text = segments_text(segments)
+    # ``to_segments`` records characters and formatting, not whether a closing
+    # quote came from ``<text quotes="true">`` or literal title data. The move
+    # therefore has to happen after composition; claiming it is structured
+    # here would invent provenance the run list does not contain.
     for index in reversed([match.start() for match in _QUOTE_PUNCT_RE.finditer(text)]):
         quote_format = style_at(segments, index)
         punct_format = style_at(segments, index + 1)
