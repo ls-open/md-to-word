@@ -29,11 +29,11 @@ md-to-word hello.md -o hello.docx
 | 摘要 / 关键词 / 表格题注 | 独占一行写 `%% 样式名 内容`，样式名见 `format.txt` 的词表 |
 | 公式 | `$$…$$ {#eq-model1}` 独立成行；正文引用写 `@eq-model1`，**不加方括号** |
 | 图 | `![说明](图.png)` 必须独立成行，题注用 `%% 图片题注 …` 另起一段 |
-| 参考文献 | YAML 写 `bibliography: refs.bib` 与 `csl: chinese-gb7714-2015-numeric.csl`，正文写 `[@key]`；文献表位置另起一行写 `%% 参考文献标题 参考文献` |
+| 参考文献 | YAML 写 `bibliography: refs.json` 与 `csl: chinese-gb7714-2015-numeric.csl`，正文写 `[@key]`；文献表位置另起一行写 `%% 参考文献标题 参考文献` |
 | 目录 / 分节 / 分页 | `{{< toc >}}`、`{{< section 正文 >}}`（节名由格式文件声明）、`{{< pagebreak >}}` |
 
-参考文献给 `.bib`（BibTeX / BibLaTeX）或 **CSL-JSON**（Zotero、Mendeley、Crossref 直接导出的
-`.json`）都行，工具按文件内容判断，不看扩展名。声明了 `bibliography:` 之后，文献表由引擎生成，
+参考文献**推荐优先用 CSL-JSON**（`.json`），也兼容 BibTeX / BibLaTeX（`.bib`）；工具按
+文件内容判断，不看扩展名。声明了 `bibliography:` 之后，文献表由引擎生成，
 正文不要再写一份：`%% 参考文献` 样式行会被预检拒绝；用普通段落写编号列表时预检会提醒
 `gate.bib.handwritten`，且生成的文献表仍会与它并存。
 
@@ -62,11 +62,7 @@ md-to-word hello.md -o hello.docx
   不要去解析句子。完整契约（样式名、预设路径与 sha256、退出码）用 `md-to-word --contract --json`。
 - `--pdf` 只在 macOS 且本机装了 Microsoft Word 时可用；其它平台渲染请自己用 Word 打开。
 - **字体与软件**：`.docx` 只记录字体名、不嵌字体，打开机器缺字体会被 Word 替换，分页可能变。
-  公文的「方正小标宋简体」不是系统自带字体，需另行安装；格式声明了这些字体时导出会提醒，
-  但不会检测本机是否已安装。
-  WPS 能打开，但目录域不会自动展开，`STYLEREF` 章名页眉可能显示 `Error! The style is not specified.`；
   以 Microsoft Word 为准，交稿前用收件方实际使用的软件核对一次。
-- 导出的 `.docx` 里 `docProps` 记着版本与格式文件的 sha256 前八位——对不上就是拿错了规则。
 
 ## 6. 三个最常见的错误
 

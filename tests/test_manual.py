@@ -117,6 +117,18 @@ def test_manuals_have_no_repository_only_paths() -> None:
         assert not found, f"{lang} 手册里出现了只有仓库才有的路径：{found}"
 
 
+def test_runtime_only_advisory_is_not_copied_into_manuals() -> None:
+    """Rare, self-explanatory warnings live at runtime and in design notes."""
+    from md_to_word.i18n import t
+
+    code = "gate.bib.literal_polyphonic"
+    assert "literal" in t(code, "zh")
+    for path in MANUALS.values():
+        assert code not in path.read_text(encoding="utf-8")
+    design = Path(md_to_word.__file__).resolve().parents[2] / "references" / "design.md"
+    assert code in design.read_text(encoding="utf-8")
+
+
 def test_contract_points_at_real_files() -> None:
     """`--contract` 的全部价值在于给出真实路径：路径不存在的输出等于没说。"""
     for lang in MANUALS:

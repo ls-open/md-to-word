@@ -453,16 +453,17 @@ id 为历史命名，并非 Nature 期刊模板）、
 时直接用内置预设，先交一版合规 `.docx`，再按反馈微调。
 
 - **无参考文献**：YAML 不写 `bibliography:` 与 `csl:`，正文不出现 `[@key]`。
-- **有参考文献**：YAML 写 `bibliography: refs.bib` 与 `csl: <样式>.csl`。文献列表由引擎生成，
+- **有参考文献**：YAML 写 `bibliography: refs.json`（推荐）或 `refs.bib`，并写 `csl: <样式>.csl`。文献列表由引擎生成，
   用户**不写**列表、不写 `%% 参考文献`（会被预检拒绝），只在文献区标题那一行之后由引擎插入。
-- **`bibliography:` 也接受 CSL-JSON**（Zotero / Mendeley / Crossref 直接导出的 `.json`）：
+- **优先使用 CSL-JSON**（如 Zotero：`文件 → 导出文献库 → 选择 CSL JSON`，Mendeley / Crossref 也支持导出 `.json`）：
   顶层是条目数组，或 `{"items": [...]}`；每条至少要有 `id`（正文 `[@id]` 靠它对应）。
+  CSL-JSON 可明确区分个人 `family`/`given` 与机构 `literal`，对中文多音姓氏拼音排序最稳妥。
   按**文件内容**判断，不看扩展名——`.json` 里放 BibTeX 也能读。JSON 写坏时预检报
   `gate.bib.invalid` 并指到文件；CSL-JSON 没有 `crossref` 继承这回事。
-- **`.bib` 解析从宽**：BibTeX 的小语法错误（缺右括号、坏条目）可能被跳过，甚至吞掉
+- **`.bib` 也直接支持，但解析从宽**：BibTeX 的小语法错误（缺右括号、坏条目）可能被跳过，甚至吞掉
   后面的条目；它不会像 JSON 那样给 `gate.bib.invalid`。手写 `.bib` 请先用 BibTeX 工具
   检查一遍；Zotero 导出的 `.bib` 一般没这个问题。
-- **手写文献列表不受支持**：只有手写条目时，先据此生成 `references.bib` 再引用。
+- **手写文献列表不受支持**：只有手写条目时，先据此生成 `references.json`（CSL-JSON，推荐）或 `references.bib` 再引用。
 - `csl:` 写内置文件名（如 `apa.csl`）时自动在包内查找；也可写相对稿件目录的路径或绝对路径。
   **自带 CSL 会自动规范化**：去掉 `<bibliography>` 上的 `hanging-indent` 与 `line-spacing` 并提示一行。
 - **未实现的 CSL 构造会中止导出**：样式里出现本工具未实现的元素或属性时，预检会指出
