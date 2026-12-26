@@ -30,8 +30,6 @@ import zipfile
 from pathlib import Path
 from typing import Optional
 
-from lxml import etree
-
 from md_to_word.i18n import join_terms, t
 from md_to_word.spec.constants import (
     PAGE_NUMBER_FMT,
@@ -55,6 +53,15 @@ from md_to_word.template.checks import (
 )
 from md_to_word.template.core import content_width, doc_grid_lines_from_pitch
 from md_to_word.template.decor import read_header_styles_meta, read_meta_kind
+from md_to_word.utils.ooxml_fields import (
+    WordField,
+    WordFieldBoundary,
+    WordFieldText,
+    iter_word_fields,
+    parse_word_fields,
+    split_field_instruction,
+)
+from md_to_word.utils.xml import parse_xml
 
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
@@ -106,7 +113,7 @@ class Ref:
         try:
             with zipfile.ZipFile(path) as z:
                 self.parts = {n: z.read(n) for n in z.namelist()}
-            self.styles = etree.fromstring(self.parts['word/styles.xml'])
+            self.styles = parse_xml(self.parts['word/styles.xml'])
         except (zipfile.BadZipFile, KeyError) as exc:
             raise ValueError(
                 t("extractor.not_docx", lang, path=path.name)
@@ -138,7 +145,7 @@ class Ref:
         # 页面设置一律取 **body 末尾那个 sectPr**（正文节），与导出后的对账同一口径。
         # 多节文档里第一个 sectPr 是**前置节**（目录、摘要），
         # 按"第一个"取会把前置节的小写罗马页码当成正文的页码读出来。
-        doc_root = etree.fromstring(self.parts['word/document.xml'])
+        doc_root = parse_xml(self.parts['word/document.xml'])
         self.document = doc_root      # 正文 XML：表格用的是哪个样式，只能从这儿看
         body = doc_root.find(q('body'))
         self.all_sects = doc_root.findall(f'.//{q("sectPr")}')
@@ -157,7 +164,7 @@ class Ref:
             return set()
         try:
             with zipfile.ZipFile(base) as z:
-                styles = etree.fromstring(z.read('word/styles.xml'))
+                styles = parse_xml(z.read('word/styles.xml'))
         except Exception:
             return set()
         ids = {(st.get(q('styleId')) or '').replace(' ', '').lower(): st
@@ -241,7 +248,7 @@ class Ref:
         raw = self.parts.get('word/theme/theme1.xml')
         if not raw:
             return out
-        scheme = etree.fromstring(raw).find(f'.//{A}fontScheme')
+        scheme = parse_xml(raw).find(f'.//{A}fontScheme')
         if scheme is None:
             return out
         for key, slot in (('majorAscii', 'majorFont'), ('minorAscii', 'minorFont')):
@@ -461,7 +468,7 @@ def _used_style_ids(ref: Ref) -> set:
     roots = [ref.document]
     for name, raw in ref.parts.items():
         if name.startswith(('word/header', 'word/footer')) and name.endswith('.xml'):
-            roots.append(etree.fromstring(raw))
+            roots.append(parse_xml(raw))
     used = set()
     for root in roots:
         for tag in ('pStyle', 'rStyle', 'tblStyle'):
@@ -743,7 +750,7 @@ def read_page(ref: Ref, line_multiple: float = 1.0) -> tuple:
         if gut:
             out.append(f'装订线：{gut:g}cm')
     raw_settings = ref.parts.get('word/settings.xml')
-    settings_root = etree.fromstring(raw_settings) if raw_settings else None
+    settings_root = parse_xml(raw_settings) if raw_settings else None
     if settings_root is not None and _on_off(settings_root.find(q('mirrorMargins'))):
         out.append('对称页边距：开')
     pn = sect.find(q('pgNumType'))
@@ -818,7 +825,7 @@ def _document_rels(ref: Ref) -> dict:
     if not raw:
         return {}
     out = {}
-    for rel in etree.fromstring(raw):
+    for rel in parse_xml(raw):
         target = (rel.get("Target") or "").lstrip("/")
         out[rel.get("Id")] = target if target.startswith("word/") else f"word/{target}"
     return out
@@ -856,14 +863,11 @@ def read_decor(ref: Ref) -> tuple:
         raw = ref.parts.get(parts.get((kind, which), ""))
         if not raw:
             continue
-        root = etree.fromstring(raw)
-        # 同一段里相邻 run 直接相连；换段、制表、显式换行才是分隔。把所有
-        # `<w:t>` 一律用空格串起来会凭空改原文，把整份 XML 直接拼起来又会把
-        # 两段文字黏成一个词——先按可见边界分组，组内原样连接，组间补一个空格。
+        parsed = parse_word_fields(raw)
+        # 同一段里相邻 run 直接相连；换段、制表、显式换行才是分隔。域解析
+        # 已统一处理嵌套、拆分指令与缓存结果，这里只决定已知域怎样落成草稿标记。
         groups: list[str] = []
         current: list[str] = []
-        field_stack: list[dict] = []
-        unsupported: set[str] = set()
 
         def flush() -> None:
             if not current:
@@ -873,84 +877,32 @@ def read_decor(ref: Ref) -> tuple:
             if text:
                 groups.append(text)
 
-        def boundary() -> None:
-            if field_stack:
-                # 不支持域的缓存结果里若有 Tab/换行，同样只留下一个分隔。
-                frame = field_stack[-1]
-                if frame['state'] == 'result':
-                    frame['result'].append(' ')
-            else:
+        for part in parsed.parts:
+            if isinstance(part, WordFieldText):
+                current.append(part.text)
+            elif isinstance(part, WordFieldBoundary):
                 flush()
-
-        drawings = 0
-        for el in root.iter():
-            tag = el.tag
-            if tag == q('p'):
-                boundary()
-            elif tag in (q('br'), q('cr'), q('tab')):
-                boundary()
-            elif tag == q('fldChar'):
-                kind_ = el.get(q('fldCharType'))
-                if kind_ == 'begin':
-                    field_stack.append({'instr': [], 'state': 'instr', 'result': []})
-                elif kind_ == 'separate' and field_stack:
-                    field_stack[-1]['state'] = 'result'
-                elif kind_ == 'end' and field_stack:
-                    frame = field_stack.pop()
-                    instr = ''.join(frame['instr']).strip()
-                    token = _decor_field(instr)
-                    parent = field_stack[-1] if field_stack else None
-                    if token:
-                        # 只收最外层域的写法定本；嵌套域若在缓存结果里，按可见文本处理。
-                        target = current if parent is None else parent['result']
-                        target.append(token)
-                    else:
-                        if instr:
-                            unsupported.add(instr)
-                        # 未知域不能把缓存结果也一起丢掉。静态保留至少忠实于参考
-                        # 文件当前显示的内容，再由 doubt 提醒它不会自动更新。
-                        visible = ''.join(frame['result'])
-                        if visible:
-                            target = current if parent is None else parent['result']
-                            target.append(visible)
-            elif tag == q('instrText') and el.text:
-                # 一个域指令常被 Word 按格式边界拆成多个 instrText。必须拼完整
-                # 再判断，不能拿第一段 ` STYLEREF  "` 当整条指令。
-                if field_stack and field_stack[-1]['state'] == 'instr':
-                    field_stack[-1]['instr'].append(el.text)
-            elif tag == q('t') and el.text:
-                if field_stack:
-                    # 缓存结果先收在域帧里：已知域稍后丢弃并改用动态标记，未知域再保留。
-                    if field_stack[-1]['state'] == 'result':
-                        field_stack[-1]['result'].append(el.text)
-                elif not _inside_simple_field(el):
-                    current.append(el.text)
-            elif tag == q('fldSimple'):
-                instr = (el.get(q('instr')) or '').strip()
-                token = _decor_field(instr)
+            else:
+                token = _decor_field(part.instruction)
                 if token:
-                    target = (field_stack[-1]['result'] if field_stack
-                              and field_stack[-1]['state'] == 'result' else current)
-                    target.append(token)
+                    current.append(token)
                 else:
-                    if instr:
-                        unsupported.add(instr)
-                    visible = ''.join(t.text or '' for t in el.iter(q('t')))
-                    if field_stack:
-                        if field_stack[-1]['state'] == 'result':
-                            field_stack[-1]['result'].append(visible)
-                    elif visible:
-                        current.append(visible)
-            elif tag in (q('drawing'), q('pict'), q('object')):
-                drawings += 1          # 学校 logo、页眉横线常在这里：读不出也表达不了
+                    # 未知域保留当前显示内容，再由 doubt 提醒它不会自动更新。
+                    current.append(_cached_field_text(part))
         flush()
         content = ' '.join(groups).strip()
         if content:
             out.append(f'{name}：{content}')
+        drawings = parsed.graphic_count
         if drawings:
             where = _DECOR_LABELS_EN[(kind, which)] if ref.lang == 'en' else name
             doubt.append(t('extractor.note.decor_drawing', ref.lang,
                            where=where, count=drawings))
+        unsupported = {
+            instr
+            for field in iter_word_fields(parsed.parts)
+            if (instr := field.instruction.strip()) and _decor_field(instr) is None
+        }
         for instr in sorted(unsupported):
             where = _DECOR_LABELS_EN[(kind, which)] if ref.lang == 'en' else name
             doubt.append(t('extractor.note.decor_unsupported_field', ref.lang,
@@ -960,14 +912,26 @@ def read_decor(ref: Ref) -> tuple:
     return out, doubt
 
 
+def _cached_field_text(field: WordField) -> str:
+    """未知域的静态显示值；候选结果内的嵌套域按同一套标记规则展开。"""
+    chunks: list[str] = []
+    for part in field.result:
+        if isinstance(part, WordFieldText):
+            chunks.append(part.text)
+        elif isinstance(part, WordFieldBoundary):
+            chunks.append(' ')
+        else:
+            token = _decor_field(part.instruction)
+            chunks.append(token if token else _cached_field_text(part))
+    return ''.join(chunks)
+
+
 def _decor_field(instr: str) -> str | None:
     """页眉/页脚域指令 → 草稿域写法；只认整词，不把 `SECTIONPAGES` 当成 `PAGE`。"""
-    text = instr.strip()
-    head = text.split(None, 1)[0].upper() if text else ''
+    head, rest = split_field_instruction(instr)
     if head == 'NUMPAGES':
         return '{总页数}'
     if head == 'STYLEREF':
-        rest = text[len(head):].strip()
         if rest.startswith('"'):
             end = rest.find('"', 1)
             arg = rest[1:end] if end >= 0 else rest[1:]
@@ -979,16 +943,6 @@ def _decor_field(instr: str) -> str | None:
     if head == 'PAGE':
         return '{页码}'
     return None
-
-
-def _inside_simple_field(el) -> bool:
-    """这个节点是不是落在 `<w:fldSimple>` 里面——那种域没有 fldChar，缓存结果直接挂在里面。"""
-    node = el.getparent()
-    while node is not None:
-        if node.tag == q('fldSimple'):
-            return True
-        node = node.getparent()
-    return False
 
 
 def _auto_lang(docx: Path) -> str:
