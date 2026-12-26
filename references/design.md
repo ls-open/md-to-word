@@ -50,7 +50,7 @@
 ### 1.3 学术公式居中与编号靠右对齐
 
 **靠右没有原生路径**：OMML 里的公式对象没有"对齐到右边"这个概念，编号如果塞在公式对象内部，
-就只能跟着公式走。默认的 `公式编号：右侧` 用**三栏表**（`docx_writer._equation_table`）：左右两列
+就只能跟着公式走。默认的 `公式编号：右侧` 用**三栏表**（`writer/_block_mixin.py::_equation_table`）：左右两列
 等宽放编号，中间列放 `m:oMathPara` 独立公式；表格无边框、固定布局、`cantSplit`，编号在右列
 垂直居中、始终贴版心右缘。
 
@@ -109,8 +109,8 @@
 
 **装订线改为原生 `w:gutter`**：`section.gutter = Cm(spec.gutter_cm or 0)`，不再把装订线折进
 `pgMar/@w:left`。这样两边对齐直观、双面镜像时内侧装订线能由 Word 自动翻边。相应地，以下四处全部
-统一扣减 `gutter`：`generator._content_width_twips`（含目录 `dot_leader_pos`）、`docx_writer._content_width_twips`、
-`docx_writer._clamp`、`validator.check._content_width_cm`；`audit/inspector.py` 独立核对 `pgMar/@w:left` 与
+统一扣减 `gutter`：`generator._content_width_twips`（含目录 `dot_leader_pos`）、`writer/_section_mixin.py::_content_width_twips`、
+`writer/_table_figure_mixin.py::_clamp`、`validator.check._content_width_cm`；`audit/inspector.py` 独立核对 `pgMar/@w:left` 与
 `pgMar/@w:gutter`；`template/extractor.py` 读取原生 `w:gutter` 与 `settings.xml` 的 `w:mirrorMargins`。
 当格式文件写 `对称页边距：开`（`Mirror Margins: on`）时，在 `word/settings.xml` 按 schema 顺序
 （`_SETTINGS_ORDER`：`zoom` 之后、`bordersDoNotSurroundHeader` 之前，即 ECMA-376 `CT_Settings`
@@ -262,12 +262,12 @@ Word 的「文档网格」除了每页行数，还能指定每行字数，落点
 
 | 阶段 | 在哪 |
 |:--|:--|
-| CSL 求值、排序、`<choose>` / `<substitute>` / group 抑制 | `csl/model.py` |
+| CSL 求值、排序、`<choose>` / `<substitute>` / group 抑制 | `csl/model.py` 兼容入口与 `csl/model_*.py` 职责模块 |
 | 样式画像（布局、标点、collapse、消歧开关等） | `csl/profile.py` |
 | 同年份后缀 `2020a/b`（写进条目数据的 `year-suffix`） | `CitationEngine.reserve` |
 | 同姓补首字母（条目副本）、同首作者补名字（样式副本）、分不开再加后缀 | `csl/disambiguation.py` |
-| 文献表排序与 GB/T 文种分组 | `csl/model.py` 的 `Sort`、`csl/sort_policy.py`、`transform/citations.py` |
-| 数字制合并 `[4,5,6]→[4–6]`、终止标点合并、年份折叠、叙述式转换 | `csl/output.py`、`transform/citations.py` |
+| 文献表排序与 GB/T 文种分组 | `csl/model_sorting.py` 的 `Sort`、`csl/sort_policy.py`、`transform/citations.py` |
+| 数字制按已知编号合并、终止标点合并、年份折叠、叙述式转换 | `csl/structured_output.py`、`csl/output.py`、`transform/citations.py` |
 
 `reserve()` 必须在第一次渲染前调用（形态与后缀都进缓存），所以流水线先读模型、交出真正引用到
 的 key。首字母走条目副本（CSL 没有「只给第一个名字加首字母」的写法），补名字走样式副本（显示
@@ -297,7 +297,7 @@ Word 的「文档网格」除了每页行数，还能指定每行字数，落点
 
 症状：同一份文献表里，中文条目该印「等」、西文条目该印「et al.」，或反过来全是「等」。
 
-现行为：本引擎按条目语言选择 layout（`csl/model.py::layout_for`）。语言先取条目的
+现行为：本引擎按条目语言选择 layout（`csl/model_base.py::layout_for`）。语言先取条目的
 `language` / `langid`（CSL-JSON 的 `language`）；没写时按题名判断（汉字中文、假名日文、
 西里尔俄文、拉丁英文）。中文期刊常给英文题名，这类条目要显式写 `language = {chinese}`，
 否则会被当成西文条目。
@@ -680,21 +680,32 @@ layout 的 `prefix`/`suffix` 重组，括号只包剩余字段。标点、分隔
 - BibTeX 只有一个自由格式 `author` 字段。只有明确的逗号式个人姓名语法落成 CSL 的
   `family` / `given`，其余自由文本和整词花括号都保留为 `literal`，不按字符长度猜语义。
   拼音排序只读取转换后的字段，`literal` 不参与个人姓氏读音规则。
+- 所有来自文件、包内 part 或内容的 XML/OOXML 解析统一经过 `utils/xml.py`：默认禁用
+  DTD、实体展开、网络与超大文档模式，调用方只显式选择空白、注释或 lxml 元素类注册。
+  生产源码新增裸 lxml 解析（含别名、`getattr` 动态调用）会被 AST 结构测试拦下。
+  `docx.oxml.parse_xml` 只保留给写出器构造代码内硬编码的 OOXML 片段，不接外部输入。
 - CSL 样式规范化、消歧副本、DOCX 防丢读取与 `PAGE` 域识别都按 XML/OOXML 节点处理。
-  注释里的伪标签、单引号属性、跨多个 `instrText` 的域指令由解析器解决。
+  注释里的伪标签、单引号属性、跨多个 `instrText` 的域指令由解析器解决。Word 域由
+  `utils/ooxml_fields.py` 转成语义树，写出器的页眉判断与模板反推共用这一份实现。
 - 条目语言有显式字段时先读字段。文字脚本推断只作为缺字段时的回退，统一放在
   `utils/text_syntax.py`，不在排序与渲染模块各维护一套字符区间。
 
+数字制引文已从这一类移出：`csl/structured_output.py` 按条目实际分配的
+`citation-number`、layout 的 prefix/suffix/delimiter 和每条实际 run 格式组装区间，再与
+完整引擎渲染对账。只有极端自定义样式无法表示成“已知编号 + 稳定前后缀”时才走旧的
+兼容 helper，内置 18 套声明 `collapse="citation-number"` 的样式均不进入该回退。
+每条的单条渲染事实在这一次完整 layout 中同步捕获，不另起 N 次探针渲染。
+
 正则仍用于语法本身只存在于文本的边界：Markdown、格式声明语言、BibTeX/LaTeX 词法，以及
-最终格式化文本的标点与数字区间规范化。`csl/output.py` 的数字折叠属于最后一类：输入是
-样式已经渲染出的格式 run，不是仍可回写的 CSL/OOXML 树；若将来改走结构化路径，必须同时
-保留各样式自己的分隔符和格式形态，不能只替换成正则。
+最终格式化文本的终止标点、引号内外标点与空组残留空格。它们可能来自任意嵌套的
+macro/group/affix，扁平 run 没有输出来源这一角色，强行猜测会把样式分隔符改错。
 
 ### 2.38 依赖下限是可验证基线（设计决策记录）
 
 `pyproject.toml` 的下限不是“理论上能装”的旧版本，而是一套被完整测试过的基线。CI 的
-`minimum-deps` 任务从同一份声明生成精确最低版本，用 `--no-deps` 安装项目后跑整套非 Word
-测试；普通测试矩阵安装最新兼容版本。两者一起覆盖“最低刚好可用”和“当前最新不回归”。
+`minimum-deps` 任务从运行时、测试和 `build-system.requires` 同一批声明生成精确最低版本，
+再用 `--no-build-isolation` 从这套后端构建项目，随后跑整套非 Word 测试；普通测试矩阵
+安装最新兼容版本。两者一起覆盖“最低刚好可用”和“当前最新不回归”。
 
 每个矩阵任务在跑测试前先执行 `scripts/runtime_dependencies.py --check --with-test`，核对
 声明的下限、已安装发行版和真实导入能力。声明本身也在这里检查：`all` 必须覆盖其他每个
@@ -709,6 +720,19 @@ Python 下限取 3.11：它仍处于安全支持周期，标准库已有 `tomlli
 `python-docx` 仍没有脚注、跨页重复表头和批注读取 API，`latex2mathml` 对 `aligned` 的 `&`
 仍会产出裸实体，因此对应实现继续保留。升级依赖时先核对变更日志与公开 API，再确认能删除
 的兼容分支；仅把版本号改高不算完成。
+
+### 2.39 高复杂度模块按职责拆分，兼容入口不变（设计决策记录）
+
+拆分只沿已经存在的语义边界进行。`writer/docx_writer.py` 从 1865 行降到 264 行，样式与
+属性、分节与页眉、块、表格与图、行内 run、脚注各自成为 mixin；`template/base_inject.py`
+从 1621 行降到 255 行，体检、设置、OOXML 合并、结构验真、PDF 验真分开；
+`csl/model.py` 从 2468 行降到 117 行，只保留原导入路径，求值、日期、姓名、排序、条件与
+布局在 `model_*` 模块中。`i18n.py` 是静态词表，拆开只会增加定位成本，不做机械分割。
+
+兼容入口保留原函数名、类对象、MRO、ContextVar 与线程局部帧栈身份，以及模板测试依赖的
+调用期 monkeypatch 接缝。写出器以固定稿件和复杂文档的逐字节产物验收，CSL 以模型契约、
+全量测试与 citeproc-js 差分验收。具体 CSL 元素类的 `__module__` 会变为所属职责模块，
+项目约定只从 `csl.model` 这个兼容入口取符号。
 
 ## 3. 分发形态：一份实现，两个入口
 
