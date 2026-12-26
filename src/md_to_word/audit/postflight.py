@@ -6,12 +6,14 @@
 
 from __future__ import annotations
 
-import html
 import re
 import unicodedata
 import zipfile
 from collections import Counter
 from pathlib import Path
+
+from lxml import etree
+
 from md_to_word.preprocessor.cleaner import strip_html_comments
 from md_to_word.utils.skill_utils import split_frontmatter
 from md_to_word.utils.text_syntax import CJK_RE
@@ -37,12 +39,38 @@ def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tupl
 
 
 class DocxPartDecodeError(ValueError):
-    """产物的某个 XML part 不是合法 UTF-8：读不出，不等于内容丢了。"""
+    """产物的某个 XML part 不能按 UTF-8/XML 读取：读不出，不等于内容丢了。"""
 
     def __init__(self, part: str, err: Exception):
-        super().__init__(f"docx part {part} is not valid UTF-8: {err}")
+        super().__init__(f"docx part {part} is not valid UTF-8/XML: {err}")
         self.part = part
         self.err = err
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+_TEXT_TAGS = {_W + "t", _M + "t"}
+_BOUNDARY_TAGS = {_W + "tab", _W + "br", _W + "cr"}
+
+
+def _paragraph_text(paragraph) -> str:
+    """Read visible text from one paragraph without re-reading nested paragraphs."""
+    chunks: list[str] = []
+
+    def walk(container) -> None:
+        for child in container:
+            if child.tag == _W + "p":
+                continue
+            if child.tag in _TEXT_TAGS:
+                if child.text:
+                    chunks.append(child.text)
+            elif child.tag in _BOUNDARY_TAGS:
+                chunks.append(" ")
+            else:
+                walk(child)
+
+    walk(paragraph)
+    return "".join(chunks)
 
 
 def docx_text(docx_path: Path | str) -> str:
@@ -66,17 +94,17 @@ def docx_text(docx_path: Path | str) -> str:
                     # 全量，看着是「全丢了」实则只是读不进来——抛硬错误由
                     # 调用方给出结构化失败，不许把读不出误报成丢字。
                     raise DocxPartDecodeError(name, exc) from exc
-                for para in re.findall(r"<w:p[ >].*?</w:p>", xml, re.DOTALL):
-                    # 换行/制表符要变成一个**能被下面的 w:t 提取看到**的空格；
-                    # 只替换成裸空格会被丢掉，相邻两行就粘成一个词（`--no-audithttps`）。
-                    para = re.sub(
-                        r"<w:(?:tab|br|cr)\b[^>]*/>",
-                        '<w:t xml:space="preserve"> </w:t>',
-                        para,
+                try:
+                    root = etree.fromstring(
+                        xml.encode("utf-8"),
+                        etree.XMLParser(resolve_entities=False, no_network=True),
                     )
-                    chunks = re.findall(r"<[wm]:t[^>]*>([^<]*)</[wm]:t>", para)
-                    if chunks:
-                        parts.append(html.unescape("".join(chunks)))
+                except etree.XMLSyntaxError as exc:
+                    raise DocxPartDecodeError(name, exc) from exc
+                for para in root.iter(_W + "p"):
+                    text = _paragraph_text(para)
+                    if text:
+                        parts.append(text)
     return "\n".join(parts)
 
 

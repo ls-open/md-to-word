@@ -48,6 +48,7 @@ from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls, nsmap, qn
 from docx.section import Section
 from docx.shared import Cm, Emu
+from lxml import etree
 
 from md_to_word.config import default_crossref_prefixes
 from md_to_word.csl.string import LINE_BREAK
@@ -166,6 +167,45 @@ def _is_table_note(block: Block) -> bool:
     if not isinstance(block, Paragraph):
         return False
     return (block.style or "").replace(" ", "").lower() == "tablenote"
+
+
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _field_head(instruction: str) -> str:
+    parts = instruction.strip().split(None, 1)
+    return parts[0].upper() if parts else ""
+
+
+def _xml_has_page_field(blob: bytes) -> bool:
+    """Whether a header/footer XML part contains a real PAGE field."""
+    try:
+        root = etree.fromstring(
+            blob, etree.XMLParser(resolve_entities=False, no_network=True)
+        )
+    except etree.XMLSyntaxError:
+        return False
+    stack: list[dict] = []
+    for element in root.iter():
+        tag = element.tag
+        if tag == _W + "fldSimple":
+            if _field_head(element.get(_W + "instr") or "") == "PAGE":
+                return True
+        elif tag == _W + "fldChar":
+            kind = element.get(_W + "fldCharType")
+            if kind == "begin":
+                stack.append({"parts": [], "instruction": True})
+            elif kind == "end" and stack:
+                instruction = "".join(stack.pop()["parts"])
+                if _field_head(instruction) == "PAGE":
+                    return True
+            elif kind == "separate" and stack:
+                # Anything after `separate` is cached result, not instruction.
+                stack[-1]["instruction"] = False
+        elif tag == _W + "instrText" and stack:
+            if stack[-1]["instruction"] and element.text:
+                stack[-1]["parts"].append(element.text)
+    return False
 
 
 class UnsupportedFeature(NotImplementedError):
@@ -408,8 +448,7 @@ class _Writer:
                 part = self.docx.part.related_parts.get(rid) if rid else None
                 if part is None:
                     continue
-                text = part.blob.decode("utf-8", "ignore")
-                if re.search(r"\bPAGE\b", text):
+                if _xml_has_page_field(part.blob):
                     return True
         return False
 

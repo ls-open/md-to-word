@@ -32,7 +32,7 @@ if [[ -d "$VENDORED" ]]; then
         echo "找不到 Python 解释器：${PYTHON}" >&2
         exit 1
     }
-    if "$PYTHON" -c "import docx, lxml, yaml, latex2mathml, pypdfium2" >/dev/null 2>&1; then
+    if "$PYTHON" "$ROOT/scripts/runtime_dependencies.py" --check >/dev/null 2>&1; then
         export PYTHONPATH="$ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
         exec "$PYTHON" -m md_to_word "$@"
     fi

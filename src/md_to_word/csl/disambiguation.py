@@ -19,12 +19,20 @@ CSL 规定了四种消歧手段，按顺序尝试（specification §"Disambiguat
 
 from __future__ import annotations
 
-import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from lxml import etree
+
 from md_to_word.utils.names import initialize_given
+
+
+_CSL_NS = "http://purl.org/net/xbiblio/csl"
+
+
+def _csl(tag: str) -> str:
+    return f"{{{_CSL_NS}}}{tag}"
 
 
 @dataclass(frozen=True)
@@ -52,75 +60,50 @@ BASE = Variant()
 
 def clone(style_text: str, base_use_first: int, variant: Variant) -> str:
     """返回把名字参数改成 `variant` 的样式副本文本。"""
-    start = style_text.find("<citation")
-    end = style_text.find("</citation>")
-    if start < 0 or end < 0:
+    parser = etree.XMLParser(
+        resolve_entities=False, no_network=True, remove_blank_text=False
+    )
+    try:
+        root = etree.fromstring(style_text.encode("utf-8"), parser)
+    except (etree.XMLSyntaxError, ValueError):
         return style_text
-    block = style_text[start : end + len("</citation>")]
+    citation = root.find(_csl("citation"))
+    if citation is None:
+        return style_text
 
     if variant.extra_names:
-        names_blocks = list(_NAMES_BLOCK_RE.finditer(block))
+        names_blocks = list(citation.iter(_csl("names")))
         if names_blocks:
             # 引用里直接写了 `<names>`：只抬高撞车的那个 nameset，作者展开时
             # 编者列表仍按样式截断。
             target = names_blocks[min(variant.names_index, len(names_blocks) - 1)]
-            expanded = _expand_names_block(
-                target.group(0), base_use_first, variant.extra_names
-            )
-            block = block[: target.start()] + expanded + block[target.end() :]
+            name = next(target.iter(_csl("name")), None)
+            if name is not None:
+                _bump_et_al_use_first(name, base_use_first, variant.extra_names)
+            else:
+                target.set(
+                    "et-al-use-first", str(base_use_first + variant.extra_names)
+                )
         else:
             # 名字在宏里（APA 等）：没有可直接定位的 `<names>`，只能抬高
             # citation 级选项，让它被宏里的名字元素继承。
             shown = base_use_first + variant.extra_names
-            block = _set_attr(block, "et-al-use-first", str(shown), tag="citation")
-            block = re.sub(
-                r'(<name\b[^>]*\bet-al-use-first=")(\d+)(")',
-                lambda m: f"{m.group(1)}{int(m.group(2)) + variant.extra_names}{m.group(3)}",
-                block,
-            )
+            citation.set("et-al-use-first", str(shown))
+            for name in citation.iter(_csl("name")):
+                if name.get("et-al-use-first") is not None:
+                    _bump_et_al_use_first(name, 0, variant.extra_names)
 
-    return style_text[:start] + block + style_text[end + len("</citation>") :]
-
-
-_NAMES_BLOCK_RE = re.compile(r"<names\b[^>]*>.*?</names>", re.S)
+    return etree.tostring(
+        root, encoding="utf-8", xml_declaration=True
+    ).decode("utf-8")
 
 
-def _expand_names_block(text: str, base_use_first: int, extra: int) -> str:
-    """只抬高一个 `<names>` 元素里第一个 `<name>` 的 `et-al-use-first`。"""
-    def bump(match: re.Match) -> str:
-        attrs = match.group(1)
-        self_closing = attrs.rstrip().endswith("/")
-        if self_closing:
-            attrs = attrs.rstrip()[:-1].rstrip()
-        found = re.search(r'\bet-al-use-first="(\d+)"', attrs)
-        if found:
-            value = int(found.group(1)) + extra
-            attrs = attrs[: found.start()] + f'et-al-use-first="{value}"' + attrs[found.end() :]
-        else:
-            attrs = f'{attrs} et-al-use-first="{base_use_first + extra}"'
-        return f"<name{attrs}{'/' if self_closing else ''}>"
-
-    expanded, count = re.subn(r"<name\b([^>]*)>", bump, text, count=1)
-    if count:
-        return expanded
-    # `<names variable="author"/>` 没写 `<name>`：把选项放在 names 元素上，
-    # 它同样是可继承的 name 选项。
-    return _set_attr(text, "et-al-use-first", str(base_use_first + extra), tag="names")
-
-
-def _set_attr(block: str, name: str, value: str, tag: str) -> str:
-    """给 `<tag …>` 开标签上的属性赋值，没有就补上。"""
-    pattern = re.compile(rf"<{tag}\b([^>]*)>")
-
-    def repl(m: re.Match) -> str:
-        attrs = m.group(1)
-        if re.search(rf'\b{name}="[^"]*"', attrs):
-            attrs = re.sub(rf'\b{name}="[^"]*"', f'{name}="{value}"', attrs)
-        else:
-            attrs = f'{attrs} {name}="{value}"'
-        return f"<{tag}{attrs}>"
-
-    return pattern.sub(repl, block, count=1)
+def _bump_et_al_use_first(name, base: int, extra: int) -> None:
+    current = name.get("et-al-use-first")
+    name.set(
+        "et-al-use-first",
+        str((int(current) if current is not None else base) + extra),
+    )
 
 
 def initials(given: str, mark: str = ". ", hyphen: bool = True) -> str:
@@ -285,7 +268,10 @@ class StyleCloner:
 
     def path(self, variant: Variant) -> Path:
         if variant not in self._paths:
-            target = Path(self._dir.name) / f"csl-{variant.extra_names}.csl"
+            target = (
+                Path(self._dir.name)
+                / f"csl-{variant.extra_names}-{variant.names_index}.csl"
+            )
             target.write_text(clone(self._text, self._base, variant), encoding="utf-8")
             self._paths[variant] = target
         return self._paths[variant]

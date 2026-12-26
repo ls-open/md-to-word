@@ -8,8 +8,40 @@ from __future__ import annotations
 
 import re
 
-# 汉字范围：CJK 扩展 A + 基本区。缺字校验只比汉字，不比字母数字。
-CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
+# 汉字范围：扩展 A、基本区、兼容区及扩展 B 以后。缺字校验只比汉字，不比字母数字。
+CJK_RE = re.compile(
+    r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]"
+)
+_KANA_RE = re.compile(r"[぀-ヿ]")
+_CYRILLIC_RE = re.compile(r"[Ѐ-ӿ]")
+_LATIN_RE = re.compile(r"[A-Za-zÀ-ɏ]")
+
+
+def is_han_char(char: str) -> bool:
+    """Whether one character is a Han ideograph, including supplementary planes."""
+    return bool(char and len(char) == 1 and CJK_RE.fullmatch(char))
+
+
+def language_base(tag: str | None) -> str:
+    """Return the primary language subtag (`zh-CN` → `zh`)."""
+    return re.split(r"[-_]", (tag or "").strip().lower(), maxsplit=1)[0]
+
+
+def detect_script_language(text: str) -> str | None:
+    """Infer a language tag from script when an entry omits `language`.
+
+    This is a fallback over user data, not a replacement for the explicit
+    language field. Kana wins over Han so Japanese titles classify as `ja`.
+    """
+    if _KANA_RE.search(text):
+        return "ja"
+    if _CYRILLIC_RE.search(text):
+        return "ru"
+    if CJK_RE.search(text):
+        return "zh"
+    if _LATIN_RE.search(text):
+        return "en"
+    return None
 
 # 标签字符集：`{#eq-dynamics}`、`{#fig:flow}`。
 LABEL_CHARS = r"[\w:.\-]+"

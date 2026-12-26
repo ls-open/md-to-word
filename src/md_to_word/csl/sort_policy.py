@@ -13,7 +13,7 @@ Pure functions only.
 
 from __future__ import annotations
 
-import re
+from md_to_word.utils.text_syntax import detect_script_language, language_base
 
 _WESTERN_LANGUAGES = {
     "en", "de", "fr", "es", "it", "pt", "nl", "sv", "da", "no", "fi", "is",
@@ -29,8 +29,7 @@ def _language_group(entry: dict) -> int:
     作者已经说明了文种。显式的 `ko` / `ar` 这类不在五组里的语言落到「其他」，不能
     因为文字不是拉丁字母就猜成西文。
     """
-    language = str(entry.get("language") or "").strip().lower()
-    base = re.split(r"[-_]", language)[0] if language else ""
+    base = language_base(str(entry.get("language") or ""))
 
     # 显式写了语言就照它分组；只有没写时才看文字。否则 `language = {en}` 的
     # 中文题名会被文字判断抢回去，`ko` 这类也会被猜成西文。
@@ -52,12 +51,6 @@ def _language_group(entry: dict) -> int:
         )
         if part
     )
-    if re.search(r"[぀-ヿ]", text):
-        return 1
-    if re.search(r"[Ѐ-ӿ]", text):
-        return 3
-    if re.search(r"[一-鿿]", text):
-        return 0
-    if re.search(r"[A-Za-zÀ-ɏ]", text):
-        return 2
-    return 4
+    return {"zh": 0, "ja": 1, "en": 2, "ru": 3}.get(
+        detect_script_language(text) or "", 4
+    )

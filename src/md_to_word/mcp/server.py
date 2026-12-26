@@ -343,7 +343,7 @@ def create_mcp_server() -> Any:
     if MCPServer is None:
         raise RuntimeError(
             "MCP Python SDK is not installed. Please install it with:\n"
-            "    pip install \"md-to-word-docx[mcp]\" or pip install \"mcp>=2.0.0\""
+            "    pip install \"md-to-word-docx[mcp]\" or pip install \"mcp>=2.3.0\""
         )
 
     server = MCPServer(
