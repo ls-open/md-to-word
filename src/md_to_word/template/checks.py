@@ -238,6 +238,18 @@ def _style_line_numbers(fmt_content: str) -> dict[str, int]:
     return lines
 
 
+def _missing_fields(req: dict, required_fields: list[str]) -> list[str]:
+    """Return fields absent from one style row; indentation requires both parts."""
+    missing = []
+    for fname in required_fields:
+        if fname == 'indent':
+            if 'indent' not in req or 'indent_type' not in req:
+                missing.append(fname)
+        elif fname not in req or req[fname] is None or req[fname] == '':
+            missing.append(fname)
+    return missing
+
+
 def _check_required_fields(
     spec, lang: str = "zh", fmt_content: str | None = None,
     sink: list[str] | None = None,
@@ -264,12 +276,8 @@ def _check_required_fields(
             continue
         req = req_by_style[style_name]
         required_fields = REQUIRED_FIELDS_BY_STYLE.get(style_name, [])
-        for fname in required_fields:
-            if fname == 'indent':
-                if 'indent' not in req or 'indent_type' not in req:
-                    missing_required.append((alias, fname))
-            elif fname not in req or req[fname] is None or req[fname] == '':
-                missing_required.append((alias, fname))
+        for fname in _missing_fields(req, required_fields):
+            missing_required.append((alias, fname))
 
     # 检查用户声明了但非无条件必选的样式（如二~六级标题、摘要、参考文献、页眉页脚、目录等）：声明了就必须全字段显式覆盖
     for req in spec.styles:
@@ -277,12 +285,8 @@ def _check_required_fields(
         alias = req.get('alias') or _style_name(style_name, lang)
         if style_name in REQUIRED_FIELDS_BY_STYLE and style_name not in REQUIRED_STYLES:
             required_fields = REQUIRED_FIELDS_BY_STYLE[style_name]
-            for fname in required_fields:
-                if fname == 'indent':
-                    if 'indent' not in req or 'indent_type' not in req:
-                        missing_required.append((alias, fname))
-                elif fname not in req or req[fname] is None or req[fname] == '':
-                    missing_required.append((alias, fname))
+            for fname in _missing_fields(req, required_fields):
+                missing_required.append((alias, fname))
 
     # 条件成套必填 1：若声明了目录样式组中的任意一个，必须成套写齐全部 4 项
     if any(s in req_by_style for s in TOC_STYLE_GROUP):
@@ -333,13 +337,8 @@ def _check_required_fields(
 
     # 表头行（firstRow）字段完整性校验
     if spec.table_header:
-        for fname in _PARA + ['indent']:
-            if fname == 'indent':
-                if 'indent' not in spec.table_header or 'indent_type' not in spec.table_header:
-                    missing_required.append((_row_label('表头', lang), fname))
-            elif (fname not in spec.table_header or spec.table_header[fname] is None
-                  or spec.table_header[fname] == ''):
-                missing_required.append((_row_label('表头', lang), fname))
+        for fname in _missing_fields(spec.table_header, _PARA + ['indent']):
+            missing_required.append((_row_label('表头', lang), fname))
 
     for style_name, (name, example) in CONDITIONAL_STYLE_ROWS.items():
         kind = 'header' if style_name == 'Header' else 'footer'

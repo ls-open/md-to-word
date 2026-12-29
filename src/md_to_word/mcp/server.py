@@ -212,7 +212,6 @@ class ContractResult(TypedDict):
 
 PRESET_METADATA: dict[str, dict[str, Any]] = {
     "zh-academic": {
-        "id": "zh-academic",
         "name": "简体中文学术期刊 / 学位论文",
         "name_en": "Simplified Chinese academic journal / thesis",
         "target": "中国知网、万方、高校硕博学位论文、CSCD/CSSCI 核心期刊",
@@ -220,7 +219,6 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "description": "Default for Simplified Chinese academic manuscripts; GB/T 7714 numeric citations unless csl: overrides.",
     },
     "zh-thesis": {
-        "id": "zh-thesis",
         "name": "中文学位论文通用版式",
         "name_en": "Chinese degree thesis (generic)",
         "target": "高校硕博学位论文、毕业设计（按学校要求改）",
@@ -228,7 +226,6 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "description": "Generic thesis layout: A4, 1cm gutter, 22 lines per page, double-line chapter header, dot-leader TOC and section-based page numbering; copy and adjust to the school's rules.",
     },
     "zh-tw-academic": {
-        "id": "zh-tw-academic",
         "name": "繁體中文學術期刊 / 學位論文",
         "name_en": "Traditional Chinese academic journal / thesis",
         "target": "台灣 / 香港 / 澳門繁體中文碩博士學位論文與學術期刊",
@@ -236,7 +233,6 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "description": "Traditional Chinese academic preset; APA citations unless csl: overrides.",
     },
     "zh-report": {
-        "id": "zh-report",
         "name": "现代技术白皮书 / 机构分析报告（演示版式）",
         "name_en": "Modern technical whitepaper / institutional report (demo)",
         "target": "企业技术白皮书、行业研究报告、工程技术规范、解决方案",
@@ -244,7 +240,6 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "description": "Demonstration layout with a brand-coloured level-1 heading; use a neutral preset or drop the colour line for formal reports.",
     },
     "zh-gb9704": {
-        "id": "zh-gb9704",
         "name": "党政机关公文正文版式 (GB/T 9704-2012)",
         "name_en": "Chinese official-document body (GB/T 9704-2012)",
         "target": "党政机关公文、通知、函件（正文版式）",
@@ -252,7 +247,6 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "description": "GB/T 9704-2012 body layout; not the red letterhead or document-tail block.",
     },
     "en-apa-student": {
-        "id": "en-apa-student",
         "name": "APA 7（学生论文）",
         "name_en": "APA 7 (student paper)",
         "target": "美国高校课程论文与学期作业",
@@ -260,7 +254,6 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "description": "APA 7 student paper: US Letter, double spacing, no running head.",
     },
     "en-nature": {
-        "id": "en-nature",
         "name": "国际英文期刊通用版式",
         "name_en": "International English journal (generic)",
         "target": "通用英文期刊与预印本投稿（按目标期刊调整数值）",
@@ -477,43 +470,6 @@ def create_mcp_server() -> Any:
             "properties, thumbnail and comment authors. Body, cover and header text are not anonymised."
         ))] = False,
     ) -> CompileResult:
-        """Compile Markdown into a Word (.docx) document.
-
-        Args:
-            markdown: The Markdown manuscript content as a string, OR an existing .md file path.
-                Raw content is compiled from a temporary directory, so relative `bibliography:`,
-                `csl:` and image paths cannot resolve; pass the manuscript path when it uses them.
-            output_path: Target .docx path. If omitted, the output is written next to the input
-                file without overwriting an existing file (`.out.docx` is used on collision);
-                raw Markdown goes to a temporary file and its path is returned.
-            format: A format file path OR raw format content. This is the typography contract
-                (the `format.txt` file), not Python dependency requirements. A preset name
-                (`zh-academic`) is rejected here; pass it as `preset`.
-            preset: Built-in preset name (see `list_presets` / `get_contract`).
-                Only used when `format` is absent. A preset is a starting baseline; provide a format
-                file or customize it for deliverable specs.
-            generate_pdf: Whether to also generate a PDF (requires Word on macOS).
-            lang: Message language only ('zh' or 'en'); auto-detected if omitted. The document
-                language, default preset and default CSL follow the manuscript, never `lang`.
-            base_template: Pre-existing .docx template (with cover pages, declarations, or front
-                matter) to pour the generated body into while preserving its leading front-matter
-                sections unchanged (nothing is written if verification fails). Pair with exactly one
-                of `keep_until` / `cover_sections`. Document-wide layout settings (compatibility
-                mode, mirror margins, punctuation compression, odd/even headers) must match the
-                format; a mismatch is refused rather than silently changing the cover.
-            cover_sections: Keep the base's first N sections as front matter.
-            keep_until: Say it by content (recommended) — name the last line you want kept
-                (inclusive), e.g. "作者签名". The paragraph containing it is the last kept
-                paragraph; a section break is inserted after it and everything after is dropped.
-                Text inside a table cannot be a cut point. To keep whole sections, use
-                `cover_sections`.
-            blind_review: Strip identifying document properties (author, company, custom
-                properties, thumbnail, comment authors) from the final .docx. Cleans file
-                metadata only; names in the body/cover/headers are not anonymised.
-
-        Returns:
-            Compilation status, output paths, the format source, warnings and errors.
-        """
         in_path = None
         fmt_path = None
         in_is_tmp = fmt_is_tmp = False
@@ -689,21 +645,6 @@ def create_mcp_server() -> Any:
             "warnings that blind review removes."
         ))] = False,
     ) -> ValidateResult:
-        """Check whether a Markdown manuscript conforms to the declared format.
-
-        Args:
-            markdown: The Markdown manuscript content as a string, OR an existing .md file path.
-                Raw content is compiled from a temporary directory, so relative `bibliography:`,
-                `csl:` and image paths cannot resolve; pass the manuscript path when it uses them.
-            format: A format file path OR raw format content; a preset name is rejected here.
-            preset: Built-in preset to validate against when `format` is absent.
-            lang: Message language only ('zh' or 'en'); auto-detected if omitted. The document
-                language and default preset follow the manuscript.
-
-        Returns:
-            Dictionary with 'valid', 'errors', 'warnings', the format source, the message
-            language (`lang`) and the manuscript language (`doc_lang`).
-        """
         in_path = None
         fmt_path = None
         in_is_tmp = fmt_is_tmp = False

@@ -499,7 +499,6 @@ def validate_manuscript(
     report = ValidationReport(source_file=str(md_path))
 
     if not md_path.exists():
-        report.valid = False
         report.error(
             "gate.manuscript.missing",
             t("gate.manuscript.missing", lang, path=md_path),
@@ -510,7 +509,6 @@ def validate_manuscript(
     try:
         md_text, _ = read_text_file(md_path)
     except TextDecodeError:
-        report.valid = False
         report.error(
             "textio.unreadable",
             t(
@@ -521,7 +519,6 @@ def validate_manuscript(
         )
         return report
     except OSError as e:
-        report.valid = False
         report.error(
             "gate.manuscript.unreadable",
             t("gate.manuscript.unreadable", lang, path=md_path, err=e),
@@ -544,7 +541,6 @@ def validate_manuscript(
     if spec is None and spec_path is not None:
         fmt_file = Path(spec_path)
         if not fmt_file.is_file():
-            report.valid = False
             report.error(
                 "gate.format.missing",
                 t("gate.format.missing", lang, path=fmt_file),
@@ -555,7 +551,6 @@ def validate_manuscript(
         try:
             fmt_text, _ = read_text_file(fmt_file)
         except TextDecodeError:
-            report.valid = False
             report.error(
                 "textio.unreadable",
                 t(
@@ -567,7 +562,6 @@ def validate_manuscript(
             )
             return report
         except OSError as e:
-            report.valid = False
             report.error(
                 "gate.format.parse_failed",
                 t("gate.format.parse_failed", lang, path=fmt_file, err=e),
@@ -580,7 +574,6 @@ def validate_manuscript(
         except ValueError as e:
             # 解析器对用户写错只抛 ValueError；其他异常是工具缺陷，必须冒出去，
             # 不能伪装成「格式文件写错」。
-            report.valid = False
             report.error(
                 "gate.format.parse_failed",
                 t("gate.format.parse_failed", lang, path=fmt_file, err=e),
@@ -594,7 +587,6 @@ def validate_manuscript(
     if not body_text.strip():
         # 空文件、纯空白、整篇都被 HTML 注释吃掉：导出会得到一份空白 docx。
         # 这不是排版问题，是「指错文件」或「还没写」；让它绿着出门比报错更伤人。
-        report.valid = False
         report.error(
             "gate.manuscript.empty",
             t("gate.manuscript.empty", lang, path=md_path),
@@ -636,7 +628,6 @@ def validate_manuscript(
         try:
             fm_data = yaml.safe_load(fm_raw) or {}
         except Exception as e:
-            report.valid = False
             # frontmatter 从稿件第 2 行开始；PyYAML 的 mark 是 0 起的相对行号。
             mark = getattr(e, "problem_mark", None)
             line = 2 + (mark.line if mark is not None else 0)
@@ -647,7 +638,6 @@ def validate_manuscript(
             )
             fm_data = {}
         if fm_raw and not isinstance(fm_data, dict):
-            report.valid = False
             report.error(
                 "gate.yaml.not_mapping",
                 t("gate.yaml.not_mapping", lang, kind=type(fm_data).__name__),
@@ -662,7 +652,6 @@ def validate_manuscript(
         # 1a. bibliography 必须是一个路径字符串；列表是 Pandoc 的多库写法，本工具不认。
         bib_value = fm_data.get("bibliography")
         if bib_value is not None and not isinstance(bib_value, str):
-            report.valid = False
             report.error(
                 "gate.bib.single_path",
                 t("gate.bib.single_path", lang),
@@ -671,7 +660,6 @@ def validate_manuscript(
         elif bib_value:
             bib_path, how = resolve_manuscript_path(bib_value, md_path)
             if not how:
-                report.valid = False
                 report.error(
                     "gate.bib.missing",
                     t("gate.bib.missing", lang, path=bib_value),
@@ -684,7 +672,6 @@ def validate_manuscript(
         if fm_data.get("csl"):
             csl_path, how = resolve_manuscript_path(str(fm_data["csl"]), md_path, csl_dir)
             if not how:
-                report.valid = False
                 report.error(
                     "gate.csl.missing",
                     t("gate.csl.missing", lang, path=fm_data["csl"]),
@@ -700,7 +687,6 @@ def validate_manuscript(
                 try:
                     check_style(csl_path)
                 except CslParseError as exc:
-                    report.valid = False
                     report.error(
                         "gate.csl.parse_failed",
                         t("gate.csl.parse_failed", lang,
@@ -708,7 +694,6 @@ def validate_manuscript(
                         line=None,
                     )
                 except CslFeatureError as exc:
-                    report.valid = False
                     report.error(
                         "gate.csl.unsupported",
                         t("gate.csl.unsupported", lang,
@@ -729,7 +714,6 @@ def validate_manuscript(
             ("reference-section-title", "gate.yaml.form.reference_section_title"),
         ):
             if fm_data.get(key):
-                report.valid = False
                 report.error(
                     "gate.yaml.key_unused",
                     t("gate.yaml.key_unused", lang, key=key, form=t(form_key, lang)),
@@ -766,7 +750,6 @@ def validate_manuscript(
             if key not in known and key not in blocked
         ]
         if unknown:
-            report.valid = False
             report.error(
                 "gate.yaml.unknown",
                 t("gate.yaml.unknown", lang, keys=", ".join(sorted(map(str, unknown)))),
@@ -777,7 +760,6 @@ def validate_manuscript(
         # 拼错的子键不能静默变成「没写」。
         _cr = fm_data.get("crossref")
         if _cr is not None and not isinstance(_cr, dict):
-            report.valid = False
             report.error(
                 "gate.crossref.not_mapping",
                 t("gate.crossref.not_mapping", lang, kind=type(_cr).__name__),
@@ -786,7 +768,6 @@ def validate_manuscript(
         elif isinstance(_cr, dict):
             unknown_crossref = sorted(set(map(str, _cr)) - {"eq-prefix", "chapters"})
             if unknown_crossref:
-                report.valid = False
                 report.error(
                     "gate.crossref.unknown",
                     t("gate.crossref.unknown", lang, keys=", ".join(unknown_crossref)),
@@ -809,7 +790,6 @@ def validate_manuscript(
                     if m:
                         line = offset
                         break
-            report.valid = False
             if isinstance(_v, str) and _v.strip().lower() in ("true", "false"):
                 report.error(
                     "gate.yaml.bool_string",
@@ -833,7 +813,6 @@ def validate_manuscript(
                 try:
                     bib_text, _ = read_text_file(bib_path)
                 except TextDecodeError:
-                    report.valid = False
                     report.error(
                         "textio.unreadable",
                         t(
@@ -857,7 +836,6 @@ def validate_manuscript(
                 if not known_keys and not problem:
                     bare = citations_without_bibliography(body_text, fm_offset)
                     if bare:
-                        report.valid = False
                         report.error(
                             "gate.bib.empty",
                             t("gate.bib.empty", lang,
@@ -866,7 +844,6 @@ def validate_manuscript(
                         )
                 cite_issues = citation_key_issues(body_text, known_keys, fm_offset, lang)
                 if cite_issues:
-                    report.valid = False
                     for line_no, why in cite_issues:
                         report.error(
                             "gate.citation.key",
@@ -901,7 +878,6 @@ def validate_manuscript(
         else:
             bare_cites = citations_without_bibliography(body_text, fm_offset)
             if bare_cites:
-                report.valid = False
                 sep = t("gate.list_sep", lang)
                 shown = sep.join(t("gate.line_item", lang, line=n) for n in bare_cites[:5])
                 report.error(
@@ -944,7 +920,6 @@ def validate_manuscript(
         crossref = fm_data.get("crossref") if isinstance(fm_data, dict) else None
         by_chapter = isinstance(crossref, dict) and bool(crossref.get("chapters"))
         if not by_chapter:
-            report.valid = False
             report.error(
                 "gate.equation.chapters",
                 t("gate.equation.chapters", lang, fmt=eq_format, name=t(name_key, lang)),
@@ -971,7 +946,6 @@ def validate_manuscript(
         raw_path = image_target(m.group("path"))
         # 远程图片本引擎不下载：放过去只会在写出阶段把它当本地路径，报成"磁盘满"
         if raw_path.startswith(("http://", "https://", "data:")):
-            report.valid = False
             report.error(
                 "gate.image.remote",
                 t("gate.image.remote", lang, line=i, path=raw_path[:60]),
@@ -982,7 +956,6 @@ def validate_manuscript(
         clean_path = raw_path
         img_file = md_path.parent / clean_path
         if not img_file.exists():
-            report.valid = False
             report.error(
                 "gate.image.missing",
                 t("gate.image.missing", lang, line=i, path=clean_path),
@@ -997,7 +970,6 @@ def validate_manuscript(
             try:
                 pages = page_count(img_file)
             except PdfFigureError as exc:
-                report.valid = False
                 report.error(
                     "gate.image.pdf_unreadable",
                     t("gate.image.pdf_unreadable", lang, line=i, path=clean_path, err=exc),
@@ -1011,7 +983,6 @@ def validate_manuscript(
                         line=i,
                     )
         elif suffix not in RASTER_SUFFIXES:
-            report.valid = False
             report.error(
                 "gate.image.unsupported",
                 t("gate.image.unsupported", lang, line=i, path=clean_path, ext=suffix or t("common.no_suffix", lang)),
@@ -1026,7 +997,6 @@ def validate_manuscript(
                 UnrecognizedImageError, InvalidImageStreamError,
                 UnexpectedEndOfFileError, OSError, ValueError,
             ) as exc:
-                report.valid = False
                 report.error(
                     "gate.image.unreadable",
                     t(
@@ -1042,7 +1012,6 @@ def validate_manuscript(
         if not IMAGE_HINT_RE.search(line):
             continue
         if IMAGE_LINE_RE.fullmatch(stripped) is None:
-            report.valid = False
             report.error("gate.image.inline", t("gate.image.inline", lang, line=i), line=i)
 
     # 2c. 脚注：引用必须有定义；定义不能重复；定义了却没人引用要说一声。
@@ -1054,7 +1023,6 @@ def validate_manuscript(
             continue
         label = m.group(1)
         if label in defined:
-            report.valid = False
             report.error(
                 "gate.footnote.duplicate",
                 t("gate.footnote.duplicate", lang, line=i, label=label, first=defined[label]),
@@ -1065,7 +1033,6 @@ def validate_manuscript(
         # 下一行若缩进，Markdown 会把它当成这条脚注的续行；本引擎只读单行，
         # 续行会被排成正文——宁可报错，也不能让注释的后半句悄悄跑到正文里。
         if i < len(lines) and lines[i].strip() and lines[i][:1] in (" ", "\t"):
-            report.valid = False
             report.error(
                 "gate.footnote.multiline",
                 t("gate.footnote.multiline", lang, line=i),
@@ -1076,7 +1043,6 @@ def validate_manuscript(
         for label in re.findall(r"\[\^([^\]]+)\](?!:)", line):
             referenced.add(label)
             if label not in defined:
-                report.valid = False
                 report.error(
                     "gate.footnote.undefined",
                     t("gate.footnote.undefined", lang, line=i, label=label),
@@ -1094,7 +1060,6 @@ def validate_manuscript(
     for i, line in enumerate(visible.split("\n"), 1):
         stripped = line.strip()
         if stripped.startswith("|") and not stripped.endswith("|"):
-            report.valid = False
             report.error(
                 "gate.table.row_unclosed",
                 t("gate.table.row_unclosed", lang, line=i),
@@ -1110,7 +1075,6 @@ def validate_manuscript(
         if stripped.startswith("%%") and (
             len(stripped) == 2 or not stripped[2].isspace()
         ):
-            report.valid = False
             report.error(
                 "gate.style_line.no_space",
                 t("gate.style_line.no_space", lang, line=i),
@@ -1127,7 +1091,6 @@ def validate_manuscript(
         try:
             role = parse_section_arg(m.group(1))
         except SectionSyntaxError as exc:
-            report.valid = False
             report.error(
                 "gate.section.argument",
                 t("gate.section.argument", lang, line=i, arg=exc.arg),
@@ -1136,7 +1099,6 @@ def validate_manuscript(
             continue
         if role is None or spec is None or role in spec.section_roles:
             continue
-        report.valid = False
         report.error(
             "gate.section.role_unknown",
             t("gate.section.role_unknown", lang, line=i, role=role,
@@ -1149,15 +1111,12 @@ def validate_manuscript(
     # 行内代码同样要掩：讲 Markdown 的稿子会用反引号演示 `[[x]]` / `\newpage`。
     for i, line in enumerate(visible.split("\n"), 1):
         if re.search(r"!\[\[.*?\]\]|\[\[.*?\]\]", line):
-            report.valid = False
             report.error("gate.wikilink", t("gate.wikilink", lang, line=i), line=i)
         elif re.search(r"\\(?:newpage|pagebreak|clearpage)", line):
-            report.valid = False
             report.error("gate.latex.pagebreak", t("gate.latex.pagebreak", lang, line=i), line=i)
 
     # 4b. 本引擎没实现的 Markdown 方言：写了不会报错，只会把原始语法印进成品
     for line_no, why in dialect_issues(md_text, lang):
-        report.valid = False
         report.error(
             "gate.tag.unsupported_syntax",
             t("gate.line", lang, line=line_no,
@@ -1167,7 +1126,6 @@ def validate_manuscript(
 
     # 4c. 交叉引用写成了引文方括号：`[@eq-x]` 会被当条目去查，渲染期才炸
     for line_no, why in bracketed_crossref_issues(md_text, lang=lang):
-        report.valid = False
         report.error(
             "gate.crossref.syntax",
             t("gate.line", lang, line=line_no,
@@ -1177,7 +1135,6 @@ def validate_manuscript(
 
     # 5. 块级标记空行分隔
     for line_no, why in block_marker_issues(md_text, lang):
-        report.valid = False
         report.error(
             "gate.block_marker",
             t("gate.line", lang, line=line_no,
@@ -1187,7 +1144,6 @@ def validate_manuscript(
 
     # 6. 未知短代码
     for line_no, why in unknown_shortcode_issues(md_text):
-        report.valid = False
         report.error(
             "gate.shortcode.unknown",
             t("gate.line", lang, line=line_no,
@@ -1204,7 +1160,6 @@ def validate_manuscript(
 
     # 9. 未定义交叉引用标签
     for line_no, why in undefined_crossref_issues(md_text, lang=lang):
-        report.valid = False
         report.error(
             "gate.crossref.undefined",
             t("gate.line", lang, line=line_no, tag=t("gate.tag.crossref", lang), why=why),
@@ -1213,7 +1168,6 @@ def validate_manuscript(
 
     # 10. 畸变表格
     for line_no, why in malformed_table_issues(md_text, lang):
-        report.valid = False
         report.error(
             "gate.table.malformed",
             t("gate.line", lang, line=line_no, tag=t("gate.tag.table", lang), why=why),
@@ -1225,7 +1179,6 @@ def validate_manuscript(
     for i, line in enumerate(visible.split("\n"), 1):
         for label in re.findall(r"\{#(eq-[\w:.\-]+)\}", line):
             if label in labels_seen:
-                report.valid = False
                 report.error(
                     "gate.equation.duplicate_label",
                     t("gate.equation.duplicate_label", lang, label=label,
@@ -1259,7 +1212,6 @@ def validate_manuscript(
                 elif not seen_heading and _closes_labeled_display_math(line):
                     # 按章编号时它前面还没有一级标题，拿不到章号；写出器会硬失败，
                     # 预检按 error 拦（与 duplicate_label 同级）
-                    report.valid = False
                     report.error(
                         "gate.equation.before_chapter",
                         t("gate.equation.before_chapter", lang, line=i),
@@ -1308,7 +1260,6 @@ def validate_manuscript(
                 # 写出器只给 Equation 块编号：标签前必须以 `$$` 收尾才算公式。
                 # 正文里演示 `{#eq-2}` 写法不是公式，不能据此拦稿。
                 if unlabelled_at is not None and _closes_labeled_display_math(line):
-                    report.valid = False
                     report.error(
                         "gate.appendix.label_missing",
                         t("gate.appendix.label_missing", lang, line=unlabelled_at),
@@ -1327,7 +1278,6 @@ def validate_manuscript(
 
     # 11c. 公式里的裸 `%`：LaTeX 当注释起始，后面整段静默消失
     for line_no, snippet in math_comment_issues(md_text):
-        report.valid = False
         report.error(
             "gate.math.comment",
             t("gate.line", lang, line=line_no,
@@ -1338,7 +1288,6 @@ def validate_manuscript(
 
     # 11d. 公式花括号不配对：转换器不报错，只会静默丢内容
     for line_no, snippet in unbalanced_math_issues(md_text):
-        report.valid = False
         report.error(
             "gate.equation.brace",
             t("gate.line", lang, line=line_no,
@@ -1355,7 +1304,6 @@ def validate_manuscript(
 
     # 12. `\tag{}` 公式编号（不认这个写法，整条公式退化成字面文本）
     for line_no, snippet in latex_tag_issues(md_text):
-        report.valid = False
         report.error(
             "gate.equation.latex_tag",
             t("gate.line", lang, line=line_no,
@@ -1366,7 +1314,6 @@ def validate_manuscript(
 
     # 12b. 图片宽度写法：与版心无关，畸形值不能留到读取器里抛 ValueError
     for line_no, why in image_width_syntax_issues(md_text, lang):
-        report.valid = False
         report.error("gate.image_width.malformed", why, line=line_no)
 
     # 13/14. 依赖格式要求文件的两道门禁
@@ -1389,7 +1336,6 @@ def validate_manuscript(
 
         # 14. 稿件结构 vs 要求文件声明的样式（缺一条就静默回退默认样式）
         for line_no, why in required_style_issues(md_text, spec, fm_data, lang):
-            report.valid = False
             report.error(
                 "gate.style.missing",
                 t("gate.line", lang, line=line_no,
@@ -1419,7 +1365,6 @@ def validate_manuscript(
     # 14b. `:::` 不是本工具的写法
     for line_no, line in enumerate(visible.split("\n"), 1):
         if re.match(r"^\s*:::", line):
-            report.valid = False
             report.error(
                 "gate.style.triple_colon",
                 t("gate.line", lang, line=line_no,
@@ -1432,7 +1377,6 @@ def validate_manuscript(
     for line_no, line in enumerate(visible.split("\n"), 1):
         m = re.search(r"!\[([^\]]+)\]\(", line)
         if m and re.match(r"^\s*(?:图|圖|表|Figure|Table)\s*\d", m.group(1)):
-            report.valid = False
             report.error(
                 "gate.caption.in_alt",
                 t("gate.line", lang, line=line_no,
@@ -1469,7 +1413,6 @@ def validate_manuscript(
 
     # 15. 段落样式行 `%% 样式名 内容`
     for line_no, why in style_line_issues(md_text, lang):
-        report.valid = False
         report.error(
             "gate.style_line.invalid",
             t("gate.line", lang, line=line_no,

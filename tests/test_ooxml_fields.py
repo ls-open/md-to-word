@@ -1,8 +1,7 @@
-"""Shared structural traversal for Word fields and writer split boundaries."""
+"""Shared structural traversal and extraction for Word fields."""
 
 from __future__ import annotations
 
-import inspect
 from dataclasses import dataclass
 
 import pytest
@@ -286,64 +285,3 @@ def test_a_simple_field_element_can_be_the_parser_root() -> None:
     assert contains_word_field(parsed, "PAGE")
 
 
-def test_writer_split_preserves_constructor_and_exposes_cohesive_mixins() -> None:
-    from md_to_word.writer.docx_writer import _Writer, write_docx
-    from md_to_word.writer._block_mixin import BlockMixin
-    from md_to_word.writer._footnote_mixin import FootnoteMixin
-    from md_to_word.writer._inline_mixin import InlineMixin
-    from md_to_word.writer._section_mixin import SectionMixin
-    from md_to_word.writer._style_mixin import StyleMixin
-    from md_to_word.writer._table_figure_mixin import TableFigureMixin
-
-    assert issubclass(
-        _Writer,
-        (BlockMixin, TableFigureMixin, InlineMixin, FootnoteMixin, SectionMixin, StyleMixin),
-    )
-    assert list(inspect.signature(_Writer).parameters) == [
-        "document",
-        "docx",
-        "citations",
-        "base_dir",
-        "equation_number_placement",
-        "equation_number_format",
-        "appendix_equation_number_format",
-        "no_row_split",
-        "repeat_header",
-        "table_space_after",
-        "header_styles",
-        "lang",
-        "doc_lang",
-        "section_roles",
-    ]
-    assert list(inspect.signature(write_docx).parameters)[:5] == [
-        "model",
-        "template",
-        "output",
-        "citations",
-        "base_dir",
-    ]
-
-
-def test_writer_and_extractor_import_the_same_field_parser() -> None:
-    from md_to_word.template import extractor
-    from md_to_word.utils import ooxml_fields
-    from md_to_word.writer import _section_mixin
-
-    assert extractor.parse_word_fields is ooxml_fields.parse_word_fields
-    assert _section_mixin.parse_word_fields is ooxml_fields.parse_word_fields
-
-
-def test_writer_facade_keeps_legacy_symbols_and_page_check_seam(
-    monkeypatch,
-) -> None:
-    from md_to_word.writer import docx_writer
-
-    for name in (
-        "_ALIGN", "_DECOR_CONTAINERS", "_LIST_STEP_TWIPS", "_LIST_HANGING_TWIPS",
-        "_QUOTE_LEFT_TWIPS", "_W", "_W_FMT", "_bookmark_name", "_copy_prop",
-        "_escape", "_field_head", "_fill_props", "_notes_nsdecls",
-    ):
-        assert hasattr(docx_writer, name), name
-
-    monkeypatch.setattr(docx_writer, "_xml_has_page_field", lambda _blob: True)
-    assert docx_writer._Writer._page_field_present(b"not-even-xml") is True

@@ -22,15 +22,6 @@ def _compat15(path: Path) -> Path:
     return align_base(path, punctuation="compressPunctuation")
 
 
-@pytest.fixture(autouse=True)
-def _no_live_word(monkeypatch):
-    """底模导出会顺带做版面验真；MCP 单测不启动 Word，真验真另有专门文件。"""
-    from md_to_word.visual_qa import word_pdf
-
-    monkeypatch.setattr(word_pdf, "can_render_word_pdf",
-                        lambda: (False, "disabled in unit tests"))
-
-
 def test_mcp_server_initialization():
     async def _run():
         server = create_mcp_server()
@@ -843,7 +834,7 @@ def test_builtin_presets_have_one_line_metadata() -> None:
     for pid in list_available_presets():
         meta = PRESET_METADATA.get(pid)
         assert meta is not None, f"预设 {pid} 没有 MCP 元数据"
-        assert meta["id"] == pid
+        assert "id" not in meta, f"{pid} 在字典键之外重复保存了 id"
         for key in ("name", "name_en", "target", "target_en", "description"):
             assert meta.get(key), f"{pid} 缺 {key}"
         assert "typography" not in meta, f"{pid} 仍在手写排版摘要（第二真相源）"
