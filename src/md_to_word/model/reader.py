@@ -22,7 +22,10 @@ from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
     Figure, Footnote, FootnoteRef, Heading, LineBreak, Link, ListBlock, ListItem, Math, Metadata,
     MAX_LIST_LEVEL, PageBreak, Paragraph, Quote, SectionBreak, Strikethrough, Strong, Subscript,
-    Superscript, Table, Text, Toc, Underline, inline_plain_text, trim_citation_gap,
+    Superscript, Table, TableCell, Text, Toc, Underline, inline_plain_text, trim_citation_gap,
+)
+from md_to_word.model.html_table import (
+    HtmlTableError, clean_cell_text, extract_html_table, parse_html_table, starts_html_table,
 )
 from md_to_word.i18n import resolve_lang
 from md_to_word.model.numbering import appendix_label
@@ -528,6 +531,7 @@ def _starts_block(line: str) -> bool:
         or _SHORTCODE_RE.match(s)
         or _FOOTNOTE_DEF_RE.match(s)
         or _TABLE_ROW_RE.match(s)
+        or starts_html_table(s)
         or _IMAGE_ONLY_RE.match(s)
         or s.startswith("$$")
         or s.startswith(">")
@@ -654,6 +658,11 @@ class _Reader:
 
                 continue
 
+            # 严格 HTML 表格子集：和管道表格汇入同一个 Table 模型
+            if starts_html_table(line):
+                i = self._read_html_table(i)
+                continue
+
             # 表格
             if _TABLE_ROW_RE.match(stripped) and i + 1 < n and _TABLE_SEP_RE.match(self.lines[i + 1]):
                 i = self._read_table(i)
@@ -766,18 +775,62 @@ class _Reader:
         return cells
 
     def _read_table(self, start: int) -> int:
-        header = self._table_cell_inlines(self.lines[start])
+        header_cells = self._table_cell_inlines(self.lines[start])
+        cols = len(header_cells)
         separator = self.lines[start + 1]
+        separator_cols = len(_table_cells(separator))
+        if separator_cols != cols:
+            raise MarkdownError(
+                start + 2, "reader.table_column_count", expect=cols, actual=separator_cols,
+            )
+        header = [[TableCell(tuple(inlines)) for inlines in header_cells]]
         alignments = _alignments(separator)
         widths = _column_widths(separator)
         rows: list[list] = []
         i = start + 2
         while i < len(self.lines) and _TABLE_ROW_RE.match(self.lines[i].strip()):
-            rows.append(self._table_cell_inlines(self.lines[i]))
+            row_cells = self._table_cell_inlines(self.lines[i])
+            if len(row_cells) != cols:
+                raise MarkdownError(
+                    i + 1, "reader.table_column_count", expect=cols, actual=len(row_cells),
+                )
+            rows.append([TableCell(tuple(inlines)) for inlines in row_cells])
             i += 1
 
         self._append(Table(header=header, rows=rows, alignments=alignments, widths=widths))
         return i
+
+    def _html_cell_inlines(self, parts) -> tuple:
+        inlines: list = []
+        for part in clean_cell_text(parts):
+            if part is None:
+                inlines.append(LineBreak())
+            else:
+                inlines.extend(self._inl(part))
+        return tuple(inlines)
+
+    def _read_html_table(self, start: int) -> int:
+        try:
+            source, next_line = extract_html_table(self.lines, start)
+            parsed = parse_html_table(source, start + 1)
+        except HtmlTableError as exc:
+            raise MarkdownError(exc.line, exc.code, **exc.params) from exc
+
+        header: list[list[TableCell | None]] = [
+            [None] * parsed.columns for _ in range(parsed.header_rows)
+        ]
+        rows: list[list[TableCell | None]] = [
+            [None] * parsed.columns for _ in range(parsed.rows - parsed.header_rows)
+        ]
+        for cell in parsed.cells:
+            target = header[cell.row] if cell.is_header else rows[cell.row - parsed.header_rows]
+            target[cell.col] = TableCell(
+                inlines=self._html_cell_inlines(cell.parts),
+                colspan=cell.colspan,
+                rowspan=cell.rowspan,
+            )
+        self._append(Table(header=header, rows=rows))
+        return next_line
 
     def _make_figure(self, match: re.Match) -> Figure:
         width_cm = width_percent = None
@@ -915,7 +968,13 @@ def read_markdown(
     """
     front, body = split_frontmatter(text)
     reader = _Reader(body, citation_keys)
-    doc = reader.read()
+    offset = text.count("\n") - body.count("\n")
+    try:
+        doc = reader.read()
+    except MarkdownError as exc:
+        if offset:
+            raise MarkdownError(exc.line + offset, exc.code, **exc.params) from None
+        raise
     doc.meta = _metadata(front)
     doc.doc_lang = doc_lang or resolve_lang(text, None)
     return doc

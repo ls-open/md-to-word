@@ -58,6 +58,9 @@ the manual through `--contract`. The stable shape is:
 - Inline emphasis, super/subscript, code and links stay in Markdown.
 - Equations, cross-references, figures, tables, captions, lists, block quotes and block markers
   use the manual's exact syntax.
+- Pipe tables are the normal table form. If a table genuinely needs merged cells, replace that
+  whole table with the manual's strict HTML table subset (`rowspan` / `colspan`); do not invent
+  merge markers or add CSS, styling attributes or other HTML.
 - Citations use `[@key]` or `@key` and require `bibliography:`. `csl:` selects a style; without it,
   the default follows the document language. CSL-JSON is recommended; BibTeX is supported.
   Hand-written reference lists are not supported.
@@ -136,8 +139,9 @@ skipped. Messages follow the manuscript's language.
 
 - Custom graphical covers and declarations cannot be authored in `format.txt` alone. Use an
   existing `.docx` base or finish the cover in Word.
-- Merged cells, diagonal headers, cell shading, multi-column layouts and floating figures are not
-  supported in Markdown. Complete them in Word after export.
+- Merged cells use the manual's strict HTML table subset and still run through the normal export
+  command. Diagonal headers, cell shading, multi-column layouts and floating figures remain out
+  of the manuscript syntax and belong in Word or a document template.
 - Inline per-word colour is not supported. Style-level colour is supported in `format.txt`.
 - Only equation cross-references are automatic. Figure and table numbers are typed into captions.
 - Export metadata is technical provenance, not a security boundary. Commit ids are opaque without

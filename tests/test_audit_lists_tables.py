@@ -79,7 +79,7 @@ def test_deeper_start_does_not_disturb_the_top_level_count(tmp_path: Path, templ
 def test_backslash_at_cell_end_is_a_break_not_printed_text() -> None:
     """`| 第一行\\ |` 是段内换行，不是字面反斜杠：模型里该是「第一行 + LineBreak」。"""
     document = read_markdown("| 第一行\\ | 普通 |\n| --- | --- |\n| 甲 | 乙 |\n")
-    inlines = document.blocks[0].header[0]
+    inlines = document.blocks[0].header[0][0].inlines
 
     assert "".join(getattr(node, "value", "") for node in inlines) == "第一行"
     assert any(isinstance(node, LineBreak) for node in inlines)
@@ -88,7 +88,7 @@ def test_backslash_at_cell_end_is_a_break_not_printed_text() -> None:
 def test_two_trailing_spaces_in_a_cell_survive_the_split() -> None:
     """行尾两个空格在单元格里也是换行标记，不能被 `strip()` 一起吃掉。"""
     document = read_markdown("| 第一行  | 普通 |\n| --- | --- |\n| 甲 | 乙 |\n")
-    inlines = document.blocks[0].header[0]
+    inlines = document.blocks[0].header[0][0].inlines
 
     assert "".join(getattr(node, "value", "") for node in inlines) == "第一行"
     assert any(isinstance(node, LineBreak) for node in inlines)
@@ -110,7 +110,7 @@ def test_cell_break_is_written_as_br(tmp_path: Path, template: Path, marker: str
 def test_single_trailing_space_is_just_padding() -> None:
     """一个行尾空格是表格的排版留白，不是换行标记——不许把它读成 w:br。"""
     document = read_markdown("| 第一行 | 普通 |\n| --- | --- |\n| 甲 | 乙 |\n")
-    inlines = document.blocks[0].header[0]
+    inlines = document.blocks[0].header[0][0].inlines
 
     assert not any(isinstance(node, LineBreak) for node in inlines)
 

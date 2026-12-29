@@ -39,6 +39,8 @@ md-to-word hello.md -o hello.docx
 | 参考文献 | YAML 写 `bibliography: refs.json`；`csl:` 可选，不写则按文档语言选默认样式。正文写 `[@key]`；文献表位置另起一行写 `%% 参考文献标题 参考文献` |
 | 目录 / 分节 / 分页 | `{{< toc >}}`、`{{< section 正文 >}}`（节名由格式文件声明）、`{{< pagebreak >}}` |
 
+普通表格直接写 Markdown 管道表。只有确实需要横向或纵向合并时，才把整张表换成手册「图、表与题注」一节的严格 HTML 表格子集（只开放 `rowspan` / `colspan` 等结构标签），命令和文档仍只有这一套。
+
 参考文献**推荐优先用 CSL-JSON**（`.json`），也兼容 BibTeX / BibLaTeX（`.bib`）；工具按
 文件内容判断，不看扩展名。声明了 `bibliography:` 之后，文献表由引擎生成，
 正文不要再写一份：`%% 参考文献` 样式行会被预检拒绝；用普通段落写编号列表时预检会提醒

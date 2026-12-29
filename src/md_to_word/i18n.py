@@ -381,6 +381,138 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "第 {line} 行打开的独立公式（$$）没有收尾，后面的内容都成了公式",
         "the display formula opened on line {line} is never closed, so everything after it becomes math",
     ),
+    "reader.table_column_count": (
+        "第 {line} 行：这一行有 {actual} 个表格单元格，表头有 {expect} 个；列数不一致时不能导出",
+        "Line {line}: this table row has {actual} cells but the header has {expect}; fix the column count before export",
+    ),
+    "reader.html_table.attr": (
+        "第 {line} 行：`<{tag}>` 不接受属性 `{name}`；允许的属性只有 {allowed}",
+        "Line {line}: `<{tag}>` does not accept attribute `{name}`; allowed attributes: {allowed}",
+    ),
+    "reader.html_table.no_attr": (
+        "第 {line} 行：`<{tag}>` 不接受属性 `{name}`；这个标签必须直接写 `<{tag}>`",
+        "Line {line}: `<{tag}>` accepts no attributes; write it as `<{tag}>`",
+    ),
+    "reader.html_table.span": (
+        "第 {line} 行：`<{tag}>` 的 {name}=\"{value}\" 无效；只接受从 1 开始的正整数",
+        "Line {line}: {name}=\"{value}\" on `<{tag}>` is invalid; use a positive integer starting at 1",
+    ),
+    "reader.html_table.span_limit": (
+        "第 {line} 行：`<{tag}>` 的 {name}={value} 超过上限 {limit}",
+        "Line {line}: {name}={value} on `<{tag}>` exceeds the limit of {limit}",
+    ),
+    "reader.html_table.tag": (
+        "第 {line} 行：HTML 表格子集不支持 `<{tag}>`；只允许 {allowed}",
+        "Line {line}: the HTML table subset does not support `<{tag}>`; allowed tags: {allowed}",
+    ),
+    "reader.html_table.content_after": (
+        "第 {line} 行：`</table>` 后还有非空白内容；表格块必须独立，前后只留空行",
+        "Line {line}: non-whitespace content follows `</table>`; keep the table block separate with blank lines around it",
+    ),
+    "reader.html_table.nested": (
+        "第 {line} 行：不支持嵌套表格（又出现 `<table>`）",
+        "Line {line}: nested tables are not supported (another `<table>` appeared)",
+    ),
+    "reader.html_table.outside": (
+        "第 {line} 行：`<{tag}>` 出现在 `<table>` 外；表格必须从 `<table>` 开始",
+        "Line {line}: `<{tag}>` appears outside `<table>`; start the table with `<table>`",
+    ),
+    "reader.html_table.nesting": (
+        "第 {line} 行：`<{tag}>` 不能放在 `{parent}` 里；请按 table → thead/tbody → tr → th/td 的层级书写",
+        "Line {line}: `<{tag}>` cannot sit inside `{parent}`; use table → thead/tbody → tr → th/td",
+    ),
+    "reader.html_table.section_once": (
+        "第 {line} 行：`<{tag}>` 只能出现一次",
+        "Line {line}: `<{tag}>` may appear only once",
+    ),
+    "reader.html_table.mixed": (
+        "第 {line} 行：`<{tag}>` 不能和直接写在 table 里的 `<tr>` 混用；请统一使用 thead/tbody 或直接 tr",
+        "Line {line}: `<{tag}>` cannot be mixed with bare `<tr>` rows; use thead/tbody throughout or bare tr rows",
+    ),
+    "reader.html_table.section_order": (
+        "第 {line} 行：`<thead>` 必须写在 `<tbody>` 之前",
+        "Line {line}: `<thead>` must come before `<tbody>`",
+    ),
+    "reader.html_table.self_closing": (
+        "第 {line} 行：`<{tag}/>` 这种自闭合写法不在子集里；请写完整的开始和结束标签（`<br>` 除外）",
+        "Line {line}: self-closing `<{tag}/>` is outside the subset; write explicit start and end tags (except `<br>`)",
+    ),
+    "reader.html_table.br_close": (
+        "第 {line} 行：`<br>` 是换行，不需要 `</br>`；写 `<br>` 或 `<br/>` 即可",
+        "Line {line}: `<br>` is a line break and takes no `</br>`; write `<br>` or `<br/>`",
+    ),
+    "reader.html_table.close": (
+        "第 {line} 行：结束标签 `</{tag}>` 对不上当前打开的 `{parent}`；请检查标签是否成对",
+        "Line {line}: closing tag `</{tag}>` does not match the open `{parent}`; check that tags are paired",
+    ),
+    "reader.html_table.text": (
+        "第 {line} 行：文字不能直接写在 `{parent}` 里；内容只能放进 `<th>` 或 `<td>`",
+        "Line {line}: text cannot sit directly inside `{parent}`; put content inside `<th>` or `<td>`",
+    ),
+    "reader.html_table.markup": (
+        "第 {line} 行：HTML 表格子集不接受{markup}；单元格内只写文字、行内 Markdown 或 `<br>`",
+        "Line {line}: the HTML table subset does not accept a {markup}; cells contain text, inline Markdown or `<br>`",
+    ),
+    "reader.html_table.parse": (
+        "第 {line} 行：HTML 表格无法解析（{err}）",
+        "Line {line}: the HTML table could not be parsed ({err})",
+    ),
+    "reader.html_table.missing": (
+        "第 {line} 行：缺少 `<table>` 开始标签",
+        "Line {line}: missing the opening `<table>` tag",
+    ),
+    "reader.html_table.unclosed": (
+        "表格从第 {line} 行开始但没有 `</table>` 收尾，后面的内容无法判断属于哪里",
+        "The table starting on line {line} has no closing `</table>`, so the content after it cannot be delimited",
+    ),
+    "reader.html_table.empty": (
+        "第 {line} 行：HTML 表格没有 `<tr>` 或单元格",
+        "Line {line}: the HTML table has no `<tr>` rows or cells",
+    ),
+    "reader.html_table.row_limit": (
+        "第 {line} 行：HTML 表格超过 {limit} 行上限",
+        "Line {line}: the HTML table exceeds the {limit}-row limit",
+    ),
+    "reader.html_table.empty_row": (
+        "第 {line} 行：空表行 `<tr>` 没有任何 `<th>` 或 `<td>`",
+        "Line {line}: empty `<tr>` row has no `<th>` or `<td>`",
+    ),
+    "reader.html_table.empty_section": (
+        "第 {line} 行：`<{tag}>` 里没有任何 `<tr>` 行；不需要分组时直接省略这一层",
+        "Line {line}: `<{tag}>` contains no `<tr>` rows; omit the wrapper when no rows are grouped",
+    ),
+    "reader.html_table.mixed_row": (
+        "第 {line} 行：同一行混用了 `<th>` 和 `<td>`；表头行只用 th、数据行只用 td",
+        "Line {line}: the row mixes `<th>` and `<td>`; use th only for header rows and td only for data rows",
+    ),
+    "reader.html_table.header_tag": (
+        "第 {line} 行：这里只允许 `<{expected}>`，实际写的是 `<{got}>`",
+        "Line {line}: only `<{expected}>` is allowed here, but `<{got}>` was written",
+    ),
+    "reader.html_table.header_order": (
+        "第 {line} 行：表头行必须放在所有数据行之前；没有 `<thead>` 时用 `<tr>` 里的 `<th>` 表示表头",
+        "Line {line}: header rows must come before every data row; without `<thead>`, mark header rows with `<th>`",
+    ),
+    "reader.html_table.span_bounds": (
+        "第 {line} 行：{attr}={value} 超出了表格的 {rows} 行；合并区域必须落在表内",
+        "Line {line}: {attr}={value} runs past the table's {rows} rows; merged regions must stay inside the table",
+    ),
+    "reader.html_table.header_span": (
+        "第 {line} 行：rowspan={value} 跨过了表头与数据行的边界；表头合并只能留在表头内",
+        "Line {line}: rowspan={value} crosses the boundary between header and data; header merges must stay within the header",
+    ),
+    "reader.html_table.column_limit": (
+        "第 {line} 行：HTML 表格超过 {limit} 列上限",
+        "Line {line}: the HTML table exceeds the {limit}-column limit",
+    ),
+    "reader.html_table.overlap": (
+        "第 {line} 行：这个单元格的合并区域会覆盖第 {row} 行已经占用的位置；合并区域不能重叠",
+        "Line {line}: this cell's merged region overlaps an occupied position on row {row}; merged regions cannot overlap",
+    ),
+    "reader.html_table.gap": (
+        "第 {line} 行：第 {row} 行没有铺满表格的 {columns} 个逻辑列；请补齐单元格或修正跨度，不能留下空洞",
+        "Line {line}: row {row} does not cover all {columns} logical columns; add cells or fix the spans so no gaps remain",
+    ),
     "reader.toc_depth": (
         "第 {line} 行：目录只接受数字级数，例如 {{{{< toc 2 >}}}}；无法识别「{arg}」",
         "Line {line}: the table-of-contents marker takes a numeric depth, e.g. {{{{< toc 2 >}}}}; "
@@ -459,6 +591,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "writer.empty_table": (
         "表格为空（没有行或列），无法写出；请检查稿件中的表格行",
         "the table is empty (no rows or columns) and cannot be written; check the table rows in the manuscript",
+    ),
+    "writer.table_shape": (
+        "第 {row} 行表格网格不合法：应有 {expect} 列，实际为 {actual} 列（或合并跨度越界）",
+        "Table row {row} has an invalid grid: expected {expect} columns, got {actual} (or a span runs out of bounds)",
     ),
     "markers.toc_depth": (
         "目录收录级数要在 1–{max} 之间，收到 {depth}",

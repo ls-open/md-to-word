@@ -213,7 +213,7 @@ def test_escaped_dollar_inside_table_math_keeps_cell_columns() -> None:
     )
     money = doc.blocks[0]
     assert len(money.rows[0]) == 3
-    assert any(type(n).__name__ == "Math" for n in money.rows[0][1])
+    assert any(type(n).__name__ == "Math" for n in money.rows[0][1].inlines)
 
 
 @pytest.mark.parametrize("demo", ["00_quickstart/hello", "01_chinese_thesis/thesis_sample", "02_modern_report/report_sample"])

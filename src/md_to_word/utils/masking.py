@@ -23,6 +23,9 @@ INLINE_MATH_PATTERN = r"(?<!\\)\$(?=\S)(?:\\.|[^$\\\n])+(?<!\s)\$(?!\d)"
 INLINE_MATH_RE = re.compile(INLINE_MATH_PATTERN)
 _CITATION_KEY_RE = re.compile(r"@[\w:.\-]+")
 _LABEL_RE = re.compile(r"\{#[^}]*\}")
+_HTML_TABLE_NOISE_RE = re.compile(
+    r"</?(?:table|thead|tbody|tr|th|td|br)\b[^>]*>", re.IGNORECASE,
+)
 _FRONTMATTER_RE = re.compile(
     r"\A\ufeff?---[ \t]*\r?\n.*?^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", re.DOTALL | re.MULTILINE
 )
@@ -160,6 +163,8 @@ def mask_prose_noise(text: str) -> str:
     text = _FRONTMATTER_RE.sub(" ", text)
     text = mask_code(text)
     text = HTML_COMMENT_RE.sub(" ", text)
+    # 严格 HTML 表格是结构壳；语言只数单元格里的正文，标签名和 rowspan/colspan 不参与。
+    text = _HTML_TABLE_NOISE_RE.sub(" ", text)
     text = _URL_RE.sub(" ", text)
     text = _MATH_BLOCK_RE.sub(" ", text)
     text = INLINE_MATH_RE.sub(" ", text)

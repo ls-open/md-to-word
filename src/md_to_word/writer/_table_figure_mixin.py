@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Optional
 
@@ -10,6 +11,7 @@ from docx.image.exceptions import (
     UnexpectedEndOfFileError,
     UnrecognizedImageError,
 )
+from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Cm, Emu
@@ -17,7 +19,7 @@ from docx.shared import Cm, Emu
 from md_to_word.i18n import t
 from md_to_word.model.document import Block, Figure, Paragraph, Table
 from md_to_word.spec.constants import TWIPS_PER_CM
-from md_to_word.template.core import _PPR_ORDER, ensure_ordered_child
+from md_to_word.template.core import _PPR_ORDER, _RPR_ORDER, _STYLE_ORDER, ensure_ordered_child
 from md_to_word.utils.pdf_figure import PdfFigureError, is_pdf, rasterize
 from md_to_word.writer._common import UnsupportedFeature, _ALIGN
 
@@ -26,13 +28,28 @@ class TableFigureMixin:
     """表格与图片的块写出、分页约束和版心钳制。"""
 
     def _table(self, block: Table) -> None:
-        rows = len(block.rows) + (1 if block.header else 0)
-        cols = len(block.header) if block.header else (len(block.rows[0]) if block.rows else 0)
+        data = [*block.header, *block.rows]
+        rows = len(data)
+        cols = len(data[0]) if data else 0
         if not rows or not cols:
             # 读取器正常不会产空表；静默跳过等于丢内容，必须抛错（见文件头）。
             raise UnsupportedFeature(
                 t("writer.empty_table", self.lang)
             )
+        for r, row in enumerate(data):
+            if len(row) != cols:
+                raise UnsupportedFeature(t(
+                    "writer.table_shape", self.lang,
+                    row=r + 1, expect=cols, actual=len(row),
+                ))
+            for c, anchor in enumerate(row):
+                if anchor is not None and (
+                    r + anchor.rowspan > rows or c + anchor.colspan > cols
+                ):
+                    raise UnsupportedFeature(t(
+                        "writer.table_shape", self.lang,
+                        row=r + 1, expect=cols, actual=len(row),
+                    ))
         self._separate_from_previous_table()
         table = self.docx.add_table(rows=rows, cols=cols)
         table_obj = self._style_object("Table")
@@ -42,33 +59,61 @@ class TableFigureMixin:
             )
         table.style = table_obj
         table.autofit = block.widths is None
+        if not block.header:
+            # Word 的 firstRow 条件格式来自 tblLook；无表头表格不能把第一行正文
+            # 误排成表头，也不能把第一行标成跨页重复。
+            look = table._tbl.tblPr.find(qn("w:tblLook"))
+            if look is not None:
+                look.set(qn("w:firstRow"), "0")
+                try:
+                    look.set(qn("w:val"), f"{int(look.get(qn('w:val'), '0'), 16) & ~0x20:04X}")
+                except ValueError:
+                    pass
 
         cell_style = self._style_name("Compact")
-        data = ([block.header] if block.header else []) + block.rows
+        # Word 只有 firstRow 条件格式，不能覆盖第二行起的表头。多行表头出现时，
+        # 从该条件格式临时派生内部段落样式，保证每一行表头都与「表头：」一致。
+        header_style = (
+            self._ensure_multi_header_style() if len(block.header) > 1 else None
+        )
         for r, row in enumerate(data):
-            for c, cell_inlines in enumerate(row):
-                if c >= cols:
-                    break
+            is_header = r < len(block.header)
+            for c, anchor in enumerate(row):
+                if anchor is None:
+                    continue
                 cell = table.cell(r, c)
-                paragraph = cell.paragraphs[0]
-                if cell_style:
-                    paragraph.style = self._style_object(cell_style)
+                merged = anchor.rowspan > 1 or anchor.colspan > 1
+                if merged:
+                    cell = cell.merge(table.cell(
+                        r + anchor.rowspan - 1, c + anchor.colspan - 1,
+                    ))
+                    # python-docx 会把合并区域内每个占位段落一起留下；清空后只写一次
+                    # 锚点内容，避免出现重复文字或看不见的空行。
+                    cell._tc.clear_content()
+                    paragraph = cell.add_paragraph()
+                else:
+                    paragraph = cell.paragraphs[0]
+                wanted_style = header_style if is_header and header_style else cell_style
+                if wanted_style:
+                    paragraph.style = self._style_object(wanted_style)
                 # 只有分隔行真的写了冒号才写对齐：`|---|` 是不表态，段落对齐留给
                 # 「紧凑：」样式行。写死一个 left 会盖掉样式里的「居中」。
                 if block.alignments and c < len(block.alignments):
                     align = _ALIGN.get(block.alignments[c])
                     if align is not None:
                         paragraph.alignment = align
-                self.inlines(paragraph, cell_inlines)
+                self.inlines(paragraph, anchor.inlines)
         if self.no_row_split:
             for row in table.rows:
                 trPr = row._tr.get_or_add_trPr()
                 if trPr.find(qn("w:cantSplit")) is None:
                     trPr.append(trPr.makeelement(qn("w:cantSplit"), {}))
         if block.header and self.repeat_header:
-            self._mark_header_row(table)
+            self._mark_header_rows(table, len(block.header))
         if block.widths:
-            self._apply_column_widths(table, block.widths)
+            self._apply_column_widths(table, block)
+        if len(block.header) > 1:
+            self._apply_multi_header_border(table, block)
         self._table_gap_pending = self.table_space_after > 0
 
     def _keep_table_with_note(self) -> None:
@@ -117,14 +162,14 @@ class TableFigureMixin:
             )
         )
 
-    def _apply_column_widths(self, table, widths: list[float]) -> None:
+    def _apply_column_widths(self, table, block: Table) -> None:
         """分隔行短横线长短 → 列宽比例，按版心铺开。
 
         `gridCol`、`tblW`、每格的 `tcW` 三处都要写：Word 以 `tcW` 为准、`gridCol` 决定
         网格，`tblLayout=fixed` 不钉住的话存盘时会被重算——少写一处，列宽等于没设。
         作者没写长短差异时走 `autofit=True`，一列都不动，由内容自己决定。
         """
-        share = [max(float(w), 1.0) for w in widths]
+        share = [max(float(w), 1.0) for w in (block.widths or [])]
         total_share = sum(share)
         total = self._content_width_twips()
         twips = [int(round(total * x / total_share)) for x in share]
@@ -142,19 +187,103 @@ class TableFigureMixin:
         tbl_w.set(qn("w:type"), "dxa")
         tbl_w.set(qn("w:w"), str(total))
 
-        for row in table.rows:
-            for cell, width in zip(row.cells, twips):
-                cell.width = Emu(width * 635)  # 1 twip = 635 EMU
+        for r, row in enumerate([*block.header, *block.rows]):
+            for c, anchor in enumerate(row):
+                if anchor is None:
+                    continue
+                # `row.cells` 对合并区域会重复返回锚点，必须按模型里的逻辑列求和。
+                width = sum(twips[c:c + anchor.colspan])
+                table.cell(r, c).width = Emu(width * 635)  # 1 twip = 635 EMU
 
-    def _mark_header_row(self, table) -> None:
+    def _mark_header_rows(self, table, count: int) -> None:
         """表头行跨页重复：`w:tblHeader`。python-docx 没有这项 API，直接写 XML。"""
-        from docx.oxml.ns import qn
+        for row in table.rows[:count]:
+            trPr = row._tr.get_or_add_trPr()
+            if trPr.find(qn("w:tblHeader")) is None:
+                el = trPr.makeelement(qn("w:tblHeader"), {})
+                trPr.append(el)
 
-        tr = table.rows[0]._tr
-        trPr = tr.get_or_add_trPr()
-        if trPr.find(qn("w:tblHeader")) is None:
-            el = trPr.makeelement(qn("w:tblHeader"), {})
-            trPr.append(el)
+    def _ensure_multi_header_style(self) -> str | None:
+        """把模板里的 firstRow 条件格式复制为多行表头可用的内部段落样式。
+
+        只在稿件真的出现多行表头时创建，普通导出不增加任何样式节点。
+        """
+        existing = self._style_name("Table Header Cell")
+        if existing:
+            return existing
+        table_style = self._style_object("Table")
+        if table_style is None:
+            return None
+        first_row = None
+        for conditional in table_style.element.findall(qn("w:tblStylePr")):
+            if conditional.get(qn("w:type")) == "firstRow":
+                first_row = conditional
+                break
+        if first_row is None:
+            return None
+
+        style = self.docx.styles.add_style("Table Header Cell", WD_STYLE_TYPE.PARAGRAPH)
+        base = self._style_object("Compact") or self._style_object("Normal")
+        if base is not None:
+            style.base_style = base
+        from md_to_word.writer._style_mixin import _copy_prop
+
+        dst_ppr = ensure_ordered_child(style.element, "pPr", _STYLE_ORDER)
+        src_ppr = first_row.find(qn("w:pPr"))
+        if src_ppr is not None:
+            for child in src_ppr:
+                _copy_prop(dst_ppr, child, _PPR_ORDER)
+        dst_rpr = ensure_ordered_child(style.element, "rPr", _STYLE_ORDER)
+        src_rpr = first_row.find(qn("w:rPr"))
+        if src_rpr is not None:
+            for child in src_rpr:
+                _copy_prop(dst_rpr, child, _RPR_ORDER)
+        self._style_names = None
+        self._style_objects = None
+        return self._style_name("Table Header Cell")
+
+    def _apply_multi_header_border(self, table, block: Table) -> None:
+        """多行表头时把三线表的表头下线放到最后一个表头行。
+
+        Word 的 `firstRow` 条件格式只认识第一行；直接把同一条底线写到跨到表头
+        边界的锚点单元格，并对在表头内部结束的单元格显式清掉底线。
+        """
+        style = self._style_object("Table")
+        if style is None:
+            return
+        bottom = None
+        for conditional in style.element.findall(qn("w:tblStylePr")):
+            if conditional.get(qn("w:type")) == "firstRow":
+                bottom = conditional.find(
+                    f"{qn('w:tcPr')}/{qn('w:tcBorders')}/{qn('w:bottom')}"
+                )
+                break
+        if bottom is None:
+            return
+        header_end = len(block.header)
+        for r, row in enumerate(block.header):
+            for c, anchor in enumerate(row):
+                if anchor is None:
+                    continue
+                ends_at_boundary = r + anchor.rowspan == header_end
+                tc_pr = table.cell(r, c)._tc.get_or_add_tcPr()
+                borders = tc_pr.find(qn("w:tcBorders"))
+                if borders is None:
+                    borders = parse_xml(f'<w:tcBorders {nsdecls("w")}/>')
+                    # tcPr 子元素顺序：tcBorders 在 tcW/gridSpan/vMerge 之后。
+                    insert_at = 0
+                    order = ("cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge")
+                    for index, child in enumerate(tc_pr):
+                        if child.tag.rsplit("}", 1)[-1] in order:
+                            insert_at = index + 1
+                    tc_pr.insert(insert_at, borders)
+                old = borders.find(qn("w:bottom"))
+                if old is not None:
+                    borders.remove(old)
+                if ends_at_boundary:
+                    borders.append(copy.deepcopy(bottom))
+                else:
+                    borders.append(parse_xml(f'<w:bottom {nsdecls("w")} w:val="none"/>'))
 
     def _keep_caption_with_figure(self, blocks: list[Block], index: int) -> None:
         """题注与图表必须同页。

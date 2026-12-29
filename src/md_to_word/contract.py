@@ -20,6 +20,10 @@ from md_to_word.config import (
     resolve_preset_path,
 )
 from md_to_word.i18n import t
+from md_to_word.model.html_table import (
+    ALLOWED_CELL_ATTRS, ALLOWED_TAGS, MAX_HTML_TABLE_COLUMNS,
+    MAX_HTML_TABLE_ROWS, MAX_HTML_TABLE_SPAN,
+)
 from md_to_word.spec.constants import STYLE_CANONICAL, YAML_KEYS
 from md_to_word.spec.presets import list_available_presets
 from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
@@ -103,6 +107,20 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
         "yaml_keys": list(YAML_KEYS),
         "block_markers": list(BLOCK_MARKERS),
         "style_line_prefix": "%% ",
+        "tables": {
+            "pipe": {"merges": False},
+            "html": {
+                "tags": list(ALLOWED_TAGS),
+                "cell_attributes": list(ALLOWED_CELL_ATTRS),
+                "merges": True,
+                "cell_content": "inline-markdown-plus-br",
+                "limits": {
+                    "rows": MAX_HTML_TABLE_ROWS,
+                    "columns": MAX_HTML_TABLE_COLUMNS,
+                    "span": MAX_HTML_TABLE_SPAN,
+                },
+            },
+        },
         "figure_formats": list(FIGURE_FORMATS),
         "exit_codes": {
             str(EXIT_OK): t("contract.exit.ok", lang),

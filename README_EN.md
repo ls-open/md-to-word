@@ -88,7 +88,7 @@ md-to-word hello.md -f format.txt -o hello.docx
 ### Documentation & Boundaries
 
 - **Guides & full specification**: [Agent guide](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/guide.md) · [Full manual](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual_en.md) (complete vocabulary, preserving an existing `.docx` cover with `--base-template`, reverse-engineering style drafts, `--validate-only` / `--json` / `--contract`).
-- **Boundaries**: merged cells, diagonal table headers, multi-column layouts, floating figures, and note-class CSL styles are not supported; citations and bibliographies are static text written at export time (not live Word fields). Verify final layout in Microsoft Word. See [manual §4/§6](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual_en.md).
+- **Boundaries**: ordinary tables use Markdown pipe syntax. When cells must be merged, opt into the strict HTML table subset (only a small structural whitelist including `rowspan` / `colspan`), still through the same export command. Diagonal headers, shading, multi-column layouts and floating figures remain Word/template work, and note-class CSL styles are not supported; citations and bibliographies are static text written at export time (not live Word fields). Verify final layout in Microsoft Word. See the [manual](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual_en.md).
 
 ---
 

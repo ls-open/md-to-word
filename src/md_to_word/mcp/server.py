@@ -203,6 +203,7 @@ class ContractResult(TypedDict):
     yaml_keys: list[str]
     block_markers: list[str]
     style_line_prefix: str
+    tables: dict[str, Any]
     figure_formats: list[str]
     exit_codes: dict[str, str]
     json_keys: list[str]

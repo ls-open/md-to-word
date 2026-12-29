@@ -37,6 +37,7 @@ from md_to_word.utils.text_syntax import (
     CJK_RE, INLINE_CODE_RE, LABEL_CHARS, UNLISTED_ATTR_RE,
     strip_heading_closing_hashes,
 )
+from md_to_word.model.html_table import mask_html_table_blocks, starts_html_table
 
 # ══════════════════════════════════════════════════════════════════════
 # 1. 统一日志配置
@@ -189,7 +190,8 @@ def unknown_shortcode_issues(text: str) -> list:
     if not text:
         return []
     issues = []
-    for i, line in enumerate(mask_code_fences(text).split("\n")):
+    masked = mask_code_fences(mask_html_table_blocks(text, keep_cell_text=False))
+    for i, line in enumerate(masked.split("\n")):
         for m in _SHORTCODE_RE.finditer(_strip_inline_code(line)):
             if m.group(1) not in _SHORTCODE_MARKERS:
                 issues.append((i + 1, m.group(1)))
@@ -200,7 +202,7 @@ def block_marker_issues(text: str, lang: str = "zh") -> list:
     """块级标记写法问题 → [(行号, 说明)]；空列表 = 全部规范。"""
     if not text:
         return []
-    lines = mask_code_fences(text).split("\n")
+    lines = mask_code_fences(mask_html_table_blocks(text, keep_cell_text=False)).split("\n")
     issues: list[tuple[int, str]] = []
 
     def after_glued(i: int) -> bool:
@@ -741,6 +743,7 @@ def soft_wrap_issues(text: str) -> list:
         return []
     _, body = split_frontmatter(text)
     offset = text.count("\n") - body.count("\n")  # 前置区也占行号，报错要对得上原稿
+    body = mask_html_table_blocks(body, keep_cell_text=False)
     lines = mask_code_fences(body).split("\n")
     # `$$` 块里的每一行都是公式，不是折行的正文：多行公式会被误报成「折行段落」
     in_math: set[int] = set()
@@ -814,6 +817,7 @@ def _looks_like_block_start(line: str) -> bool:
         not stripped
         or _LIST_ITEM_ANY_RE.match(line)
         or stripped.startswith(("{{<", "%%", "|", "$$", "#", "!["))
+        or starts_html_table(line)
     )
 
 
@@ -833,7 +837,8 @@ def dialect_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
         return [(unclosed + offset, t("gate.dialect.unclosed_code_fence", lang))]
     # 先掩码围栏、再挖掉 HTML 注释（换成等量换行，行号不挪）：注释在导出时会被剔除，
     # 里面的 `<br>` 不该被当成正文字面量拦下来。
-    masked = mask_code_fences(body)
+    masked = mask_html_table_blocks(body, keep_cell_text=True)
+    masked = mask_code_fences(masked)
     masked = mask_html_comments(masked)
     lines = masked.split("\n")
     issues: list[tuple[int, str]] = []

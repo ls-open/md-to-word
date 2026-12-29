@@ -92,6 +92,10 @@ def contract_cheatsheet(lang: str = "zh") -> str:
 3. A numbered equation is `$$formula$$ {{#eq-label}}`, referred to as `@eq-label`.
    Citations are `[@key]`, with `bibliography: refs.bib` and `csl: apa.csl` in the YAML.
 
+Ordinary tables use Markdown pipes. If cells must be merged, replace that whole table with the
+strict HTML table subset documented in the manual (`table/thead/tbody/tr/th/td/br`, with only
+`rowspan` / `colspan` attributes). `--contract --json` lists the closed tag and attribute set.
+
 A break inside one paragraph: end the line with a backslash or two spaces (otherwise every
 line is its own paragraph).
 
@@ -128,6 +132,9 @@ Machine-readable contract (for agents): md-to-word --contract --json
        %% 图片题注 图 1 系统架构
 3. 带编号公式写 `$$公式$$ {{#eq-标签}}`，正文用 `@eq-标签` 引用。
    文献用 `[@key]`，在 YAML 里写 `bibliography: refs.bib` 与 `csl: apa.csl`。
+
+普通表格用 Markdown 管道表。确有合并单元格需求时，把整张表换成手册里的严格 HTML 表格子集
+（`table/thead/tbody/tr/th/td/br`，属性只认 `rowspan` / `colspan`）；`--contract --json` 列出封闭标签与属性表。
 
 同一段落内换行：行尾写一个 `\\` 或两个空格（不写标记时，每一行各自成段）。
 

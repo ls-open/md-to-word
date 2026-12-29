@@ -120,7 +120,7 @@ def test_mcp_tools_publish_concrete_output_schemas():
         },
         "get_contract": {
             "version", "lang", "guides", "manuals", "presets", "styles",
-            "yaml_keys", "block_markers", "style_line_prefix", "figure_formats",
+            "yaml_keys", "block_markers", "style_line_prefix", "tables", "figure_formats",
             "exit_codes", "json_keys",
         },
         "extract_format_from_docx": {

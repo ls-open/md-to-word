@@ -46,6 +46,9 @@ def test_contract_payload_comes_from_real_files() -> None:
 
     assert set(payload["exit_codes"]) == {"0", "1", "2", "3"}
     assert payload["json_keys"] == list(RESULT_JSON_KEYS)
+    assert payload["tables"]["pipe"]["merges"] is False
+    assert payload["tables"]["html"]["merges"] is True
+    assert set(payload["tables"]["html"]["cell_attributes"]) == {"rowspan", "colspan"}
 
     from md_to_word.spec.constants import STYLE_CANONICAL, STYLE_MAP
 

@@ -32,6 +32,7 @@ from md_to_word.model.numbering import appendix_label, chapter_number_in_title
 from md_to_word.model.reader import (
     MarkdownError, inline_residue, parse_inlines, read_markdown,
 )
+from md_to_word.model.html_table import scan_html_table_blocks, starts_html_table
 from md_to_word.spec.constants import (
     ROW_NAME_EN, STYLE_EN, YAML_KEYS, page_size_cm,
 )
@@ -157,7 +158,12 @@ def caption_adjacency_issues(md_text: str, lang: str = "zh") -> list[tuple[int, 
 
     def is_table_row(line: str) -> bool:
         s = line.strip()
-        return (s.startswith("|") and s.endswith("|")) or s.startswith("|---")
+        return (
+            (s.startswith("|") and s.endswith("|"))
+            or s.startswith("|---")
+            or starts_html_table(s)
+            or bool(re.fullmatch(r"</table\s*>", s, re.IGNORECASE))
+        )
 
     def is_image_entity(line: str) -> bool:
         return bool(re.search(r"!\[[^\]]*\]\([^)]*\)", line))
@@ -594,6 +600,17 @@ def validate_manuscript(
         )
         return report
     fm_offset = md_text.count("\n") - body_text.count("\n")
+
+    # 2z. 严格 HTML 表格子集。用与读取器同一个解析器，预检和 `--no-check`
+    #     不会对同一张表得出两套结构结论。
+    _html_blocks, html_errors = scan_html_table_blocks(body_text)
+    for exc in html_errors:
+        reported_line = exc.line + fm_offset
+        report.error(
+            "gate.table.html",
+            t(exc.code, lang, line=reported_line, **exc.params),
+            line=reported_line,
+        )
     fm_data = {}
     if fm_raw:
         # PyYAML 对重复键是「后者胜」，不报错。YAML 层面的重复键通常是合并两份配置

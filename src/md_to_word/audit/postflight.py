@@ -183,9 +183,11 @@ def _source_content_text(
                 for item in block.items:
                     out.extend(blocks_text(item.blocks))
             elif isinstance(block, Table):
-                for row in [block.header, *block.rows]:
+                for row in [*block.header, *block.rows]:
+                    # 合并区域的覆盖格是 None；只数锚点内容，避免重复计量。
                     for cell in row:
-                        out.append(inline_text(cell))
+                        if cell is not None:
+                            out.append(inline_text(cell.inlines))
             elif isinstance(block, Quote):
                 out.extend(blocks_text(block.blocks))
             elif isinstance(block, CodeBlock):

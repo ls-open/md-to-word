@@ -243,11 +243,26 @@ class ListBlock:
 
 
 @dataclass
-class Table:
-    """表格本体。表题/表注是它前后的独立段落（样式 Table Caption / Table Note）。"""
+class TableCell:
+    """一个锚点单元格；被合并覆盖的位置在逻辑网格里记为 `None`。"""
 
-    header: list[list[Inline]] = field(default_factory=list)
-    rows: list[list[list[Inline]]] = field(default_factory=list)
+    inlines: tuple[Inline, ...] = ()
+    colspan: int = 1
+    rowspan: int = 1
+
+
+@dataclass
+class Table:
+    """表格本体。表题/表注是它前后的独立段落（样式 Table Caption / Table Note）。
+
+    `header` / `rows` 都是矩形逻辑网格：每个元素是该行的一列。合并区域的锚点
+    保存一个 `TableCell`，其余覆盖位置为 `None`。管道表每格都是 1×1 的锚点；
+    严格 HTML 表格可用 `rowspan` / `colspan` 形成合并区域。写出器与防丢检查
+    只读取锚点，因此同一份内容不会因为覆盖格而重复计量。
+    """
+
+    header: list[list[Optional[TableCell]]] = field(default_factory=list)
+    rows: list[list[Optional[TableCell]]] = field(default_factory=list)
     alignments: list[str | None] = field(default_factory=list)  # left / center / right / None=不表态
     widths: Optional[list[float]] = None  # 由分隔行短横线长短推出的相对比例
 

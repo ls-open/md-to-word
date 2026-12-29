@@ -76,6 +76,11 @@ STRUCT_TRIGGERS = [
         ('表格', '__ROW_table__'),
         ('表头', '__ROW_table_header__'),
     ]),
+    (re.compile(r'^\s*<table\b', re.IGNORECASE), 'gate.feat.markdown_table', [
+        ('紧凑', 'Compact'),
+        ('表格', '__ROW_table__'),
+        ('表头', '__ROW_table_header__'),
+    ]),
 ]
 
 
