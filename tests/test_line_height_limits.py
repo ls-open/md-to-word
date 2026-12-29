@@ -30,6 +30,8 @@ EQUATION = "---\ncrossref:\n  chapters: true\n---\n\n# 一\n\n$$a=b$$ {#eq-a}\n"
 
 def _spec_with(body_row: str, extra: str = "") -> str:
     rows = [body_row if line.startswith("正文：") else line for line in PRESET.splitlines()]
+    if extra and rows and rows[0].startswith("# schema:"):
+        return rows[0] + "\n" + extra.rstrip("\n") + "\n" + "\n".join(rows[1:]) + "\n"
     return extra + "\n".join(rows) + "\n"
 
 

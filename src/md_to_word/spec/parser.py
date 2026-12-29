@@ -930,17 +930,35 @@ _LINE_KEYS: dict[str, Callable[[TemplateSpec, str, int], None]] = {
 _SCHEMA_RE = re.compile(r"^#\s*schema\s*:\s*(\d+)\s*$", re.I)
 
 
-def _read_schema_version(text: str) -> int:
-    """文件头的 `# schema: N`；没写就是 1（既有文件都没写）。"""
-    for line in (text or "").split("\n"):
-        stripped = line.strip()
-        if not stripped:
-            continue
-        if not stripped.startswith("#"):
-            break
-        m = _SCHEMA_RE.match(stripped)
-        if m:
-            return int(m.group(1))
+def _read_schema_version(text: str, english: bool) -> int:
+    """Only the exact current schema header is accepted."""
+    first = next(
+        (line.strip().lstrip("\ufeff") for line in (text or "").splitlines() if line.strip()),
+        "",
+    )
+    match = _SCHEMA_RE.match(first)
+    if match is None:
+        if english:
+            raise ValueError(
+                f"The format file must start with `# schema: {CURRENT_SCHEMA}`. "
+                "The current format accepts this schema only."
+            )
+        raise ValueError(
+            f"格式文件第一行必须写 `# schema: {CURRENT_SCHEMA}`。"
+            "当前规范只接受这一版声明。"
+        )
+    declared = match.group(1)
+    if declared != str(CURRENT_SCHEMA):
+        if english:
+            raise ValueError(
+                f"The format file declares `# schema: {declared}`, but the current format "
+                f"accepts `# schema: {CURRENT_SCHEMA}` only. Generate the format file "
+                "for the current schema and export again."
+            )
+        raise ValueError(
+            f"格式文件声明了 `# schema: {declared}`，当前规范只接受 "
+            f"`# schema: {CURRENT_SCHEMA}`。请按当前规范生成格式文件后重新导出。"
+        )
     return CURRENT_SCHEMA
 
 
@@ -965,18 +983,7 @@ def _parse_format(text: str, lang: Optional[str]) -> TemplateSpec:
             line for line in text.split("\n") if not line.strip().startswith("#")
         )
         english = _english(visible)
-    schema = _read_schema_version(text)
-    if schema > CURRENT_SCHEMA:
-        if english:
-            raise ValueError(
-                f"This format file declares `# schema: {schema}`, but this version supports up to "
-                f"{CURRENT_SCHEMA}.\n  Upgrade md-to-word, or remove the declaration and check the "
-                f"file against schema {CURRENT_SCHEMA}."
-            )
-        raise ValueError(
-            f"这份格式要求文件声明了 `# schema: {schema}`，本版本只支持到 {CURRENT_SCHEMA}。\n"
-            f"  请升级 md-to-word（或删掉该声明，按 schema {CURRENT_SCHEMA} 的写法核对一遍）。"
-        )
+    schema = _read_schema_version(text, english)
 
     spec = TemplateSpec(schema_version=schema)
     seen_keys: dict[str, int] = {}

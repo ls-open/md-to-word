@@ -195,14 +195,14 @@ def test_english_requirement_examples_are_parseable() -> None:
     for key, line in examples:
         assert not _CJK.search(line), f"{key}: 英文示例里混进了中文：{line}"
         try:
-            parse_format(line)
+            parse_format("# schema: 1\n" + line)
         except Exception as exc:  # noqa: BLE001 —— 任何异常都说明这行教错了
             raise AssertionError(f"{key}: 示例解析不了 -> {line}\n{exc}") from exc
 
 
 def test_english_field_hints_are_parseable_properties() -> None:
     """字段提示是属性片段：塞进一行样式里必须解析得动，而且真的落到该落的属性上。"""
-    spec = parse_format("Title: " + " ".join(
+    spec = parse_format("# schema: 1\nTitle: " + " ".join(
         _MESSAGES[f"template.hint.{field}"][1] for field in
         ("font_name", "font_size", "alignment", "line_spacing", "space_before",
          "space_after", "indent", "bold", "italic")

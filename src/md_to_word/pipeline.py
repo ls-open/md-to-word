@@ -619,18 +619,6 @@ def _normalized_csl(path: Path, temp_dir: Path, res: ExportResult) -> Path:
     return target
 
 
-def _provenance(_fmt_file=None) -> str:
-    """Keep a short, path-free marker for old readers and metadata blacklists.
-
-    Structured details now live in ``customXml/mdw_meta.xml``.  A custom format
-    file name can identify an institution or project, so it must not be copied
-    into document properties.
-    """
-    from md_to_word import __version__   # 延迟导入：包初始化时本模块已经在导入途中
-
-    return f"md-to-word {__version__}"
-
-
 def _model_asset_paths(model, base_dir: Path) -> list[Path]:
     """Figure files in document order, including blocks nested in lists/quotes."""
 
@@ -709,7 +697,13 @@ def _build_export_info(
     inputs.extend(assets)
     vcs = None
     if not options.blind_review:
-        vcs = detect_git_context(manuscript_path, inputs)
+        vcs = detect_git_context(
+            manuscript_path,
+            inputs,
+            # 安装包自带的预设/默认 CSL 是工具输入，不应让用户仓库变脏。
+            # 其余仓库外来源无法由这个 commit 证明，统一标为 dirty。
+            trusted_roots=(Path(__file__).resolve().parent,),
+        )
 
     return make_export_info(
         tool_version=__version__,
@@ -1100,7 +1094,6 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                                   and spec.table_header.get("repeat_header")),
                 # 「表后间距」写在「表格：」那一行：表格没有段前段后，留白由垫片撑
                 table_space_after=float(spec.table.get("space_after_pt") or 0) if spec else 0.0,
-                provenance=_provenance(),
                 export_info=export_info,
                 header_styles=(
                     {r["style_name"] for r in spec.styles if r.get("join_header")}

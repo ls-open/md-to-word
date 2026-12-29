@@ -8,6 +8,10 @@ from md_to_word.spec import list_available_presets, parse_format, read_preset_co
 from md_to_word.spec.parser import parse_page_number
 
 
+def _fmt(text: str) -> str:
+    return "# schema: 1\n" + text.lstrip("\n")
+
+
 def test_presets_exist():
     presets = list_available_presets()
     assert "zh-academic" in presets
@@ -72,7 +76,7 @@ Bibliography: Times New Roman 9pt left line-spacing 1.0 hanging-indent 0.5in
 Page Number: decimal start 1
 Footer Content: {page}
 """
-    spec = parse_format(text)
+    spec = parse_format(_fmt(text))
     assert spec.page_size == "a4"
     assert spec.margins == {"top": 2.54, "bottom": 2.54, "left": 2.54, "right": 2.54}
     assert spec.default_latin == "Times New Roman"
@@ -97,13 +101,13 @@ Footer Content: {page}
 def test_undocumented_format_aliases_are_rejected(text: str) -> None:
     """词表是封闭的：旧写法/外部工具写法一律按未知词报错，不做同义兼容。"""
     with pytest.raises(ValueError):
-        parse_format(text)
+        parse_format(_fmt(text))
 
 
 @pytest.mark.parametrize("word", ["regular", "normal"])
 def test_undocumented_bold_aliases_are_rejected(word: str) -> None:
     with pytest.raises(ValueError, match=word):
-        parse_format(f"正文：宋体 五号 {word}")
+        parse_format(_fmt(f"正文：宋体 五号 {word}"))
 
 
 def test_page_number_parser_rejects_unconsumed_arguments() -> None:
@@ -125,7 +129,7 @@ def test_preset_names_do_not_accept_a_file_suffix() -> None:
 def test_unknown_keyword_raises_error():
     text = "InvalidKey: Arial 12pt bold"
     with pytest.raises(ValueError, match="unknown key"):
-        parse_format(text)
+        parse_format(_fmt(text))
 
 
 def test_duplicate_style_raises_error():
@@ -134,7 +138,7 @@ Body-Text: Times New Roman 12pt left
 Body-Text: Arial 10pt right
 """
     with pytest.raises(ValueError, match="declared twice"):
-        parse_format(text)
+        parse_format(_fmt(text))
 
 
 def test_canonical_syntax():
@@ -151,7 +155,7 @@ def test_canonical_syntax():
         ("正文: Times New Roman 12pt line-spacing 1.5 hanging-indent 0.5in", 1.5, Pt(12)),
     ]
     for text, exp_ls, exp_fs in cases:
-        spec = parse_format(text + "\n")
+        spec = parse_format(_fmt(text + "\n"))
         s = spec.get_style("Body Text")
         assert s is not None, f"Failed for {text}"
         if exp_ls is not None:
@@ -164,23 +168,23 @@ def test_rejection_with_canonical_hints():
     """测试非正典变体被严格拦截，且给出精准单一正典纠偏提示。"""
     # 1. 裸倍数拦截
     with pytest.raises(ValueError, match="行距倍数请统一写「行距N倍」"):
-        parse_format("正文: 宋体 小四 1.5倍\n")
+        parse_format(_fmt("正文: 宋体 小四 1.5倍\n"))
 
     # 2. 固定值写法拦截
     with pytest.raises(ValueError, match="固定磅值行距请统一写「行距N磅」"):
-        parse_format("正文: 宋体 小四 固定值20磅\n")
+        parse_format(_fmt("正文: 宋体 小四 固定值20磅\n"))
 
     # 3. 裸单倍行距拦截
     with pytest.raises(ValueError, match="行距倍数请统一写「行距1.0倍」"):
-        parse_format("正文: 宋体 小四 单倍行距\n")
+        parse_format(_fmt("正文: 宋体 小四 单倍行距\n"))
 
     # 4. 无缩进拦截，引导到首行缩进0
     with pytest.raises(ValueError, match="免缩进请统一写「首行缩进0」"):
-        parse_format("正文: 宋体 小四 无缩进\n")
+        parse_format(_fmt("正文: 宋体 小四 无缩进\n"))
 
     # 5. 字号裸磅值拦截，引导到 12pt
     with pytest.raises(ValueError, match="数值字号必须带单位 pt"):
-        parse_format("正文: 宋体 12磅 行距20磅\n")
+        parse_format(_fmt("正文: 宋体 12磅 行距20磅\n"))
 
 
 def test_table_image_caption_canonical_names():
@@ -189,7 +193,7 @@ def test_table_image_caption_canonical_names():
 表格题注: 宋体 五号 居中
 图片题注: 宋体 五号 居中
 """
-    spec = parse_format(text)
+    spec = parse_format(_fmt(text))
     tbl_c = spec.get_style("Table Caption")
     assert tbl_c is not None
     assert tbl_c["style_name"] == "Table Caption"
@@ -203,7 +207,7 @@ def test_table_image_caption_aliases_are_rejected():
     """同语言别名不再接受，按未知键名报错。"""
     for line in ("表题: 宋体 五号 居中\n", "表格题注: 宋体 五号 居中\n表名: 宋体 五号 居中\n"):
         with pytest.raises(ValueError, match="unknown key|不认识的键名"):
-            parse_format(line)
+            parse_format(_fmt(line))
 
 
 def test_punctuation_compression_defaults_and_overrides():
@@ -271,7 +275,7 @@ def test_traditional_chinese_fonts_recognized_as_cjk():
 
 
 def test_gutter_mirror_and_punctuation_english_parsing():
-    spec = parse_format(
+    spec = parse_format(_fmt(
         """
 Paper: A4
 Margins: top 2.54cm bottom 2.54cm left 2.54cm right 2.54cm
@@ -285,7 +289,7 @@ Body-Text: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0
 First-Paragraph: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 0pt indent 2chars
 Normal: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt space-after 0pt indent 2chars
 """
-    )
+    ))
     assert spec.gutter_cm == 1.25
     assert spec.mirror_margins is True
     assert spec.proofing_lang == "zh-TW"

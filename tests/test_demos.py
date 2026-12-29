@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from md_to_word.export_meta import read_export_info
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +28,16 @@ CASES = [
     ("05_gb9704", "gongwen_sample.md", None, "zh-gb9704"),
     ("06_apa_student", "paper.md", None, "en-apa-student"),
 ]
+
+OUTPUTS = {
+    "00_quickstart": "hello.docx",
+    "01_chinese_thesis": "thesis_sample.docx",
+    "02_modern_report": "report_sample.docx",
+    "03_english_paper": "paper.docx",
+    "04_zh_tw_paper": "paper_zh_tw.docx",
+    "05_gb9704": "gongwen_sample.docx",
+    "06_apa_student": "paper.docx",
+}
 
 
 @pytest.mark.parametrize(("folder", "manuscript", "requirements", "preset"), CASES)
@@ -47,6 +58,13 @@ def test_demo_exports_cleanly(
 
     assert result.returncode == 0, result.errors
     assert out.is_file()
+    committed = demo_dir / OUTPUTS[folder]
+    committed_info = read_export_info(committed)
+    fresh_info = read_export_info(out)
+    assert committed_info["exported_at"]
+    assert committed_info["build_id"] == fresh_info["build_id"]
+    for key in ("schema", "tool", "format", "doc_lang"):
+        assert committed_info[key] == fresh_info[key], key
     with zipfile.ZipFile(out) as archive:
         xml = archive.read("word/document.xml").decode("utf-8")
     assert xml.count("<w:p ") + xml.count("<w:p>") > 5, "产出的正文段落数不合常理"

@@ -27,7 +27,24 @@ def test_round_trip_is_lossless(preset: str) -> None:
 
 def test_serialized_text_declares_schema_version() -> None:
     spec = parse_format((PRESETS / "zh-academic.txt").read_text(encoding="utf-8"))
-    assert serialize_format(spec).startswith("# schema:")
+    assert serialize_format(spec).startswith("# schema: 1\n")
+
+
+@pytest.mark.parametrize("text", [
+    "正文：宋体 五号\n",
+    "# 注释在前\n# schema: 1\n正文：宋体 五号\n",
+    "# schema: 0\n正文：宋体 五号\n",
+    "# schema: 01\n正文：宋体 五号\n",
+    "# schema: 2\n正文：宋体 五号\n",
+])
+def test_format_requires_the_exact_current_schema_first(text: str) -> None:
+    with pytest.raises(ValueError, match="schema: 1"):
+        parse_format(text)
+
+
+def test_format_accepts_current_schema_header() -> None:
+    spec = parse_format("# schema: 1\n正文：宋体 五号\n")
+    assert spec.schema_version == 1
 
 
 def test_page_grid_round_trip() -> None:
@@ -170,14 +187,14 @@ def test_join_toc_round_trips_in_both_languages() -> None:
 def test_serialized_style_names_are_canonical_and_reparse(
     line: str, canonical_prefix: str
 ) -> None:
-    text = serialize_format(parse_format(line))
+    text = serialize_format(parse_format("# schema: 1\n" + line))
     assert canonical_prefix in text
     for internal in ("Captioned Figure：", "Footnote Text：", "Code："):
         assert internal not in text
     parse_format(text)
 
 def test_serializer_rejects_unknown_style_name() -> None:
-    spec = parse_format("正文：宋体 五号\n")
+    spec = parse_format("# schema: 1\n正文：宋体 五号\n")
     spec.styles[0]["style_name"] = "Bogus"
     with pytest.raises(ValueError, match="Bogus"):
         serialize_format(spec)

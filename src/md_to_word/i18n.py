@@ -2384,16 +2384,16 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "info.format_hash": ("格式哈希", "Format hash"),
     "info.doc_lang": ("文档语言", "Document language"),
     "info.vcs": ("版本记录 (Git)", "Version record (Git)"),
-    "info.git_clean": ("提交 {commit}，导出时相关输入无未提交修改", "commit {commit}; build inputs clean"),
-    "info.git_dirty": ("提交 {commit}，导出时相关输入存在未提交修改", "commit {commit}; build inputs had uncommitted changes"),
-    "info.git_no_commit": ("仓库尚无提交，导出时内容仍未进入版本历史", "repository has no commit yet; inputs were not versioned at export"),
-    "info.legacy": ("这是旧版导出记录，只能读取当时写入的有限信息。", "This is a legacy export record with limited information."),
+    "info.git_clean": ("提交 {commit}，导出所用输入均已纳入该提交且无未提交修改", "commit {commit}, all build inputs are captured with no uncommitted changes"),
+    "info.git_dirty": ("提交 {commit}，但导出所用输入未全部包含在该提交中", "commit {commit}, but not all build inputs were captured by that commit"),
+    "info.git_no_commit": ("仓库尚无提交，导出时内容仍未进入版本历史", "repository has no commit yet, so the inputs were not versioned at export"),
+    "info.incomplete_metadata": ("DOCX 中的导出记录不符合当前规范，请重新导出。", "This DOCX's export record does not match the current format. Re-export it."),
     "info.not_recorded": ("未记录", "not recorded"),
-    "info.not_docx": ("无法读取：这不是有效的 DOCX 文件。", "Cannot read: this is not a valid DOCX file."),
+    "info.not_docx": ("无法读取：DOCX 已损坏或格式无效。", "Cannot read: the DOCX is damaged or invalid."),
     "info.file_missing": ("文件不存在：{path}", "File does not exist: {path}"),
     "info.not_mdw_product": ("这份 DOCX 没有 md-to-word 的成品记录，可能是外部文件或模板。", "This DOCX has no md-to-word product record; it may be an external file or a template."),
-    "info.invalid_metadata": ("DOCX 中的 md-to-word 导出信息损坏，无法安全读取。", "The md-to-word export information in this DOCX is malformed and cannot be read safely."),
-    "info.unsupported_schema": ("这份 DOCX 使用了当前工具还不支持的导出信息格式。", "This DOCX uses an export-information schema that this tool does not support yet."),
+    "info.invalid_metadata": ("DOCX 中的导出信息损坏或不符合当前规范，请重新导出。", "The export information in this DOCX is malformed or does not match the current format. Re-export it."),
+    "info.unsupported_schema": ("DOCX 中的导出信息不符合当前规范，请重新导出。", "The export information in this DOCX does not match the current format. Re-export it."),
 }
 
 

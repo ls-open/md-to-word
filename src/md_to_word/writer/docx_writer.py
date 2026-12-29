@@ -216,7 +216,6 @@ def write_docx(
     no_row_split: bool = False,
     repeat_header: bool = False,
     table_space_after: float = 0.0,
-    provenance: str = "",
     export_info: Optional[dict] = None,
     header_styles: Optional[set[str]] = None,
     lang: Optional[str] = None,
@@ -268,10 +267,6 @@ def write_docx(
     write_header_styles_meta(
         docx, effective_header_styles, kind="product", export_info=export_info
     )
-    if provenance:
-        # 旧读取器与盲审清理认识这条固定标记。结构化导出信息放在 mdw_meta.xml；
-        # 这里不写外部格式文件名，避免把学校或项目名称带进文档属性。
-        docx.core_properties.comments = provenance
     out = Path(output)
     # 先写同目录临时文件，成功后再原子替换：写一半失败时，目标位置上一版成品仍然完好。
     fd, tmp_name = tempfile.mkstemp(

@@ -258,7 +258,7 @@ def _info_message(code: str, lang: str) -> str:
     key = code if code.startswith("info.") else "info.invalid_metadata"
     if key not in {
         "info.not_docx", "info.not_mdw_product", "info.invalid_metadata",
-        "info.unsupported_schema",
+        "info.incomplete_metadata", "info.unsupported_schema",
     }:
         key = "info.invalid_metadata"
     return t(key, lang)
@@ -337,28 +337,17 @@ def _run_info(args: list[str], lang: str) -> int:
 
     line("info.file", str(path.resolve()))
     line("info.file_hash", digest)
-    if record.get("complete") is False:
-        print(t("info.legacy", show_lang))
-    tool = record.get("tool")
-    if tool:
-        line("info.tool", f"{tool['name']} {tool['version']}")
-    line("info.exported_at", record.get("exported_at") or t("info.not_recorded", show_lang))
-    line("info.build_id", record.get("build_id") or t("info.not_recorded", show_lang))
-    fmt = record.get("format")
-    if fmt:
-        if fmt.get("kind") == "preset":
-            line("info.format", f"{t('info.format_preset', show_lang)} ({fmt['id']})")
-        elif fmt.get("kind") == "file":
-            line("info.format", t("info.format_file", show_lang))
-        else:
-            line("info.format", t("info.not_recorded", show_lang))
-        if fmt.get("sha256"):
-            line("info.format_hash", "sha256:" + fmt["sha256"])
-        elif fmt.get("short_sha256"):
-            line("info.format_hash", "sha256:" + fmt["short_sha256"] + "…")
+    tool = record["tool"]
+    line("info.tool", f"{tool['name']} {tool['version']}")
+    line("info.exported_at", record["exported_at"])
+    line("info.build_id", record["build_id"])
+    fmt = record["format"]
+    if fmt["kind"] == "preset":
+        line("info.format", f"{t('info.format_preset', show_lang)} ({fmt['id']})")
     else:
-        line("info.format", t("info.not_recorded", show_lang))
-    line("info.doc_lang", record.get("doc_lang") or t("info.not_recorded", show_lang))
+        line("info.format", t("info.format_file", show_lang))
+    line("info.format_hash", "sha256:" + fmt["sha256"])
+    line("info.doc_lang", record["doc_lang"])
     vcs = record.get("vcs")
     if vcs is None:
         line("info.vcs", t("info.not_recorded", show_lang))

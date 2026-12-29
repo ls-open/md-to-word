@@ -140,7 +140,9 @@ def check_style(style) -> None:
                 )
 
     version = root.get("version", "")
-    if version and version not in SUPPORTED_VERSIONS:
+    if not version:
+        errors.append("CSL style is missing the required version attribute")
+    elif version not in SUPPORTED_VERSIONS:
         errors.append(f"unsupported CSL version {version!r}")
     if root.get("class") == "note":
         errors.append('class="note" styles are not supported')

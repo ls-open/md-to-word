@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from md_to_word.spec.constants import CURRENT_SCHEMA
+
 
 class MinLineSpacing:
     """行距「最小值 N 磅」：与 Pt / float 区分，对应 Word 的 `w:lineRule="atLeast"`。
@@ -48,7 +50,7 @@ class SectionRole:
 class TemplateSpec:
     """format.txt 的完整强类型数据模型。"""
 
-    schema_version: int = 1
+    schema_version: int = CURRENT_SCHEMA
     styles: list[dict[str, Any]] = field(default_factory=list)
     default_latin: Optional[str] = None
     margins: Optional[dict[str, float]] = None

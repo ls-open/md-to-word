@@ -1,3 +1,4 @@
+# schema: 1
 # 中文学术 / 通用报告预设（zh-academic）
 #
 # 用法：md-to-word 稿件.md --preset zh-academic -o 稿件.docx

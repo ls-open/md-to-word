@@ -66,7 +66,9 @@ def test_export_record_contains_only_allowlisted_metadata(tmp_path: Path) -> Non
 
     assert result.ok, result.errors
     info = read_export_info(out)
-    assert info["complete"] is True
+    assert info["schema"] == 1
+    assert "metadata_version" not in info
+    assert "complete" not in info
     assert info["tool"] == {"name": "md-to-word", "version": __import__("md_to_word").__version__}
     assert info["exported_at"] == FIXED_TIME
     assert info["build_id"].startswith("sha256:")
@@ -151,6 +153,62 @@ def test_git_clean_state_is_scoped_to_build_inputs(git_repo: Path) -> None:
     ))
     assert dirty.ok, dirty.errors
     assert read_export_info(dirty_out)["vcs"]["dirty"] is True
+
+
+def test_git_context_marks_external_user_inputs_as_unattested(git_repo: Path) -> None:
+    manuscript = _manuscript(git_repo, "paper.md")
+    _git(git_repo, "add", "paper.md")
+    _git(git_repo, "commit", "-q", "-m", "initial")
+    external_format = _custom_format(git_repo.parent, "external-format.txt")
+    out = git_repo / "paper.docx"
+
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=out,
+        format_path=external_format,
+        exported_at=FIXED_TIME,
+    ))
+
+    assert result.ok, result.errors
+    assert read_export_info(out)["vcs"] == {
+        "type": "git",
+        "commit": _git(git_repo, "rev-parse", "HEAD"),
+        "dirty": True,
+    }
+
+
+def test_git_context_ignores_repository_override_environment(
+    git_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manuscript = _manuscript(git_repo, "paper.md")
+    _git(git_repo, "add", "paper.md")
+    _git(git_repo, "commit", "-q", "-m", "initial")
+    expected = _git(git_repo, "rev-parse", "HEAD")
+
+    other = tmp_path / "other-repository"
+    other.mkdir()
+    _git(other, "init", "-q")
+    _git(other, "config", "user.name", "Other")
+    _git(other, "config", "user.email", "other@example.invalid")
+    (other / "other.txt").write_text("other\n", encoding="utf-8")
+    _git(other, "add", "other.txt")
+    _git(other, "commit", "-q", "-m", "other")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(other))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
+
+    out = git_repo / "paper.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=out,
+        preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+
+    assert result.ok, result.errors
+    assert read_export_info(out)["vcs"] == {
+        "type": "git", "commit": expected, "dirty": False,
+    }
 
 
 def test_git_clean_state_checks_the_original_custom_csl(git_repo: Path) -> None:
@@ -285,39 +343,37 @@ def test_info_rejects_an_external_docx(tmp_path: Path, capsys) -> None:
     assert payload["error"]["code"] == "info.not_mdw_product"
 
 
-def test_legacy_v6_product_is_read_with_limited_fields(tmp_path: Path) -> None:
+def test_product_without_current_export_record_is_rejected(tmp_path: Path, capsys) -> None:
     manuscript = _manuscript(tmp_path)
-    out = tmp_path / "legacy.docx"
+    out = tmp_path / "original.docx"
     result = run_export_pipeline(ExportOptions(
         input_path=manuscript, output_path=out, preset="zh-academic",
         exported_at=FIXED_TIME,
     ))
     assert result.ok, result.errors
 
-    legacy = tmp_path / "legacy-trimmed.docx"
-    with zipfile.ZipFile(out) as src, zipfile.ZipFile(legacy, "w") as dst:
+    incomplete = tmp_path / "incomplete.docx"
+    with zipfile.ZipFile(out) as src, zipfile.ZipFile(incomplete, "w") as dst:
         for item in src.infolist():
             data = src.read(item.filename)
             if item.filename == "customXml/mdw_meta.xml":
                 text = data.decode("utf-8")
-                text = text.replace('version="2"', 'version="1"')
                 start = text.index("<export-info>")
                 end = text.index("</export-info>") + len("</export-info>")
                 data = (text[:start] + text[end:]).encode("utf-8")
-            if item.filename == "docProps/core.xml":
-                text = data.decode("utf-8")
-                marker = "<dc:description></dc:description>"
-                if marker in text:
-                    text = text.replace(marker, "<dc:description>md-to-word 6.0.0</dc:description>")
-                data = text.encode("utf-8")
             dst.writestr(item, data)
 
-    info = read_export_info(legacy)
-    assert info["metadata_version"] == 1
-    assert info["complete"] is False
-    assert info["tool"] == {"name": "md-to-word", "version": "6.0.0"}
-    assert info["exported_at"] is None
-    assert info["vcs"] is None
+    with pytest.raises(ExportInfoError) as exc:
+        read_export_info(incomplete)
+    assert exc.value.code == "info.incomplete_metadata"
+
+    code = cli_main(["info", str(incomplete), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert payload["error"]["code"] == "info.incomplete_metadata"
+    message = payload["error"]["message"].lower()
+    assert "legacy" not in message
+    assert "旧版" not in message
 
 
 def test_export_record_survives_base_template_injection(tmp_path: Path) -> None:
@@ -340,18 +396,101 @@ def test_export_record_survives_base_template_injection(tmp_path: Path) -> None:
     ))
     assert result.ok, result.errors
     info = read_export_info(out)
-    assert info["complete"] is True
+    assert info["schema"] == 1
     assert info["exported_at"] == FIXED_TIME
     assert info["build_id"].startswith("sha256:")
 
 
 def test_invalid_embedded_record_is_rejected(tmp_path: Path) -> None:
     bad = tmp_path / "bad.docx"
-    with zipfile.ZipFile(bad, "w") as archive:
-        archive.writestr("customXml/mdw_meta.xml", '<mdw-meta version="2" kind="product"><export-info>{bad json</export-info></mdw-meta>')
+    make_docx().save(bad)
+    with zipfile.ZipFile(bad, "a") as archive:
+        archive.writestr("customXml/mdw_meta.xml", '<mdw-meta kind="product"><export-info>{bad json</export-info></mdw-meta>')
     with pytest.raises(ExportInfoError) as exc:
         read_export_info(bad)
     assert exc.value.code == "info.invalid_metadata"
+
+
+def test_export_record_is_a_closed_current_schema(tmp_path: Path) -> None:
+    manuscript = _manuscript(tmp_path)
+    original = tmp_path / "original.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=original, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert result.ok, result.errors
+
+    def variant(name: str, transform) -> Path:
+        target = tmp_path / name
+        with zipfile.ZipFile(original) as src, zipfile.ZipFile(target, "w") as dst:
+            for item in src.infolist():
+                data = src.read(item.filename)
+                if item.filename == "customXml/mdw_meta.xml":
+                    data = transform(data.decode("utf-8")).encode("utf-8")
+                dst.writestr(item, data)
+        return target
+
+    extra = variant(
+        "extra.docx",
+        lambda text: text.replace('"vcs":null}', '"vcs":null,"secret":"do-not-echo"}'),
+    )
+    with pytest.raises(ExportInfoError) as exc:
+        read_export_info(extra)
+    assert exc.value.code == "info.invalid_metadata"
+    assert "do-not-echo" not in str(exc.value)
+
+    future = variant("future.docx", lambda text: text.replace('"schema":1', '"schema":2'))
+    with pytest.raises(ExportInfoError) as exc:
+        read_export_info(future)
+    assert exc.value.code == "info.unsupported_schema"
+
+
+def test_info_rejects_a_plain_zip_with_a_forged_record(tmp_path: Path) -> None:
+    manuscript = _manuscript(tmp_path)
+    original = tmp_path / "original.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=original, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert result.ok, result.errors
+    with zipfile.ZipFile(original) as archive:
+        meta = archive.read("customXml/mdw_meta.xml")
+
+    forged = tmp_path / "forged.zip"
+    with zipfile.ZipFile(forged, "w") as archive:
+        archive.writestr("customXml/mdw_meta.xml", meta)
+    with pytest.raises(ExportInfoError) as exc:
+        read_export_info(forged)
+    assert exc.value.code == "info.not_docx"
+
+
+def test_info_maps_a_corrupt_member_to_a_stable_error(tmp_path: Path) -> None:
+    manuscript = _manuscript(tmp_path)
+    original = tmp_path / "original.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=original, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert result.ok, result.errors
+
+    corrupt = tmp_path / "corrupt.docx"
+    with zipfile.ZipFile(original) as src, zipfile.ZipFile(corrupt, "w") as dst:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename == "customXml/mdw_meta.xml":
+                dst.writestr(item.filename, data, compress_type=zipfile.ZIP_STORED)
+            else:
+                dst.writestr(item, data)
+    raw = bytearray(corrupt.read_bytes())
+    needle = b'"md-to-word"'
+    index = raw.find(needle)
+    assert index >= 0
+    raw[index + 1] = ord("X")
+    corrupt.write_bytes(raw)
+
+    with pytest.raises(ExportInfoError) as exc:
+        read_export_info(corrupt)
+    assert exc.value.code == "info.not_docx"
 
 
 def test_word_renamed_customxml_part_is_still_readable(tmp_path: Path) -> None:
@@ -374,7 +513,7 @@ def test_word_renamed_customxml_part_is_still_readable(tmp_path: Path) -> None:
             dst.writestr(name, data)
 
     info = read_export_info(renamed)
-    assert info["complete"] is True
+    assert info["schema"] == 1
     assert info["exported_at"] == FIXED_TIME
     assert read_meta_kind(renamed) == "product"
     assert read_header_styles_meta(renamed) is not None

@@ -399,17 +399,18 @@ maths (write `$$...$$`), reference-style links `[text][ref]` with `[ref]: url` (
 ## 3. The format file
 
 The format file (`format.txt` throughout this manual — the name is free) is a small language: one style per line, every property written on that line.
-Three rules:
+Four rules:
 
-1. **Write every property on one line**: each style line must contain
+1. **Start with the current schema**: the first line must be `# schema: 1`. A missing header, a header after another comment, an older value or a future value is rejected as non-conforming; there is no migration for older formats, so regenerate the format against the current rule.
+2. **Write every property on one line**: each style line must contain
    `font size [bold/not-bold italic/not-italic] alignment line-spacing space-before Npt
    space-after Npt indent Nchars`. When there is no paragraph spacing or indent, **still write it
    explicitly**: `space-before 0pt space-after 0pt indent 0`.
-2. **Assemble in complete sets by structure**: the five base lines are needed by every document
+3. **Assemble in complete sets by structure**: the five base lines are needed by every document
    tables / figures / abstract and keywords / references / TOC / block quotes / footnotes
    are added in complete sets for the structures the manuscript actually uses. If a structure is
    used but its lines are missing, the pre-flight check reports it.
-3. **Start from a preset**: do not start from a blank file. Copy a built-in preset (its path is
+4. **Start from a preset**: do not start from a blank file. Copy a built-in preset (its path is
    printed by `md-to-word --contract`) next to the manuscript and change only the lines the user
    explicitly mentioned.
 
@@ -635,7 +636,8 @@ The style template is generated fresh on every export; styles come from the form
 
 - Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` with line-numbered errors. Add `--json` for CI or agents.
 - A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
-- Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, content build identity, format hash (plus the public preset id when applicable), document language, and — when available — the Git commit id and whether relevant inputs were clean. Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never written. `--blind-review` omits the entire Git block.
+- Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, content build identity, format hash (plus the public preset id when applicable), document language, and — when available — the Git commit id and whether every build input was captured by it. Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never written. `--blind-review` omits the entire Git block.
+- An exported file is a snapshot of one build and is not a migration target for older versions. When requirements change, edit the Markdown or format and re-export. `info` reads only the current record format and gives a generic re-export message when a record is missing, damaged or non-conforming.
 
 A `.docx` supplied by an institution, university or journal has two ways:
 

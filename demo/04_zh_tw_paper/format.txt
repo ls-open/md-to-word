@@ -1,3 +1,4 @@
+# schema: 1
 # 繁體中文學術期刊 / 學位論文預設（zh-tw-academic）
 #
 # 用法：md-to-word 稿件.md --preset zh-tw-academic -o 稿件.docx

@@ -113,7 +113,7 @@ def test_image_paths_are_relative_to_the_manuscript(tmp_path: Path, monkeypatch)
 def test_bad_format_returns_error_instead_of_exiting(tmp_path: Path) -> None:
     """作为库调用时，写错的格式文件必须返回错误码，不能 sys.exit 掉调用方的进程。"""
     (tmp_path / "m.md").write_text('---\n---\n\n# 一\n\n正文。\n', encoding="utf-8")
-    (tmp_path / "req.txt").write_text("正文：宋体 小四\n", encoding="utf-8")
+    (tmp_path / "req.txt").write_text("# schema: 1\n正文：宋体 小四\n", encoding="utf-8")
 
     try:
         result = run_export_pipeline(

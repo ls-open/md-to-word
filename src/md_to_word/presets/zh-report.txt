@@ -1,3 +1,4 @@
+# schema: 1
 # 现代技术白皮书 / 机构分析报告（zh-report）— 演示版式
 #
 # 用法：md-to-word 报告.md --preset zh-report -o 报告.docx

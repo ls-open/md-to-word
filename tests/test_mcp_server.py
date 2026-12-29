@@ -51,6 +51,7 @@ def test_mcp_tools_declare_annotations_and_parameter_descriptions():
         "get_manual": (True, False, True),
         "get_contract": (True, False, True),
         "extract_format_from_docx": (False, True, True),
+        "read_export_info": (True, False, True),
         "inspect_base_template": (True, False, True),
         "list_presets": (True, False, True),
         "inspect_preset": (True, False, True),
@@ -124,6 +125,9 @@ def test_mcp_tools_publish_concrete_output_schemas():
         },
         "extract_format_from_docx": {
             "success", "format_text", "output_format", "errors",
+        },
+        "read_export_info": {
+            "ok", "path", "file_sha256", "record", "error",
         },
         "inspect_base_template": {
             "ok", "path", "section_count", "sections", "blocking", "notes",
@@ -365,10 +369,50 @@ def test_mcp_extract_format_from_docx(tmp_path: Path):
     asyncio.run(_run())
 
 
+def test_mcp_read_export_info(tmp_path: Path):
+    """MCP 客户端也要能读取成品记录，不必依赖本机 PATH 上的 CLI。"""
+    from md_to_word.pipeline import ExportOptions, run_export_pipeline
+
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
+    out = tmp_path / "paper.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=out,
+        preset="zh-academic",
+        exported_at="2026-01-02T03:04:05Z",
+    ))
+    assert result.ok, result.errors
+
+    async def _run():
+        server = create_mcp_server()
+        res = await server.call_tool("read_export_info", {"docx_path": str(out)})
+        assert not res.is_error
+        data = res.structured_content
+        assert data["ok"] is True
+        assert data["file_sha256"].startswith("sha256:")
+        assert data["record"]["exported_at"] == "2026-01-02T03:04:05Z"
+        assert data["record"]["format"]["id"] == "zh-academic"
+        assert data["error"] is None
+
+        missing = await server.call_tool(
+            "read_export_info", {"docx_path": str(tmp_path / "missing.docx")}
+        )
+        assert missing.structured_content["ok"] is False
+        assert missing.structured_content["error"]["code"] == "info.file_missing"
+
+        external = tmp_path / "external.docx"
+        external.write_text("not a docx", encoding="utf-8")
+        invalid = await server.call_tool("read_export_info", {"docx_path": str(external)})
+        assert invalid.structured_content["ok"] is False
+        assert invalid.structured_content["error"]["code"] == "info.not_docx"
+    asyncio.run(_run())
+
+
 def test_mcp_rejects_format_and_preset_together(tmp_path: Path):
     """与 CLI 同一条规则：两个格式来源同时给，不替调用方猜，也不静默丢掉一个。"""
     fmt = tmp_path / "format.txt"
-    fmt.write_text("正文：宋体 小四 行距1.5倍\n", encoding="utf-8")
+    fmt.write_text("# schema: 1\n正文：宋体 小四 行距1.5倍\n", encoding="utf-8")
 
     async def _run():
         server = create_mcp_server()

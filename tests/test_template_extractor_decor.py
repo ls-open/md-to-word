@@ -219,5 +219,7 @@ def test_draft_header_follows_the_message_language(tmp_path: Path) -> None:
 
     draft = extract_spec_from_docx(path, lang="en")
 
-    assert draft.splitlines()[0].startswith("# Draft read by md-to-word-template")
+    lines = draft.splitlines()
+    assert lines[0] == "# schema: 1"
+    assert lines[1].startswith("# Draft read by md-to-word-template")
     assert "# Source:" in draft

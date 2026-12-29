@@ -30,6 +30,7 @@ _UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _PRESET_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")
 _DOC_LANGS = {"zh", "zh-tw", "en"}
+_REQUIRED_DOCX_PARTS = {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}
 
 
 class ExportInfoError(ValueError):
@@ -117,18 +118,25 @@ def make_export_info(
 def validate_export_info(raw: Any) -> dict[str, Any]:
     """Validate an embedded object and return only allowlisted fields.
 
-    This is used on both write and read.  Malformed or unexpected content is
-    rejected instead of being echoed to a caller.
+    This is used on both write and read.  The schema is closed: malformed,
+    missing or unexpected content is rejected instead of being converted or
+    echoed to a caller.
     """
 
-    if not isinstance(raw, dict):
+    if not isinstance(raw, dict) or set(raw) != {
+        "schema", "tool", "exported_at", "build_id", "format", "doc_lang", "vcs",
+    }:
         raise ExportInfoError("info.invalid_metadata")
     schema = raw.get("schema")
-    if schema != EXPORT_INFO_SCHEMA:
+    if type(schema) is not int or schema != EXPORT_INFO_SCHEMA:
         raise ExportInfoError("info.unsupported_schema")
 
     tool = raw.get("tool")
-    if not isinstance(tool, dict) or tool.get("name") != "md-to-word":
+    if (
+        not isinstance(tool, dict)
+        or set(tool) != {"name", "version"}
+        or tool.get("name") != "md-to-word"
+    ):
         raise ExportInfoError("info.invalid_metadata")
     version = tool.get("version")
     if not isinstance(version, str) or not _VERSION_RE.fullmatch(version):
@@ -144,18 +152,22 @@ def validate_export_info(raw: Any) -> dict[str, Any]:
         raise ExportInfoError("info.invalid_metadata")
 
     fmt = raw.get("format")
-    if not isinstance(fmt, dict):
+    if not isinstance(fmt, dict) or "kind" not in fmt or "sha256" not in fmt:
         raise ExportInfoError("info.invalid_metadata")
     kind = fmt.get("kind")
     fmt_hash = fmt.get("sha256")
     if not isinstance(fmt_hash, str) or not _RAW_SHA256_RE.fullmatch(fmt_hash):
         raise ExportInfoError("info.invalid_metadata")
     if kind == "preset":
+        if set(fmt) != {"kind", "id", "sha256"}:
+            raise ExportInfoError("info.invalid_metadata")
         preset = fmt.get("id")
         if not isinstance(preset, str) or not _PRESET_RE.fullmatch(preset):
             raise ExportInfoError("info.invalid_metadata")
         clean_format = {"kind": "preset", "id": preset, "sha256": fmt_hash}
     elif kind == "file":
+        if set(fmt) != {"kind", "sha256"}:
+            raise ExportInfoError("info.invalid_metadata")
         clean_format = {"kind": "file", "sha256": fmt_hash}
     else:
         raise ExportInfoError("info.invalid_metadata")
@@ -167,7 +179,11 @@ def validate_export_info(raw: Any) -> dict[str, Any]:
     vcs = raw.get("vcs")
     clean_vcs: Optional[dict[str, Any]] = None
     if vcs is not None:
-        if not isinstance(vcs, dict) or vcs.get("type") != "git":
+        if (
+            not isinstance(vcs, dict)
+            or set(vcs) != {"type", "commit", "dirty"}
+            or vcs.get("type") != "git"
+        ):
             raise ExportInfoError("info.invalid_metadata")
         commit = vcs.get("commit")
         dirty = vcs.get("dirty")
@@ -188,18 +204,6 @@ def validate_export_info(raw: Any) -> dict[str, Any]:
         "doc_lang": doc_lang,
         "vcs": clean_vcs,
     }
-
-
-def _legacy_tool_and_format(comments: str) -> tuple[Optional[str], Optional[str]]:
-    version = None
-    fmt_hash = None
-    m = re.search(r"\bmd-to-word\s+([0-9A-Za-z][0-9A-Za-z.+_-]{0,63})", comments or "")
-    if m and _VERSION_RE.fullmatch(m.group(1)):
-        version = m.group(1)
-    m = re.search(r"\bsha256:([0-9a-f]{8,64})", comments or "")
-    if m:
-        fmt_hash = m.group(1)
-    return version, fmt_hash
 
 
 def _find_meta_root(archive: zipfile.ZipFile):
@@ -230,52 +234,32 @@ def _find_meta_root(archive: zipfile.ZipFile):
 
 
 def read_export_info(docx_path: Path | str) -> dict[str, Any]:
-    """Read an embedded export record from a DOCX, with v6 compatibility."""
+    """Read the current embedded export record from a md-to-word product."""
 
     path = Path(docx_path)
     try:
-        archive = zipfile.ZipFile(path)
+        with zipfile.ZipFile(path) as archive:
+            if not _REQUIRED_DOCX_PARTS.issubset(archive.namelist()):
+                raise ExportInfoError("info.not_docx")
+            meta = _find_meta_root(archive)
+            if meta.get("kind") != "product":
+                raise ExportInfoError("info.not_mdw_product")
+
+            info_el = meta.find(EXPORT_INFO_ELEMENT)
+            if info_el is None or not (info_el.text or "").strip():
+                raise ExportInfoError("info.incomplete_metadata")
+
+            try:
+                payload = json.loads(info_el.text or "")
+                return validate_export_info(payload)
+            except ExportInfoError:
+                raise
+            except (ValueError, TypeError) as exc:
+                raise ExportInfoError("info.invalid_metadata") from exc
     except zipfile.BadZipFile as exc:
         raise ExportInfoError("info.not_docx") from exc
-    with archive:
-        meta = _find_meta_root(archive)
-        if meta.get("kind") != "product":
-            raise ExportInfoError("info.not_mdw_product")
-
-        info_el = meta.find(EXPORT_INFO_ELEMENT)
-        if info_el is None or not (info_el.text or "").strip():
-            comments = ""
-            try:
-                if "docProps/core.xml" in archive.namelist():
-                    core = parse_xml(archive.read("docProps/core.xml"))
-                    desc = core.find("{http://purl.org/dc/elements/1.1/}description")
-                    comments = (desc.text or "") if desc is not None else ""
-            except (etree.XMLSyntaxError, KeyError):
-                comments = ""
-            version, fmt_hash = _legacy_tool_and_format(comments)
-            return {
-                "metadata_version": 1,
-                "complete": False,
-                "tool": (
-                    {"name": "md-to-word", "version": version} if version else None
-                ),
-                "exported_at": None,
-                "build_id": None,
-                "format": (
-                    {"kind": "legacy", "short_sha256": fmt_hash} if fmt_hash else None
-                ),
-                "doc_lang": None,
-                "vcs": None,
-            }
-
-        try:
-            payload = json.loads(info_el.text or "")
-            clean = validate_export_info(payload)
-        except (ValueError, TypeError, json.JSONDecodeError) as exc:
-            if isinstance(exc, ExportInfoError):
-                raise
-            raise ExportInfoError("info.invalid_metadata") from exc
-        return {"metadata_version": 2, "complete": True, **clean}
+    except (RuntimeError, NotImplementedError, EOFError) as exc:
+        raise ExportInfoError("info.not_docx") from exc
 
 
 def format_for_embedding(info: dict[str, Any]) -> str:

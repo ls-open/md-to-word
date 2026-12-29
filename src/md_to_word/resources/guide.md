@@ -33,7 +33,9 @@ Workflow:
    agrees. Commit only files belonging to this manuscript; never configure Git identity, commit
    unrelated files, or make Git a prerequisite for export.
 1. **Confirm requirements and choose a format**: use the user's `format.txt`, a built-in preset, or
-   a copy of one. Check for an existing format file before writing a new one.
+   a copy of one. Check for an existing format file before writing a new one. Every format file
+   must begin with the current header `# schema: 1`; a missing or different value is rejected and
+   must be regenerated against the current format.
 2. **Normalize the manuscript**: map the user's content to the closed manuscript contract. Write a
    new file when adapting a source. Never overwrite the user's manuscript.
 3. **Export**: run the pipeline. Add `--base-template` only when an existing `.docx` cover or
@@ -103,7 +105,7 @@ body, cover or headers. The manual gives the full flag and output contract.
 
 Every normal export embeds a fixed allowlist of export information: tool version, export time,
 build identity, format hash (and preset id when applicable), document language, and — when the
-inputs are in a Git work tree — the source commit id and whether relevant inputs were clean.
+inputs are in a Git work tree — the source commit id and whether every build input was captured by it.
 Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never
 embedded. `info` is read-only and does not inspect Git, so the same file gives the same answer on
 any machine. `--blind-review` omits the Git block entirely.
@@ -122,8 +124,9 @@ skipped. Messages follow the manuscript's language.
 
 - Confirm the `.docx` exists and the command exited `0`. Report the format source, citation style
   and every warning.
-- When the caller asks where an exported file came from, run `md-to-word info FILE
-  --json` instead of guessing from the filename or the current Git checkout.
+- When the caller asks where an exported file came from, use the MCP `read_export_info` tool
+  when working through MCP, or run `md-to-word info FILE --json` instead of guessing from the
+  filename or the current Git checkout.
 - Say plainly that layout still needs a check in Word: row heights, column widths, and where
   equations and captions settle are only visible in a real renderer.
 - With a TOC, style-title headers or per-section page numbers, run once with `--pdf` and check the
@@ -140,6 +143,10 @@ skipped. Messages follow the manuscript's language.
 - Export metadata is technical provenance, not a security boundary. Commit ids are opaque without
   the repository, but a public repository can still be looked up by its commit id. Use
   `--blind-review` when repository linkage itself must not travel.
+- Exported `.docx` files are build artifacts. When requirements change, edit the Markdown or
+  format and re-export. Do not treat a previous export or its embedded record as a compatibility
+  input. `info` accepts only the current export record and returns a generic re-export error
+  otherwise.
 - A `.docx` records font names, not font files. Microsoft Word is the acceptance target. Check the
   delivered file in the software the recipient will use.
 
@@ -157,7 +164,7 @@ directions is a Markdown file plus a `format.txt`.
 Command and flag names (`init`, `info`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`,
 `--blind-review`, `--base-template`, `--keep-until`, `--cover-sections`, `-f`, `-o`, `--contract`,
 `--guide`), exit codes `0`–`3`, the `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
-`textio.*`), the manuscript contract, the format vocabulary, the preset names `zh-academic` and
+`textio.*`, `info.*`), the manuscript contract, the format vocabulary, the preset names `zh-academic` and
 `en-nature` (plus `zh-thesis`, `zh-tw-academic`, `zh-report`, `zh-gb9704`, `en-apa-student`), and
 the fixed file name `format.txt` are stable. Message wording, package layout and the version number
 may change. Pass `--json` and read the keys, never the prose.

@@ -48,6 +48,16 @@ def test_note_styles_are_rejected(tmp_path: Path) -> None:
     assert "note" in str(caught.value)
 
 
+def test_missing_csl_version_is_rejected(tmp_path: Path) -> None:
+    style = _style("<text variable=\"title\"/>")
+    style = style.replace(' version="1.0"', "", 1)
+    path = tmp_path / "missing-version.csl"
+    path.write_text(style, encoding="utf-8")
+    with pytest.raises(CslFeatureError) as caught:
+        check_style(path)
+    assert "version" in str(caught.value)
+
+
 def test_unimplemented_attribute_is_rejected(tmp_path: Path) -> None:
     style = _style("<text variable=\"title\"/>").replace(
         "<citation>", '<citation et-al-subsequent-min="2">')

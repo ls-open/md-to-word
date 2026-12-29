@@ -110,7 +110,7 @@ def test_parse_preconditions_reject_invalid_targets_and_conflicts() -> None:
     for clause in ("加入目录", "不入目录", "加入页眉", "不入页眉"):
         with pytest.raises(ValueError, match="大纲级别|不能写在|unlisted") as exc:
             parse_format(
-                f"一级标题：黑体 三号 加粗 不倾斜 左对齐 行距1.5倍 段前0磅 段后0磅 首行缩进0字符 {clause}\n"
+                f"# schema: 1\n一级标题：黑体 三号 加粗 不倾斜 左对齐 行距1.5倍 段前0磅 段后0磅 首行缩进0字符 {clause}\n"
             )
         if clause in ("加入目录", "不入目录"):
             assert "{不入目录}" in str(exc.value) or "{.unlisted}" in str(exc.value)
@@ -118,7 +118,7 @@ def test_parse_preconditions_reject_invalid_targets_and_conflicts() -> None:
     for clause in ("join-toc", "no-toc", "join-header", "no-header"):
         with pytest.raises(ValueError, match="TOC hierarchy|does not apply|unlisted"):
             parse_format(
-                f"Heading-2: Times New Roman 12pt bold not-italic left line-spacing 1.5 "
+                f"# schema: 1\nHeading-2: Times New Roman 12pt bold not-italic left line-spacing 1.5 "
                 f"space-before 0pt space-after 0pt indent 0 {clause}\n"
             )
 
@@ -126,17 +126,17 @@ def test_parse_preconditions_reject_invalid_targets_and_conflicts() -> None:
     for clause in ("加入目录", "不入目录", "加入页眉", "不入页眉"):
         with pytest.raises(ValueError, match="加入目录 / 不入目录|加入页眉 / 不入页眉"):
             parse_format(
-                f"正文：宋体 小四 不加粗 不倾斜 两端对齐 行距1.5倍 段前0磅 段后0磅 首行缩进2字符 {clause}\n"
+                f"# schema: 1\n正文：宋体 小四 不加粗 不倾斜 两端对齐 行距1.5倍 段前0磅 段后0磅 首行缩进2字符 {clause}\n"
             )
 
     # no-toc + join-header 互斥（中英文）
     with pytest.raises(ValueError, match="不入目录.*加入页眉"):
         parse_format(
-            "摘要标题：黑体 四号 加粗 不倾斜 居中 行距1.5倍 段前0磅 段后0磅 首行缩进0字符 不入目录 加入页眉\n"
+            "# schema: 1\n摘要标题：黑体 四号 加粗 不倾斜 居中 行距1.5倍 段前0磅 段后0磅 首行缩进0字符 不入目录 加入页眉\n"
         )
     with pytest.raises(ValueError, match="no-toc.*join-header"):
         parse_format(
-            "References-Title: Times New Roman 14pt bold not-italic left line-spacing 1.5 "
+            "# schema: 1\nReferences-Title: Times New Roman 14pt bold not-italic left line-spacing 1.5 "
             "space-before 12pt space-after 6pt indent 0 no-toc join-header\n"
         )
 

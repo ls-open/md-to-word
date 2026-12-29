@@ -9,8 +9,8 @@
 - 样张字段齐全（页面靠它们渲染，缺一个就是空白块）；
 - 样张拼出来的 Markdown 自己能过预检——样张是给人抄的，它自己不合规就没有说服力；
 - 页面里的卡片与下载链接，和模板清单一一对应；
-- **提交进仓库的 .docx 与现场重新导出拥有相同正文、样式、图片与关系**——页面上那四份
-  「真导出」经得起复核，一旦谁改了样张正文却忘了重建产物，这条就红；
+- **提交进仓库的 .docx 与现场重新导出拥有相同正文、样式、图片、关系与构建标识**——
+  页面上那四份「真导出」经得起复核，一旦谁改了样张却忘了重建产物，这条就红；
 - 首页图走包内 pypdfium2 渲染器；`--strict` 构建在 PDF 缺失时返回非零。
 
 只有 docx 重导出（不渲染 PDF），所以在没有 Word 的机器上也能跑。
@@ -190,9 +190,11 @@ def test_page_offers_every_template(catalog) -> None:
 def test_committed_docx_matches_a_fresh_export(catalog, build, tpl_id: str, tmp_path: Path) -> None:
     """页面上写着「这不是效果图」——那就得能复核。
 
-    提交进仓库的那份 .docx，必须与 `web/build.py` 现场导出拥有相同的正文、样式、图片与
-    关系。导出时间与构建信息属于每次生成的可变记录，不参与「样张是否同步」的判断。
+    提交进仓库的那份 .docx，必须包含当前规范的结构化导出记录，并与现场导出拥有相同的
+    正文、样式、图片、关系和构建标识。只有真实导出时间允许不同。
     """
+    from md_to_word.export_meta import read_export_info
+
     committed = ASSETS / f"{tpl_id}.docx"
     assert committed.is_file(), f"缺少 {committed.relative_to(REPO_ROOT)}：先跑 python3 web/build.py"
 
@@ -206,12 +208,19 @@ def test_committed_docx_matches_a_fresh_export(catalog, build, tpl_id: str, tmp_
     )
     assert ok, f"{tpl_id} 重导出失败"
 
+    committed_record = read_export_info(committed)
+    fresh_record = read_export_info(out)
+    assert committed_record["exported_at"]
+    assert committed_record["build_id"] == fresh_record["build_id"]
+    for key in ("schema", "tool", "format", "doc_lang", "vcs"):
+        assert committed_record[key] == fresh_record[key], key
+
     def parts(path: Path) -> dict[str, bytes]:
         with zipfile.ZipFile(path) as archive:
             return {
                 name: archive.read(name)
                 for name in archive.namelist()
-                if name not in {"customXml/mdw_meta.xml", "docProps/core.xml"}
+                if name != "customXml/mdw_meta.xml"
             }
 
     assert parts(out) == parts(committed), (

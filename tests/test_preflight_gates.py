@@ -653,11 +653,12 @@ def test_missing_format_fields_point_at_their_line(tmp_path: Path, caplog) -> No
 
     requirements = tmp_path / "format.txt"
     requirements.write_text(
-        "文档标题：黑体 二号 加粗 居中\n\n正文：宋体 小四\n", encoding="utf-8"
+        "# schema: 1\n文档标题：黑体 二号 加粗 居中\n\n正文：宋体 小四\n",
+        encoding="utf-8",
     )
     with caplog.at_level(logging.INFO), pytest.raises(Exception):
         generate_template(requirements.read_text(encoding="utf-8"), tmp_path / "t.docx")
-    assert "第 3 行 正文" in caplog.text, caplog.text
+    assert "第 4 行 正文" in caplog.text, caplog.text
 
 
 def test_math_content_is_not_mistaken_for_a_table_and_colon_is_punctuation(

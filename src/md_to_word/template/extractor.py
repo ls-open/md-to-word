@@ -32,6 +32,7 @@ from typing import Optional
 
 from md_to_word.i18n import join_terms, t
 from md_to_word.spec.constants import (
+    CURRENT_SCHEMA,
     PAGE_NUMBER_FMT,
     PAGE_SIZES_CM,
     PAGE_SIZE_MAP,
@@ -1043,7 +1044,8 @@ def _build_draft(ref: Ref, lang: str) -> tuple[str, int, int]:
     for table in (fallback, primary):
         for word, name in table.items():
             word_to_cn[word.replace(' ', '').lower()] = name
-    lines = [t('extractor.draft.title', lang),
+    lines = [f'# schema: {CURRENT_SCHEMA}',
+             t('extractor.draft.title', lang),
              t('extractor.draft.source', lang, name=ref.path.name)]
     if lang == 'en':
         # 字段名始终是中文词表（格式文件的正典写法），消息与样式名才跟着语种走。

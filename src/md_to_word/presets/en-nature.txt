@@ -1,3 +1,4 @@
+# schema: 1
 # English journal preset (en-nature) — generic single-column layout
 #
 # Usage: md-to-word manuscript.md --preset en-nature

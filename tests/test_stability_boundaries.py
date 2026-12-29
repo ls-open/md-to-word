@@ -311,7 +311,7 @@ def test_parser_bug_is_not_reported_as_a_format_error(tmp_path: Path, monkeypatc
 
     manuscript = _md(tmp_path, "# 一\n\n正文。\n")
     fmt = tmp_path / "format.txt"
-    fmt.write_text("正文：宋体 小四\n", encoding="utf-8")
+    fmt.write_text("# schema: 1\n正文：宋体 小四\n", encoding="utf-8")
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("parser bug")

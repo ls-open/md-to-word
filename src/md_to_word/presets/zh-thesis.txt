@@ -1,3 +1,4 @@
+# schema: 1
 # 中文学位论文通用版式（zh-thesis）
 #
 # 用法：md-to-word 论文.md --preset zh-thesis -o 论文.docx

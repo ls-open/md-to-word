@@ -20,6 +20,10 @@ CJK = re.compile(r"[一-鿿]")
 ASCII = re.compile(r"[A-Za-z]")
 
 
+def _fmt(text: str) -> str:
+    return "# schema: 1\n" + text
+
+
 def test_every_clause_has_an_english_alias() -> None:
     gaps = [
         pattern.pattern
@@ -76,8 +80,8 @@ SPEC_LEVEL = {
 @pytest.mark.parametrize("name", sorted(PAIRS))
 def test_style_line_parses_identically(name: str) -> None:
     zh_text, en_text = PAIRS[name]
-    zh_spec = parse_format(zh_text)
-    en_spec = parse_format(en_text)
+    zh_spec = parse_format(_fmt(zh_text))
+    en_spec = parse_format(_fmt(en_text))
     # 「表头：」进的是 table_header，不是 styles
     zh = zh_spec.table_header if name == "table_header" else zh_spec.styles[0]
     en = en_spec.table_header if name == "table_header" else en_spec.styles[0]
@@ -93,8 +97,8 @@ def test_style_line_parses_identically(name: str) -> None:
 
 @pytest.mark.parametrize("name", sorted(SPEC_LEVEL))
 def test_spec_level_setting_parses_identically(name: str) -> None:
-    zh = parse_format(SPEC_LEVEL[name][0])
-    en = parse_format(SPEC_LEVEL[name][1])
+    zh = parse_format(_fmt(SPEC_LEVEL[name][0]))
+    en = parse_format(_fmt(SPEC_LEVEL[name][1]))
     field = {
         "paper": "page_size",
         "margins": "margins",
@@ -122,7 +126,7 @@ def test_spec_level_setting_parses_identically(name: str) -> None:
 ])
 def test_uncommitted_synonyms_are_rejected(text: str) -> None:
     with pytest.raises(ValueError):
-        parse_format(text)
+        parse_format(_fmt(text))
 
 REMOVED_STYLE_ALIASES = (
     "论文标题", "表名", "表题", "图名", "图题",
@@ -151,7 +155,7 @@ def test_style_vocabulary_has_exactly_one_chinese_and_one_english_name() -> None
 @pytest.mark.parametrize("alias", REMOVED_STYLE_ALIASES)
 def test_removed_style_aliases_are_rejected_in_format(alias: str) -> None:
     with pytest.raises(ValueError):
-        parse_format(f"{alias}: 宋体 五号 居中\n")
+        parse_format(_fmt(f"{alias}: 宋体 五号 居中\n"))
 
 
 @pytest.mark.parametrize("alias", [
@@ -175,7 +179,8 @@ def test_missing_figure_diagnostics_use_canonical_names() -> None:
     from md_to_word.template.checks import _check_required_fields
     from md_to_word.validator.check import required_style_issues
 
-    fmt = """Title: Times New Roman 12pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0
+    fmt = """# schema: 1
+Title: Times New Roman 12pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 Heading-1: Times New Roman 12pt bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 Body-Text: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0
 First-Paragraph: Times New Roman 12pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0

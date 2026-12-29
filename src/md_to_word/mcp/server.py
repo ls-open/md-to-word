@@ -28,6 +28,11 @@ from md_to_word.config import (
     resolve_preset_path,
 )
 from md_to_word.contract import contract_payload
+from md_to_word.export_meta import (
+    ExportInfoError,
+    file_sha256,
+    read_export_info as read_docx_export_info,
+)
 from md_to_word.i18n import resolve_lang, t
 from md_to_word.spec.presets import list_available_presets
 from md_to_word.status import EXIT_USAGE
@@ -115,6 +120,46 @@ class InspectBaseResult(TypedDict):
     punctuation_compression: str | None
     odd_even_headers: bool | None
     proofing_language: str | None
+
+
+class ExportInfoTool(TypedDict):
+    name: str
+    version: str
+
+
+class ExportInfoFormat(TypedDict, total=False):
+    kind: str
+    id: str
+    sha256: str
+
+
+class ExportInfoVcs(TypedDict):
+    type: str
+    commit: str | None
+    dirty: bool
+
+
+class ExportInfoRecord(TypedDict):
+    schema: int
+    tool: ExportInfoTool
+    exported_at: str
+    build_id: str
+    format: ExportInfoFormat
+    doc_lang: str
+    vcs: ExportInfoVcs | None
+
+
+class ExportInfoErrorItem(TypedDict):
+    code: str
+    message: str
+
+
+class ExportInfoResult(TypedDict):
+    ok: bool
+    path: str
+    file_sha256: str | None
+    record: ExportInfoRecord | None
+    error: ExportInfoErrorItem | None
 
 
 class PresetItem(TypedDict):
@@ -832,6 +877,69 @@ def create_mcp_server() -> Any:
                 "output_format": None,
                 "errors": [str(exc)],
             }
+
+    @server.tool(
+        name="read_export_info",
+        title="Read export information from a md-to-word DOCX",
+        description=(
+            "Read-only inspection of an exported .docx: returns its embedded build record "
+            "(tool version, export time, build identity, format hash, language and optional "
+            "Git commit/clean state) and file sha256. It reads only the embedded record, never "
+            "the current Git repository. Only the current record schema is accepted; missing, "
+            "damaged or non-conforming records return ok=false with a generic re-export message. "
+            "The file is never modified."
+        ),
+        annotations=read_only,
+    )
+    def read_export_info(
+        docx_path: Annotated[str, Field(description=(
+            "Path to a .docx exported by md-to-word. The file is opened read-only."
+        ))],
+        lang: Annotated[str | None, Field(description=(
+            "Message language for errors: 'zh' (default when omitted) or 'en'. "
+            "Any other value falls back to Chinese."
+        ))] = None,
+    ) -> ExportInfoResult:
+        """Read the current embedded export record without touching Git."""
+        path = Path(docx_path).expanduser().resolve()
+        message_lang = resolve_lang("", lang)
+        if not path.is_file():
+            return {
+                "ok": False,
+                "path": str(path),
+                "file_sha256": None,
+                "record": None,
+                "error": {
+                    "code": "info.file_missing",
+                    "message": t("info.file_missing", message_lang, path=path),
+                },
+            }
+        try:
+            record = read_docx_export_info(path)
+            digest = file_sha256(path)
+        except ExportInfoError as exc:
+            return {
+                "ok": False,
+                "path": str(path),
+                "file_sha256": None,
+                "record": None,
+                "error": {"code": exc.code, "message": t(exc.code, message_lang)},
+            }
+        except OSError as exc:
+            return {
+                "ok": False,
+                "path": str(path),
+                "file_sha256": None,
+                "record": None,
+                "error": {"code": "info.read_failed", "message": str(exc)},
+            }
+        return {
+            "ok": True,
+            "path": str(path),
+            "file_sha256": digest,
+            "record": record,
+            "error": None,
+        }
 
     @server.tool(
         name="inspect_base_template",

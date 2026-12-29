@@ -120,10 +120,7 @@ def write_header_styles_meta(
     `kind` 区分这份文件是模板（`template`）还是导出的成品（`product`）。反推器靠它
     拒绝成品：成品里的样式是我们自己写的，再反推只会把底模里同名的样式读错。
     """
-    # version=2 只在成品带结构化导出信息时使用。模板和直接调用写出器的旧路径
-    # 继续产出 version=1，读取方可以据此区分完整记录与旧版产物。
-    version = "2" if export_info is not None else "1"
-    root = etree.Element("mdw-meta", version=version, kind=kind)
+    root = etree.Element("mdw-meta", kind=kind)
     hs = etree.SubElement(root, "header-styles")
     hs.text = json.dumps(sorted(header_styles), ensure_ascii=False)
     if export_info is not None:

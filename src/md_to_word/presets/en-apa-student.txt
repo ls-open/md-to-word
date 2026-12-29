@@ -1,3 +1,4 @@
+# schema: 1
 # APA Style 7th edition, student paper
 #
 # APA 7 defines two formats: student paper and professional paper. This preset is the

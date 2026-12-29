@@ -141,7 +141,10 @@ def test_validate_only_writes_no_docx(tmp_path: Path, capsys) -> None:
     assert not out.exists()
 
 
-@pytest.mark.parametrize("content", ["", "# 只有注释，没有一条样式\n"])
+@pytest.mark.parametrize("content", [
+    "# schema: 1\n",
+    "# schema: 1\n# 只有注释，没有一条样式\n",
+])
 def test_validate_only_rejects_a_format_without_styles(
     tmp_path: Path, capsys, content: str
 ) -> None:
@@ -311,7 +314,7 @@ def test_bad_image_is_a_gate_error_not_a_traceback(tmp_path: Path) -> None:
 def test_no_check_still_reports_a_bad_format_file(tmp_path: Path) -> None:
     manuscript = _manuscript(tmp_path, "# 引言\n\n正文。\n")
     fmt = tmp_path / "bad.txt"
-    fmt.write_text("正文：宋体 小四 火星词\n", encoding="utf-8")
+    fmt.write_text("# schema: 1\n正文：宋体 小四 火星词\n", encoding="utf-8")
 
     result = run_export_pipeline(
         ExportOptions(
