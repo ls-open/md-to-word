@@ -20,67 +20,41 @@ One export combines **three input layers** (the third is optional):
 | **2. Styles & page setup** | Format `*.txt` (without `-f`, only a `format.txt` beside the manuscript is picked up; else a built-in preset) | Page geometry (`Paper`, `Margins`, `Gutter`, `Mirror Margins`), language/punctuation (`Proofing Language`, `Punctuation Compression`), header/footer content (`{page}`, `{total-pages}`, `{style-title:Heading 1}`), and **style-level** typography (fonts, sizes, paragraph `color#RRGGBB`, spacing, indents, tables). |
 | **3. Front-matter base** *(optional)* | `--base-template base.docx` | Preserves an existing institutional/publisher `.docx` cover, logos, and declarations verbatim in leading sections (`--keep-until` / `--cover-sections`). The base supplies front sections, theme and default font; document-wide settings must match the format. |
 
-Rule of thumb: **write span-level tweaks (bolding two words, subscript) in `.md`; write paragraph/page rules (fonts, style-level colour, gutter, mirror margins, punctuation compression) in `format.txt`; preserve complex graphical covers via `--base-template`; use pipe tables by default and see “Figures, tables and captions” when cells must be merged; leave inline per-word colour, multi-column layouts and floating wrapped figures to Word or a template.**
+Rule of thumb: **write span-level tweaks (bolding two words, subscript) in `.md`; write paragraph/page rules (fonts, style-level colour, gutter, mirror margins, punctuation compression) in `format.txt`; preserve complex graphical covers via `--base-template`; use pipe tables by default and switch to strict HTML table syntax when cells must be merged; leave inline per-word colour, multi-column layouts and floating wrapped figures to Word or a template.**
 
-This manual has two layers: the **common path** is five chapters that take you to a finished
-export; the **reference and task topics** are consulted when the task touches them, not read through. Long-tail problems
-are named by pre-flight and export errors (with a line number and the expected form), so the
-manual does not list them one by one.
-
----
-
-## Contents
-
-**Common path** (these five chapters take you to an export)
-
-1. Entry points and exit codes
-2. Manuscript contract
-3. The format file
-4. References (`.bib` / CSL-JSON)
-5. Export and gates
-
-**Reference** (look it up when needed)
-
-6. Capability limits
-7. Built-in CSL
-8. Wrong output with no error
-9. Theses (a specialized path)
+Long-tail problems are named by pre-flight and export errors with a line number and the expected
+form, so the manual does not list them one by one.
 
 ---
 
 ## 1. Entry points and exit codes
 
-| Entry point | How to use it |
-|:--|:--|
-| Command line | `md-to-word manuscript.md -o out.docx` |
-| Python | `from md_to_word import export` |
-| Reverse-engineer a format-file draft from a reference `.docx` | `md-to-word-template reference.docx -o format.txt` |
-| Getting-started guide | `guide.md` inside the package (in a Chinese environment, `guide_zh.md`): order of work, how to read the gates, boundaries. Read it first when only the package is installed: `md-to-word --guide` prints it |
-| Starting from nothing | `md-to-word init [dir]`: writes a `format.txt` and a `hello.md` that exports as-is |
-| Read export information | `md-to-word info paper.docx [--json]`: read export time, build identity, format hash and available Git summary; read-only and does not inspect Git |
+All four entry points use the same format resolution, pre-flight, trial export, writer and
+diagnostics. Their transport and entry-specific operations differ.
+
+| Entry point | Call | Scope and differences |
+|:--|:--|:--|
+| CLI | `md-to-word …` | Complete terminal interface with exit codes, `--json`, `init`, `info`, `--verbose`, `--pdf` and the format extractor |
+| MCP | `compile_markdown`, `validate_manuscript`, `read_export_info` and supporting tools | For MCP clients. `compile_markdown` accepts either a path or raw text for `markdown` and `format` and returns structured data without exiting a process. `tools/list` is the current schema |
+| Python package | `md_to_word.export()`, `md_to_word.validate()` | In-process wrappers for a full export and for `--validate-only`; both return `ExportResult`. Use `ExportOptions` and `run_export_pipeline()` for field-level control |
+| Skill | `SKILL.md` / `md-to-word --guide` | No separate engine. It tells an Agent how to choose CLI or MCP, run the gates and report the result |
+
+`md-to-word init [dir]` is CLI-only and creates a ready-to-edit `format.txt` and `hello.md`. Read embedded export information with CLI `md-to-word info paper.docx [--json]` or MCP `read_export_info`; draft a format from a reference `.docx` with CLI `md-to-word-template reference.docx -o format.txt` or MCP `extract_format_from_docx`.
 
 ```bash
-md-to-word manuscript.md -o out.docx                     # auto preset: zh-academic (zh) / en-nature (other)
-md-to-word manuscript.md --preset zh-tw-academic -o out.docx  # Traditional Chinese academic preset (zh-TW)
-md-to-word manuscript.md --preset zh-report -o out.docx       # Chinese technical report preset
-md-to-word manuscript.md --preset en-nature -o out.docx       # international journal preset
-md-to-word manuscript.md --preset en-apa-student -o out.docx  # APA 7 student paper
-md-to-word gongwen.md --preset zh-gb9704 -o out.docx          # GB/T 9704 official-document body
+md-to-word manuscript.md -o out.docx                     # automatic preset for the manuscript language
+md-to-word manuscript.md --preset en-apa-student -o out.docx  # explicit built-in preset
 md-to-word manuscript.md -f format.txt -o out.docx            # explicit format file
 md-to-word manuscript.md --validate-only                      # pre-flight + trial export; no target .docx
-md-to-word init                                               # format.txt + a hello.md that exports as-is
-md-to-word info paper.docx                                    # read embedded export information
 md-to-word info paper.docx --json                             # machine-readable version
-md-to-word --guide                                            # getting-started guide (pipeline entry)
-md-to-word --contract                                         # cheatsheet + guide, manual and preset paths
-md-to-word --contract --lang en                               # same, in English (style names as written in the format file)
-md-to-word --contract --json                                  # the same contract, machine-readable (agents)
-md-to-word manuscript.md -o out.docx --verbose                # per-style log, for "the format had no effect"
+md-to-word --contract                                         # cheatsheet + manual and preset paths
+md-to-word --contract --json                                  # machine-readable contract (agents)
 md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx
 ```
 
 - **Format source, in order**: explicit `-f` > explicit `--preset` > `format.txt` beside the manuscript > built-in preset (Chinese: `zh-academic`; other languages: `en-nature`). Passing `-f` and `--preset` together is a usage error (exit `2`) instead of a guess; other `.txt` files are not picked up. `--json`'s `format_source` records which one was used (`file:` / `preset:`).
-- **Three language settings are separate**: `--lang` is the message language only; the default preset follows the manuscript's language; the default CSL, cross-reference prefixes and equation-number appearance follow `doc_lang` (format `Proofing language:` first, otherwise the prose).
+- **Output path**: an explicit `-o` / `output_path` is replaced atomically. Without one, an existing same-name `.docx` is left untouched and the output becomes `.out.docx`, `.out-2.docx`, and so on. The parent directory must already exist. CLI, Python and MCP share this rule.
+- **Three language settings are separate**: during export and validation, `--lang` changes only the message language; the default preset follows the manuscript's language; the default CSL, cross-reference prefixes and equation-number appearance follow `doc_lang` (format `Proofing language:` first, otherwise the prose). `init --lang` is the exception: it selects the starter preset and sample language.
 - **Encoding**: manuscripts, format files and `.bib` files must be UTF-8 (with or without BOM); other encodings fail with an error asking you to save the file as UTF-8.
 
 **Exit codes**: `0` done; `1` manuscript/gate/dependency error; `2` usage error; `3` `.docx` written but `--pdf` not rendered. `0` means the gates passed, not that the layout was checked by eye.
@@ -99,17 +73,21 @@ to stderr:
 
 Keys are fixed. `messages` holds human-readable progress and reminders (one merged line per kind, up to eight line numbers); `warnings` contains only reminders; `lang` is the message language, `doc_lang` the document language, `format_source` `file:/abs/path` or `preset:name`; `pdf_skip_reason` is the reason code when `--pdf` was skipped, else `null`. Parse keys, not wording.
 
-`diagnostics` has five fixed keys per finding: `severity`, `code`, `file`, `line`, `message`. **Branch on `code`**; use `message` for display. `--contract --json` returns the full contract (version, paths, `sha256`, style names, YAML keys, markers, exit codes, key set). A usage error (exit code `2`) produces no JSON.
+`diagnostics` has five fixed keys per finding: `severity`, `code`, `file`, `line`, `message`. **Branch on `code`**; use `message` for display. `--contract --json` returns version, paths, `sha256`, style names, YAML keys, markers and exit codes. `cli_json_keys` lists only the CLI `--json` top-level keys; MCP schemas come from `tools/list`, and Python returns `ExportResult`. A usage error (exit code `2`) produces no JSON.
 
-**Library call**:
+**Python call**:
 
 ```python
-from md_to_word import export
+from md_to_word import export, validate
 
 result = export("manuscript.md", "out.docx", preset="en-nature")
 if not result.ok:            # ok = the docx was written (a skipped --pdf is not a failure)
     raise SystemExit("\n".join(result.errors))
 print(result.output_docx)    # result.messages carries progress and reminders
+
+checked = validate("manuscript.md", preset="en-nature")
+if not checked.ok:           # same full pre-flight and trial export as --validate-only
+    raise SystemExit("\n".join(checked.errors))
 ```
 
 ---
@@ -222,9 +200,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 |:--|:--|:--|
 | Table caption | one line above the table: `%% Table-Caption **Table 1** Comparison of methods` | `Table-Caption` |
 | Table note | one line below the table: `%% Table-Note Note: …` | `Table-Note` |
-| Image | `![](path/img.png){width=14cm}` | `Figure` |
-| Image (percentage of text block) | `![](path/img.png){width=50%}` | `Figure` |
-| Image (vector PDF) | `![](path/fig.pdf){width=14cm}` | `Figure` |
+| Image | `![](path/img.png){width=14cm}`; PDF figures are also supported | `Figure` |
 | Image caption | one line above or below the image: `%% Image-Caption Figure 1 System overview` | `Image-Caption` |
 
 - A caption is a **separate paragraph**, not a field attached to the table or image; a leading
@@ -317,7 +293,7 @@ declared stops the export and lists the declared ones.
 | Marker | Side where it breaks | Consequence |
 |:--|:--|:--|
 | `$$…$$` equation | after | the next heading or body line is merged into the same paragraph |
-| `{{< pagebreak >}}`, `{{< toc >}}`, `{{< section … >}}` | after | same as above |
+| `{{< pagebreak >}}`, `{{< toc >}}`, `{{< section … >}}` | after | same merge consequence |
 | standalone image line | before, after | before: merged into the previous paragraph and inherits its style; after: the heading is merged into the image paragraph |
 | first table row | before | the table degrades to literal text |
 | headings, closing fence line, last table row | none | either way is harmless |
@@ -338,7 +314,7 @@ declared stops the export and lists the declared ones.
   `VerbatimChar`; its font is fixed in the base template as Consolas/宋体 and is **not in the
   format file** — change that character style in Word to alter it.
 - **HTML comments**: `<!-- … -->` is removed before export and never reaches Word; comments
-  inside code blocks are kept verbatim. Apart from the strict HTML table syntax above, HTML tags themselves are not supported; HTML entities such
+  inside code blocks are kept verbatim. Apart from strict HTML table syntax, HTML tags themselves are not supported; HTML entities such
   as `&amp;` are decoded to characters.
 - **Footnotes**: write `[^1]` in the body plus `[^1]: the note text`; **nothing has to be declared
   in the format file** (without it the style is inferred from the body: same font and
@@ -463,7 +439,7 @@ is reported: it is neither silently dropped nor misread by another rule.
 | Italic | `italic` / `not-italic` | `italic` | `notitalic`, `oblique` |
 | Alignment | `center` / `left` / `right` / `justify` | `left` | `centre`, `middle`, `justified`, `both` |
 | Colour | `color#<six hex digits>` | `color#1F4E79` | `color blue` (colour names are interpreted differently across devices, so only hex values are accepted); inline `{color=…}` has no effect |
-| Line spacing (multiple) | `line-spacing <number>` | `line-spacing 1.5` | `line-spacing 1.5x`, `line-spacing single` |
+| Line spacing (multiple) | `line-spacing <number>` | `line-spacing 1.5` | `line-spacing 1.5x`, `line-spacing single`; a bare number is a multiple, so `line-spacing 20` means 20× and fixed height needs `20pt` |
 | Line spacing (fixed) | `line-spacing <number>pt` | `line-spacing 20pt` | `fixed-line-spacing 20pt` (pins the line height at N pt, so content taller than it is clipped) |
 | Line spacing (minimum) | `min-line-spacing <number>pt` | `min-line-spacing 25pt` | `line-spacing-min 25pt` — reported on the spot with the expected form |
 | Space before / after | `space-before <number>pt` `space-after <number>pt` | `space-before 0pt space-after 6pt` | — |
@@ -489,7 +465,6 @@ is reported: it is neither silently dropped nor misread by another rule.
 | Table (required when the manuscript has tables) | `Table: <center\|left\|right> <three-line\|grid\|top-bottom\|none> [border-top/border-bottom/border-header <N>pt (rule widths)] [border-inside <N>pt (grid only)] [valign center\|top\|bottom] [cell-margin <N>cm] [space-after <N>pt] [no-row-split]` | `Table: center three-line border-top 1pt border-bottom 1pt border-header 0.25pt valign center` | writing `border-inside` for three-line or top-bottom (there are no inner rules); writing any border width for `none`; `cell-margin` applies to all four sides and is in cm, not pt; without it the default is Word's Normal Table (0.19 cm left/right, 0 top/bottom); `space-after` falls after the table, table notes included |
 | Paragraphs in tables | `Compact: <paragraph properties, same syntax as a style line>` | `Compact: Times New Roman 10pt center …` | — (the font, size and alignment of table text **can only come from this line**; without it a paragraph inherits the body's 2-character first-line indent) |
 | Header row (required when the manuscript has tables) | `Table Header: <paragraph properties> [repeat-header]` | `Table Header: Times New Roman 10pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0 repeat-header` | — |
-| Table width | **Do not declare it** — sized by content by default | — | to set column-width ratios, vary the dashes in the separator row |
 | Header / footer styles | `Header: <paragraph properties>` / `Footer: <paragraph properties>` | `Header: Times New Roman 9pt center line-spacing 1.0 space-before 0pt space-after 0pt indent 0` | putting content into a style line — the font segment is the only free text, so in `Header: Some University 9pt …` the words `Some University` are silently accepted as a font name |
 | Header / footer content | `Header Content:` / `Footer Content:`, plus `Even Header Content:` / `First Header Content:` / `Even Footer Content:` / `First Footer Content:` | `Header Content: {style-title:Heading 1}` | `{style-title:一级标题}` (only a Word style name is accepted); writing a content line without its style line counts as a missing required line |
 | Page number format | `Page Number: <decimal\|roman\|lowerRoman\|lowerLetter\|upperLetter> [start <N>]` | `Page Number: decimal start 1` | `Page Number: 1,2,3`; declaring it without `{page}` (the number appears only through header/footer content) |
@@ -513,24 +488,14 @@ in the Chinese manual.
 chapter title). Field values are computed by Word and updated when the document is opened or shown
 in print preview.
 
-### 3.2 A few hard rules that are easy to trip over
+### 3.2 Cross-property rules
 
-- **Units**: a font size is written `12pt`; line spacing, space before/after, border width and rule
-  widths also take `pt` in English input (`磅` in Chinese input). A font size written as `12磅` is
-  an error with the expected form. Note that a bare number after `line-spacing` is a multiple:
-  `line-spacing 20` means 20×, not 20 pt — write `line-spacing 20pt` for an exact height.
-- **Indent is a required field on every style line**: omitting it fails at template generation; it
-  does not silently inherit `Normal`.
 - **`Figure` and `Image-Caption` are two different styles**: `Figure` is the paragraph holding the
   image (its alignment is controlled by its style line); `Image-Caption` is the caption text.
   When the alignment of `Figure:` is not `center`, the image sits left or right and looks like
   "the image is not centred".
 - **`Compact` governs table paragraphs only**; **list items go through `Body-Text`** and do not
   follow `Compact` (otherwise every item would be centred line by line).
-- **TOC entry styles take effect**: font and indentation survive a TOC update; the dot leader and
-  page number are generated by the TOC itself, so `dot-leader-tab` does nothing for TOC entries.
-- **First-line indent and hanging indent are mutually exclusive**; if both appear on one line only
-  one takes effect, so the generator reports an error.
 - **Without a width, the border style's built-in default is used**; 1/4 pt is Word's thinnest
   single line.
 - **With "different odd and even pages" / "different first page" enabled, containers you did not
@@ -568,7 +533,7 @@ Chinese names are accepted as well (`正文`, `一级标题`, …). `md-to-word 
 every style name in both languages, and the built-in presets (`zh-academic.txt`, `en-nature.txt`)
 show the full spelling in context.
 
-There are no synonyms in either language: any name outside the lists above is an error.
+There are no synonyms in either language: any name outside the listed vocabulary is an error.
 - Every property and style name also has a Chinese canonical spelling, so the two vocabularies can
   be mixed (`正文：宋体/Times New Roman 小四 行距1.5倍`). Negations must keep the hyphen:
   `not-bold`, `not-italic`. Error messages follow the message language `--lang` (`auto` uses the
@@ -580,8 +545,8 @@ There are no synonyms in either language: any name outside the lists above is an
   `Abstract-Title` + `Abstract`; references → `References-Title` + `Bibliography` (when using
   `.bib`); block quotes → `Block-Text`; `Header Content` requires `Header` (same for the footer,
   including section-level `… Header Content` rows).
-- `Table` and `Table Header` are table-configuration rows, not paragraph-style names; their
-  syntax is in the vocabulary section above. The style list above contains paragraph and character styles.
+- `Table` and `Table Header` are table-configuration rows, not paragraph-style names; the
+  style list contains paragraph and character styles.
 - **Linked requiredness**: `join-toc` / `no-toc` is required on declared `Abstract-Title` /
   `References-Title` **only when TOC styles are declared**; `join-header` / `no-header` is
   required on them **only when headers use `{style-title:Heading ...}`**. Plain documents that use
@@ -675,10 +640,11 @@ The post-flight check compares every digit string, Chinese character and Latin-s
 
 A `.docx` supplied by an institution, university or journal has two ways:
 
-- **Styles only** — read it into a format file and export as usual (below).
+- **Styles only** — read it into a format file and export as usual.
 - **Keep its cover too** — use that `.docx` as the base and pour the body in with `--base-template`.
   Styles still come from the format file; the base supplies the front matter and global document
-  settings.
+  settings. Pair it with `--keep-until` or `--cover-sections` to name the cut point; the base and
+  format must agree on document-wide settings.
 
 ```
 md-to-word-template template.docx -o format.txt   # reverse-engineered draft; check it item by item
@@ -702,7 +668,7 @@ Extraction limits (listed at the end of the draft):
 | **Blocking** | A silent error you cannot see afterwards | Lost characters (a table row with the wrong column count), degradation to literal text (`\tag{}`, undefined cross-references), formatting that never takes effect (a style name missing from the template, a table style missing from the format file), an abstract or keywords written in YAML, a caption written into the image's square brackets |
 | **Reminder** | Visible, just non-compliant | An over-wide image (it gets clamped), a caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
 
-Reminders do not block export. `--no-check` exists only for debugging the tool; do not use it for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`. Diagnostics follow the message language `--lang` (`auto` uses the manuscript language; explicit `zh`/`en` overrides it); the bracketed category tag is stable.
+Reminders do not block export. They are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`. Diagnostics follow the message language `--lang` (`auto` uses the manuscript language; explicit `zh`/`en` overrides it); the bracketed category tag is stable.
 
 ### 5.3 Check with your own eyes before delivery
 
@@ -728,38 +694,17 @@ declaration inside the file does not change. Check the delivered file on the tar
 but does not expand the table of contents and may show `Error! The style is not specified.` in a
 chapter header; if the recipient uses WPS, check the file there too.
 
-**Supported**: every paragraph property a style line can declare (font, size, bold and italic,
-style-level colour, alignment, indentation, line spacing, paragraph spacing, borders and table rule
-widths, character spacing, pagination control); paper size, native gutter, and double-sided mirror
-margins; proofing language and punctuation compression; headers, footers and the three kinds of
-field; different odd/even pages and a different first page, per-section page numbers; tables
-(three-line, full grid, top-and-bottom rules, borderless, repeating header rows, cell alignment and
-margins, column-width ratios, plus native horizontal/vertical spans and multi-row headers from the
-strict HTML table syntax); native OMML equations and cross-references; figures and captions;
-`.bib` + CSL references; inline formatting (`**bold**`, `*italic*`, `~~strike~~`, `[text]{.underline}`,
-`^sup^`, `~sub~`, inline code, links); three-level lists and lists inside block quotes; footnotes;
-and preserving existing `.docx` covers/front matter via `--base-template`.
-
-**Sort the responsibility first**: the three tables below separate what this tool deliberately does
+**Sort the responsibility first**: the three tables separate what this tool deliberately does
 not do, what Word/the format itself limits, and what is a configurable design parameter. Rows marked
 "Word" are not defects of this tool; rows marked "not supported" either leave the text verbatim or
 stop the export instead of dropping content.
-
-**Requires all three layers**: whole-style font/colour/spacing/alignment changes are declared in
-`format.txt` (`color#1F4E79` etc.) and triggered with `#` or `%% Style Name` in the manuscript;
-local bold/italic/sub-superscript/underline/monospace is written directly in Markdown
-(`**bold**`, `*italic*`, `H~2~O`, `x^2^`, `[text]{.underline}`, `` `code` ``). Custom graphical
-covers, crests, signature pages and fill-in underlines: **pass an existing `.docx` via
-`--base-template` to keep the front matter verbatim while compiling the body**; without a
-`.docx` base, only plain-text covers (via `%%` + `{{< section >}}`) are possible, so merge graphical
-covers in Word.
 
 **Not supported by this tool**:
 
 | Requirement | What happens |
 |:--|:--|
 | Inline per-word text colour (e.g. two red words inside a paragraph) | No `{color=…}` inline syntax; the text **stays verbatim** and does not change colour. Apply it in Word afterwards or use a dedicated paragraph style |
-| Diagonal header cells, cell shading and HTML/CSS table styling | Use the strict HTML table syntax above for merged cells; attributes outside that syntax fail. Add purely visual diagonal splits and shading in Word |
+| Diagonal header cells, cell shading and HTML/CSS table styling | Use strict HTML table syntax for merged cells; attributes outside that syntax fail. Add purely visual diagonal splits and shading in Word |
 | Multi-column layouts, floating figures with text wrapping | Single-column layout and standalone centred figures only; double-sided `Mirror Margins: on` and `Gutter` *are* supported |
 | Arbitrary tab stops | The format file recognises `dot-leader-tab` only (right-aligned with a dot leader); add other tab stops in Word |
 | Fenced code block directly after a list item's text (no blank line) | A list item carries paragraphs only; the export stops and asks you to move the code block out of the list. Put a blank line before the indented fence instead: the block is then written as a standalone paragraph after the list (no longer part of the item) |
@@ -799,7 +744,7 @@ CSL-JSON `literal` authors are read as organization/whole names without surname 
 BibTeX has one untyped author field: comma form `author={单, 雄信}` becomes `family` / `given`,
 while other free text stays `literal` and is never guessed as personal by character count. Use
 comma form or CSL-JSON when personal surname readings are required. Readings absent from the
-built-in dictionary still need the manual adjustment described above.
+built-in dictionary still need manual adjustment in Word.
 
 A narrative citation takes a **single `@key`** (optionally with a locator, `@a [p. 33]`) and puts
 the author outside the selected style's brackets (`(Smith, 2020)` → `Smith (2020)`); `[@a; @b]`
@@ -857,14 +802,9 @@ are the ones the visual check most often misses.
 
 | Symptom | Cause and fix |
 |:--|:--|
-| Image is not centred | The `Figure:` style line's alignment is not `center` (the figure paragraph's alignment comes from this row) |
-| A Chinese manuscript is underlined in red throughout | The format file has no `Proofing Language: zh-CN` (or `zh-TW` for Traditional Chinese) |
-| `dot-leader-tab` on a TOC entry has no effect | It is ignored on TOC entries; Word's TOC field generates dot leaders and page numbers |
-| References missing from the table of contents | `References-Title` omitted `join-toc` (or declares `no-toc`) |
 | The font looks right but is wrong in Word | The reference template's theme attributes override the explicit font; the generator strips `asciiTheme` / `eastAsiaTheme` / `themeColor` / `themeFill` and the rest |
 | A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
 | Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
-| Declared "22 lines per page" but nothing changed | There is a ceiling: body-height ÷ line-height. Declarations beyond it do not take effect, and the pre-check says so |
 | Page numbers continue from the front matter | The body restarts from the format file's `start` |
 | Appendix equations numbered (1-1) | The appendix heading was written as a level-2 heading (`## Appendix A`) and treated as an ordinary subsection; write it as a level-1 (`#`) heading |
 | Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |
@@ -883,7 +823,7 @@ Start from the `zh-thesis` preset and adjust it to the school's rules; the rest 
 A cover is usually a set (Chinese/English cover, originality statement, authorisation), and `format.txt` cannot express absolute positioning, text boxes or exact alignment in a fixed line grid. Three routes:
 
 1. `--base-template`: keep the school/journal `.docx` as front matter and replace the rest with our body.
-2. Text-only cover: with plain text and a simple picture, use `%%` style lines and a picture, then `{{< section front >}}` (or the name your format file declares); confirm first that this is allowed.
+2. Text-only cover: put `{{< section cover >}}` first, use `%%` style lines and a simple picture, then write `{{< section front >}}`; confirm first that this is allowed.
 3. Merge the cover in Word after export. Never paste an existing cover into the output: same-named styles are redefined and the body follows.
 
 ### 9.3 Pour the body into an existing cover template (`--base-template`)
@@ -902,10 +842,7 @@ md-to-word manuscript.md -f format.txt --base-template base.docx --keep-until "a
 
 ### 9.4 Sections and page numbers
 
-**One rule**: a section marker names **the section below it**, and the format file defines that
-name's look. So "front matter in lower-case Roman" is declared as `front page-number: lowerRoman
-start 1` (`front header: none`, `front footer: {page}`), and the manuscript writes
-`{{< section body >}}` after the contents, before chapter one.
+Declare the three roles in the format file:
 
 ```
 # schema: 1
@@ -913,35 +850,45 @@ Section: cover
 cover footer: none
 Section: front
 front page-number: lowerRoman start 1
+front header: none
 front footer: {page}
+Section: body
+body page-number: decimal start 1
 ```
 
-- `zh-academic`, `zh-thesis` and `zh-tw-academic` declare 封面 / 前置 / 正文 / 附录 for you; in your own format file, name the
-  sections as you like (`front`, `body`, `appendix`) and declare each with a `Section:` row.
-- When the cover is its own section, write `{{< section cover >}}` at the very start, then
-  `{{< section front >}}` after the cover and give `front` no header. A marker at the very start only
-  names the first section and adds no blank page; use the built-in `zh-thesis` names `封面` / `前置`
-  there if you have not declared `cover` / `front` in your own format file.
-- A marker at the very start names the first section without adding a blank page.
-- A section break already starts a new page: **do not add a `{{< pagebreak >}}` after it**, or you
-  get one extra page (the pre-check warns).
+The manuscript marks where each section begins:
+
+```markdown
+{{< section cover >}}
+
+%% Title Thesis title
+
+{{< section front >}}
+
+%% TOC-Heading Contents
+{{< toc >}}
+
+{{< section body >}}
+
+# 1 Introduction
+```
+
+`zh-academic`, `zh-thesis` and `zh-tw-academic` already declare `封面` / `前置` / `正文` / `附录`; use those marker names with the built-in presets or declare `cover` / `front` / `body` yourself. A leading marker only names the first section and adds no blank page. A section break starts a new page, so do not add `{{< pagebreak >}}` after it.
 
 ### 9.5 Numbering equations by chapter and by appendix
 
-- By chapter: in YAML write `crossref:` and, on the next line, indent `chapters: true` (the single-line form `crossref: chapters: true` is invalid YAML); an equation before the first level-1 heading is rejected by preflight. The chapter number comes from the enclosing
-  level-1 heading, never from digits typed into the heading.
-- Appendices: a level-1 heading such as `# Appendix A Data` is treated as an appendix chapter; `{c}`
-  takes `A`, and numbering restarts at 1 inside it. Appendices do not consume chapter numbers.
-- For a prefix such as `(App 2.1)`, add `Appendix Equation Number Format: (App {c}.{n})`; without it
-  the body's format applies.
+```yaml
+crossref:
+  chapters: true
+```
+
+Use `Equation Number Format: ({c}-{n})` for body equations and `Appendix Equation Number Format: (App {c}.{n})` for appendices. `{c}` comes from the enclosing level-1 heading or appendix identifier. Appendix headings also use `#` and do not consume body chapter numbers.
 
 ### 9.6 Double-ruled chapter headers
 
-Write `Header Content: {style-title:Heading 1}` in the format file and the header follows each chapter
-title. Two things must hold at once:
+Write `Header Content: {style-title:Heading 1}` in the format file. It works when:
 
-- every chapter in the manuscript uses `#` (level 1); `##` will not be found;
-- `References-Title` (or `Abstract-Title`) must explicitly declare `join-toc join-header` (or
-  `no-header` to keep it out of headers), otherwise references pages keep showing the previous
-  chapter header; similarly, `{.unlisted}` `#` headings stay outside `Heading-1` and do not switch
-  running headers unless separated by `{{< section >}}`.
+- every chapter uses `#`; `##` does not supply the chapter title;
+- `References-Title` and any declared `Abstract-Title` use `join-toc join-header`, or explicitly
+  `no-header`;
+- `{.unlisted}` headings do not switch the running header; use `{{< section >}}` when they need one.

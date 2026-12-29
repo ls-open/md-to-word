@@ -173,6 +173,22 @@ def test_agent_documents_do_not_use_section_number_cross_references() -> None:
     assert not hits, f"这些 Agent 文档还有 § 章节引用：{hits}"
 
 
+def test_manuals_are_written_for_one_linear_reading() -> None:
+    """手册面向一次通读：不靠静态目录或“见某节/上文/下文”带路。"""
+    forbidden = (
+        "见「",
+        "做法见",
+        "described above",
+        "export as usual (below)",
+        "see “",
+    )
+    for lang, path in MANUALS.items():
+        text = path.read_text(encoding="utf-8")
+        assert "## 目录" not in text and "## Contents" not in text, lang
+        hits = [phrase for phrase in forbidden if phrase in text]
+        assert not hits, f"{path.name} 还有导航式跳转：{hits}"
+
+
 def test_every_flag_is_documented_somewhere() -> None:
     """加了参数却没人写进文档，用户看 `--help` 也只有一行，出了事只能来问。
 

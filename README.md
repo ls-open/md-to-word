@@ -60,7 +60,21 @@ md-to-word hello.md -f format.txt -o hello.docx
 
 *没有格式文件时，可直接用内置预设快速出稿：`md-to-word hello.md --preset zh-academic -o hello.docx`。*
 
-#### 3. 桌面端 MCP（Claude Desktop / Cursor）
+#### 3. Python 包
+
+与 CLI 共用同一条导出和验证流水线，进程内返回 `ExportResult`：
+
+```python
+from md_to_word import export, validate
+
+result = export("hello.md", "hello.docx", preset="zh-academic")
+if not result.ok:
+    raise RuntimeError("\n".join(result.errors))
+
+checked = validate("hello.md", preset="zh-academic")  # 等价于 --validate-only
+```
+
+#### 4. 桌面端 MCP（Claude Desktop / Cursor）
 
 ```json
 {
@@ -88,7 +102,7 @@ md-to-word hello.md -f format.txt -o hello.docx
 ### 文档与适用边界
 
 - **上手与完整规则**：[中文快速指引](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/guide_zh.md) · [完整使用手册](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)（含全部语法、已有学校 `.docx` 模板保留封面/反推草稿、`--validate-only` / `--json` / `--contract` 等完整接口）。
-- **适用边界**：普通表格用 Markdown 管道表；需要合并单元格时，把整张表换成严格 HTML 表格语法（只认 `table/thead/tbody/tr/th/td/br`，属性只认 `th/td` 上的 `rowspan`/`colspan`），仍走同一个导出命令。斜线表头、底纹、多栏混排、浮动图等视觉版式仍在 Word 或底模中处理，脚注类 CSL 引文样式暂不支持；引文为导出时生成的静态文本（非 Word 域），正式交付以 Microsoft Word 打开核对为准。详见[使用手册](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)。
+- **适用边界**：普通表格用 Markdown 管道表，合并单元格改用严格 HTML 表格语法，仍走同一个导出命令。视觉版式、Word 原生操作和引文能力边界以[使用手册](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)为准；正式交付前用 Microsoft Word 打开核对版面。
 
 ---
 

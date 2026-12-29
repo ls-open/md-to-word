@@ -7,12 +7,25 @@ inputs they were produced. Run this pipeline instead of substituting a hand-writ
 script.
 
 **Read this before the first run.** Check the engine with `md-to-word --version`; if it is missing,
-install it with `pip install md-to-word-docx`. This file gives the order of work. The facts live in
-the manual: `md-to-word --contract` prints its path, the built-in preset paths and a one-screen
-summary; `--contract --json` returns the same facts as one object. A spelling outside the closed
-vocabulary is a hard error with a line number, so read the manual rather than guess. This guide
-is available from the CLI as `md-to-word --guide --lang en`. Without `--lang en`,
-`--guide` prints the shorter Chinese quickstart.
+install it with `pip install md-to-word-docx`. This file gives the order of work. Run
+`md-to-word --contract --json` to get the installed guide and manual paths, preset paths and closed
+names. Read `manuals[lang]` when syntax or behaviour is uncertain; a spelling outside the closed
+vocabulary is a hard error with a line number, so do not guess. `md-to-word --contract` prints a
+short human summary and the same paths. `md-to-word --guide --lang en` prints this guide; without
+`--lang en`, `--guide` prints the shorter Chinese quickstart.
+
+## Execution channels
+
+| Channel | How to invoke it | What differs |
+|:--|:--|:--|
+| CLI | `md-to-word …` | Complete terminal interface with exit codes and `--json`; includes CLI-only `init`, plus `--verbose`, `info` and the format extractor |
+| MCP | `compile_markdown`, `validate_manuscript`, `read_export_info`, `extract_format_from_docx` and supporting tools | Accepts paths or raw Markdown/format text where documented, returns structured objects and never exits a process |
+| Python | `md_to_word.export()`, `md_to_word.validate()` | Path-based in-process wrappers returning `ExportResult`; use `ExportOptions` only when field-level control is needed |
+| This skill | `SKILL.md` / `--guide` | No engine of its own; choose CLI or MCP and apply the policy below |
+
+All channels share the same format resolution, pre-flight, trial export, writer and diagnostics.
+Explicit output paths replace atomically. An omitted output path leaves an existing same-name
+`.docx` untouched and chooses `.out.docx`, `.out-2.docx`, and so on. The parent directory must exist.
 
 ## 1. The work, in order
 
@@ -26,23 +39,31 @@ Three inputs combine to produce the final `.docx`:
 
 Workflow:
 
-0. **Offer version history when it helps.** Check whether the manuscript directory is already in a
-   Git work tree. If it is, use that context without explanation. If it is not and the manuscript
-   is likely to be revised, mention that saving versions would make later revisions and different
-   deliveries easier to recover, and offer to set it up. Create the repository only after the user
-   agrees. Commit only files belonging to this manuscript; never configure Git identity, commit
-   unrelated files, or make Git a prerequisite for export.
-1. **Confirm requirements and choose a format**: use the user's `format.txt`, a built-in preset, or
-   a copy of one. Check for an existing format file before writing a new one. Every format file
-   must begin with the current header `# schema: 1`; a missing or different value is rejected and
-   must be regenerated against the current format.
+1. **Confirm the deliverable**: identify the requested format, whether an existing `.docx` cover
+   or front matter must be preserved, and therefore the format source and optional base template.
+   Check for an existing `format.txt` before creating one. Every format file begins with
+   `# schema: 1`; a missing or different value is rejected and must be regenerated.
 2. **Normalize the manuscript**: map the user's content to the closed manuscript contract. Write a
    new file when adapting a source. Never overwrite the user's manuscript.
-3. **Export**: run the pipeline. Add `--base-template` only when an existing `.docx` cover or
-   front matter must be preserved.
-4. **Read the gates**: fix reported line numbers and re-run until the exit code is `0`.
-5. **Report**: state the format source, citation style and every warning. Say that visual layout
-   still needs a check in Word.
+3. **Validate while iterating**: run `md-to-word manuscript.md --validate-only --json`, or the
+   channel's validation tool. Fix every blocking diagnostic by line number.
+4. **Export**: run the pipeline. Add `--base-template` only when required, together with exactly
+   one of `--keep-until` or `--cover-sections`. Parse structured results by keys and diagnostic
+   `code` values, never by prose.
+5. **Read the result**: return code `0` means the gates passed, possibly with warnings. Return
+   code `3` means the `.docx` exists and only the optional PDF was skipped. `1` or `2` is failure.
+   CLI exits with this code; Python and MCP return it as `returncode`. A success flag does not mean
+   the warning list is empty.
+6. **Offer version history when it helps**: this is a side task and never blocks export. If the
+   manuscript is already in Git, use that context without explanation. If it is not and repeated
+   revisions are likely, explain that versioning makes later deliveries easier to recover and
+   offer to initialize a repository; create it only after the user agrees. Never configure Git
+   identity, commit unrelated files, or make Git a prerequisite. When a repository exists and
+   commits are allowed, commit the manuscript, format, images, bibliography, CSL and base template
+   before the final export. If inputs remain external or uncommitted, continue and report that
+   provenance is incomplete.
+7. **Report**: state the format source, citation style, return state and every warning. Say that
+   visual layout still needs a check in Word.
 
 Nothing here accepts arbitrary Markdown and returns a finished document. A preset supplies
 formatting, not missing structure. Pre-flight stops with a line number instead of emitting a
@@ -50,8 +71,9 @@ document that looks acceptable while its formatting was never mapped.
 
 ## 2. Manuscript contract
 
-The manuscript contract is closed. Before writing or normalizing a manuscript, read its section in
-the manual through `--contract`. The stable shape is:
+The manuscript contract is closed. Run `md-to-word --contract --json` (or MCP `get_contract`), then
+read `manuals[lang]` when preparing a non-trivial manuscript or when a spelling or placement is
+uncertain. The stable shape is:
 
 - Headings use `#` through `######`. Paragraph style lines start with `%% `. One line is one
   paragraph.
@@ -77,17 +99,19 @@ guess a spelling from `--help`.
 Each property has one canonical spelling in Chinese and one in English. The manual contains the
 closed vocabulary and the hard rules. Use `--contract --json` when exact style names are needed.
 
-Ways to obtain a format file:
+Choose the format source by what the user supplied:
 
-0. `md-to-word init` writes a complete preset copy plus a one-page manuscript that exports as-is.
-1. A built-in preset is selected by manuscript language when no format file is supplied.
-2. Copy and edit a preset, changing only what the user specified.
-3. Reverse-engineer a target `.docx` with `md-to-word-template target.docx -o format.txt`, then
-   compare the draft with the original. The draft is a starting point, not an automatic match.
+| Situation | Action |
+|:--|:--|
+| An explicit format file or written requirements | Use that file, or copy a preset and edit only the requested properties |
+| A reference `.docx` template | Run `md-to-word-template target.docx -o format.txt`, then compare the draft with the original; it is a starting point, not an automatic match |
+| No format requirements | Use the preset selected by manuscript language, or `md-to-word init` to create an editable starting pair |
 
 Without `-f`, the only file picked up is one named exactly `format.txt` beside the manuscript.
-`--lang` changes the message language only. It never changes the document language, default preset
-or default CSL. The manual covers preset names, reverse-engineering limits and language defaults.
+During export and validation, `--lang` changes only the message language; it never changes the
+document language, default preset or default CSL. `init --lang` is the exception: it selects the
+starter preset and sample language. The manual covers preset names, reverse-engineering limits and
+language defaults.
 
 ## 4. Export, then the gates
 
@@ -105,31 +129,25 @@ it. Add `--pdf` on macOS with Word to expand fields and spot-check the result. A
 result must be read programmatically: branch on stable keys and diagnostic codes, never on prose.
 
 `--validate-only` runs the same pre-flight and a full trial export in a temporary directory without
-writing the target `.docx`. `--blind-review` strips identifying document metadata at export time,
-not names in the body, cover or headers; it cannot directly rewrite an existing `.docx`. The manual
-gives the full flag and output contract.
+writing the target `.docx`; MCP `validate_manuscript` and Python `validate()` call the same path.
+`--blind-review` cleans identifying document properties during export and omits the Git block. It
+does not anonymise body, cover or header text and cannot rewrite an existing `.docx`.
 
-Every normal export embeds a fixed allowlist of export information: tool version, export time,
-build identity, format hash (and preset id when applicable), document language, and — when the
-inputs are in a Git work tree — the source commit id and whether every build input was captured by it.
-Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never
-embedded. `info` is read-only and does not inspect Git, so the same file gives the same answer on
-any machine. `--blind-review` omits the Git block entirely.
+Every normal export embeds a fixed privacy-safe record; `info` reads only that embedded record and
+never inspects the current Git repository. Commit ids are not a security boundary: a public
+repository can be looked up.
 
-Two gate levels:
+Blocking diagnostics prevent export and must be fixed by line number. Warnings allow exit `0` or
+`3`; decide whether each is acceptable, then report it and fix it when appropriate.
 
-- **Blocking**: the mistake would be invisible afterwards, such as dropped content, literal syntax
-  or unmapped formatting. Fix the reported line.
-- **Warning**: the result is visible but non-compliant. Report it and fix it when appropriate.
-
-Exit codes: `0` every gate passed; `1` manuscript, gate or dependency problem; `2` a usage error
-(bad flags or a missing argument); `3` the `.docx` was written but the optional `--pdf` proof was
-skipped. Messages follow `--lang` (`auto` uses the manuscript language).
+Exit codes: `0` gates passed; `1` manuscript, gate or dependency error; `2` usage error; `3`
+`.docx` written but the optional PDF was skipped. CLI exits with the code; Python and MCP return
+it as `returncode`. Messages follow `--lang` (`auto` uses the manuscript language).
 
 ## 5. Verify before delivery
 
-- Confirm the `.docx` exists and the command exited `0`. Report the format source, citation style
-  and every warning.
+- Confirm the `.docx` exists and the command returned `0` or `3`. Report the format source,
+  citation style, return state and every warning.
 - When the caller asks where an exported file came from, use the MCP `read_export_info` tool
   when working through MCP, or run `md-to-word info FILE --json` instead of guessing from the
   filename or the current Git checkout.
@@ -143,21 +161,15 @@ skipped. Messages follow `--lang` (`auto` uses the manuscript language).
 - Custom graphical covers and declarations cannot be authored in `format.txt` alone. Use an
   existing `.docx` base or finish the cover in Word.
 - Merged cells use the manual's strict HTML table syntax and still run through the normal export
-  command. Diagonal headers, cell shading, multi-column layouts and floating figures remain out
-  of the manuscript syntax and belong in Word or a document template.
-- Inline per-word colour is not supported. Style-level colour is supported in `format.txt`.
-- Only equation cross-references are automatic. Figure and table numbers are typed into captions.
-- Export metadata is technical provenance, not a security boundary. Commit ids are opaque without
-  the repository, but a public repository can still be looked up by its commit id. Use
-  `--blind-review` when repository linkage itself must not travel.
+  command; diagonal headers, shading, multi-column layouts and floating figures belong in Word or
+  a template. Inline per-word colour and automatic figure/table numbers are outside the syntax;
+  only equation cross-references are automatic.
 - Exported `.docx` files are build artifacts. When requirements change, edit the Markdown or
   format and re-export. Do not treat a previous export or its embedded record as a compatibility
   input. `info` accepts only the current export record and returns a generic re-export error
   otherwise.
 - A `.docx` records font names, not font files. Microsoft Word is the acceptance target. Check the
   delivered file in the software the recipient will use.
-
-The manual's capability-limits and wrong-output sections have the full statements.
 
 ## 7. Scope
 
@@ -170,7 +182,7 @@ directions is a Markdown file plus a `format.txt`.
 
 Command and flag names (`init`, `info`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`,
 `--blind-review`, `--base-template`, `--keep-until`, `--cover-sections`, `-f`, `-o`, `--contract`,
-`--guide`), exit codes `0`–`3`, the `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
+`--guide`), exit codes `0`–`3`, the CLI `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
 `textio.*`, `info.*`), the manuscript contract, the format vocabulary, the preset names `zh-academic` and
 `en-nature` (plus `zh-thesis`, `zh-tw-academic`, `zh-report`, `zh-gb9704`, `en-apa-student`), and
 the fixed file name `format.txt` are stable. Message wording, package layout and the version number
