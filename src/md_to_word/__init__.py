@@ -3,6 +3,13 @@
 提供 Python API 与命令行接口，支持中英文双语声明式排版与全流程质量门禁。
 """
 
+from pathlib import Path
+
+from md_to_word.export_meta import (
+    ExportInfoError,
+    read_export_info as _read_export_info,
+    with_capture_state,
+)
 from md_to_word.pipeline import (
     ExportOptions,
     ExportResult,
@@ -84,9 +91,22 @@ def validate(
     ))
 
 
+def read_export_info(docx_path) -> dict:
+    """读取本工具导出的 `.docx` 内嵌记录，不访问当前 Git 仓库。
+
+    返回的字典与 CLI `info --json`、MCP `read_export_info` 的 `record` 一致；
+    Git 可用时，`vcs.inputs_captured` 给出本次导出输入是否全部被记录提交捕获。
+    文件缺失抛出 `FileNotFoundError`；不是本工具成品或记录不符合当前规范时抛出
+    `ExportInfoError`。
+    """
+    return with_capture_state(_read_export_info(Path(docx_path).expanduser()))
+
+
 __all__ = [
     "export",
     "validate",
+    "read_export_info",
+    "ExportInfoError",
     "run_export_pipeline",
     "ExportOptions",
     "ExportResult",

@@ -61,7 +61,8 @@ def _repository_root(start: Path) -> Optional[Path]:
         return None
 
 
-def _commit(root: Path) -> Optional[str]:
+def _head(root: Path) -> Optional[str]:
+    """Read-only commit fallback when the combined status probe fails."""
     try:
         proc = _git(root, "rev-parse", "--verify", "HEAD")
     except (OSError, subprocess.TimeoutExpired):
@@ -72,6 +73,43 @@ def _commit(root: Path) -> Optional[str]:
     if len(value) in (40, 64) and all(c in "0123456789abcdef" for c in value):
         return value
     return None
+
+
+def _status(
+    root: Path, rels: Iterable[str] | None = None,
+) -> tuple[Optional[str], bool]:
+    """Return ``(HEAD, inputs_dirty)`` from one Git process.
+
+    Porcelain v2 includes the branch OID, modified/staged/untracked inputs and
+    ignored inputs.  Git omits ignored files unless asked, so
+    ``--ignored=matching`` is what prevents an ignored bibliography or figure
+    from being mistaken for a captured build input.  No branch names, commit
+    messages, authors or paths leave this function.
+    """
+    args = [
+        "status", "--porcelain=v2", "-z", "--branch", "--ignored=matching",
+        "--untracked-files=all",
+    ]
+    if rels is not None:
+        args.extend(("--", *rels))
+    try:
+        proc = _git(root, *args)
+    except (OSError, subprocess.TimeoutExpired):
+        return _head(root), True
+    if proc.returncode != 0:
+        return _head(root), True
+
+    commit: Optional[str] = None
+    dirty = False
+    prefix = b"# branch.oid "
+    for record in proc.stdout.split(b"\0"):
+        if record.startswith(prefix):
+            value = record[len(prefix):].decode("ascii", errors="ignore").strip().lower()
+            if len(value) in (40, 64) and all(c in "0123456789abcdef" for c in value):
+                commit = value
+        elif record and not record.startswith(b"# "):
+            dirty = True
+    return commit, dirty or commit is None
 
 
 def _is_within(path: Path, root: Path) -> bool:
@@ -132,44 +170,15 @@ def detect_git_context(
     root = _repository_root(start)
     if root is None:
         return None
-    commit = _commit(root)
-    if commit is None:
-        return {"type": "git", "commit": None, "dirty": True}
-
     rels, unattested = _relative_inputs(root, inputs, trusted_roots)
     if not rels and not unattested:
         # The manuscript belongs to the repository, so this should not happen in
         # normal pipeline use.  Treat the state as unattested instead of claiming
         # a clean build.
+        commit, _ = _status(root)
         return {"type": "git", "commit": commit, "dirty": True}
     if unattested:
+        commit, _ = _status(root)
         return {"type": "git", "commit": commit, "dirty": True}
-    try:
-        proc = _git(
-            root,
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=all",
-            "--",
-            *rels,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return {"type": "git", "commit": commit, "dirty": True}
-    if proc.returncode != 0:
-        return {"type": "git", "commit": commit, "dirty": True}
-    if proc.stdout:
-        return {"type": "git", "commit": commit, "dirty": True}
-    # `git status` omits ignored files.  An ignored image, bibliography or CSL
-    # used by the build is not captured by the recorded commit, so it must not
-    # be reported as clean.  Staged additions already showed up above; this
-    # catches inputs that are absent from the index altogether.
-    try:
-        tracked = _git(root, "ls-files", "--error-unmatch", "--", *rels)
-    except (OSError, subprocess.TimeoutExpired):
-        return {"type": "git", "commit": commit, "dirty": True}
-    return {
-        "type": "git",
-        "commit": commit,
-        "dirty": tracked.returncode != 0,
-    }
+    commit, dirty = _status(root, rels)
+    return {"type": "git", "commit": commit, "dirty": dirty}

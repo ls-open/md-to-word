@@ -36,10 +36,10 @@ diagnostics. Their transport and entry-specific operations differ.
 |:--|:--|:--|
 | CLI | `md-to-word …` | Complete terminal interface with exit codes, `--json`, `init`, `info`, `--verbose`, `--pdf` and the format extractor |
 | MCP | `compile_markdown`, `validate_manuscript`, `read_export_info` and supporting tools | For MCP clients. `compile_markdown` accepts either a path or raw text for `markdown` and `format` and returns structured data without exiting a process. `tools/list` is the current schema |
-| Python package | `md_to_word.export()`, `md_to_word.validate()` | In-process wrappers for a full export and for `--validate-only`; both return `ExportResult`. Use `ExportOptions` and `run_export_pipeline()` for field-level control |
+| Python package | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | In-process wrappers for a full export and for `--validate-only`, returning `ExportResult`, plus a reader for the embedded export record. Use `ExportOptions` and `run_export_pipeline()` for field-level control |
 | Skill | `SKILL.md` / `md-to-word --guide` | No separate engine. It tells an Agent how to choose CLI or MCP, run the gates and report the result |
 
-`md-to-word init [dir]` is CLI-only and creates a ready-to-edit `format.txt` and `hello.md`. Read embedded export information with CLI `md-to-word info paper.docx [--json]` or MCP `read_export_info`; draft a format from a reference `.docx` with CLI `md-to-word-template reference.docx -o format.txt` or MCP `extract_format_from_docx`.
+`md-to-word init [dir]` is CLI-only and creates a ready-to-edit `format.txt` and `hello.md`. Read embedded export information with CLI `md-to-word info paper.docx [--json]`, MCP `read_export_info` or Python `md_to_word.read_export_info()`; draft a format from a reference `.docx` with CLI `md-to-word-template reference.docx -o format.txt` or MCP `extract_format_from_docx`.
 
 ```bash
 md-to-word manuscript.md -o out.docx                     # automatic preset for the manuscript language
@@ -635,6 +635,17 @@ The style template is generated fresh on every export; styles come from the form
 - Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, content build identity, format hash (plus the public preset id when applicable), document language, and — when available — the Git commit id and whether every build input was captured by it. Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never written. `--blind-review` omits the entire Git block.
 - `build_id` hashes the actual manuscript, format, bibliography/CSL, assets, base template and relevant options: it is stable for the same inputs and options, excludes export time and final ZIP bytes, and is not a signature. `info --json` exposes both `vcs.dirty` and the positive `vcs.inputs_captured`. `info` prints the inspected file's path in the terminal, but never embeds paths in the document; a public repository's commit id can still be looked up, so use `--blind-review` when repository linkage itself must not travel.
 - An exported file is a snapshot of one build and is not a migration target for older versions. When requirements change, edit the Markdown or format and re-export. `info` reads only the current record format and gives a generic re-export message when a record is missing, damaged or non-conforming.
+
+For repeated revision, write retained deliveries to an explicit path such as `dist/paper-r23.docx` and put `dist/` in `.gitignore`. For a traceable delivery, commit the manuscript, format, figures, bibliography, CSL and base template before exporting:
+
+```bash
+git add paper.md format.txt figures references.bib
+git commit -m "round 23"
+md-to-word paper.md -o dist/paper-r23.docx --json
+md-to-word info dist/paper-r23.docx --json
+```
+
+Omitting `-o` produces `.out.docx` / `.out-N.docx` only to avoid overwriting an existing file; those names are not version labels. When `pipeline.git_inputs_incomplete` or `inputs_captured=false` appears, commit or move the missing external, ignored or uncommitted inputs and re-export. To rebuild an older revision, use `git worktree add --detach <dir> <commit>` and export in that directory with the same md-to-word version; the `.docx` itself is not the rollback store.
 
 The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
 

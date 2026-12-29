@@ -20,7 +20,7 @@ short human summary and the same paths. `md-to-word --guide --lang en` prints th
 |:--|:--|:--|
 | CLI | `md-to-word …` | Complete terminal interface with exit codes and `--json`; includes CLI-only `init`, plus `--verbose`, `info` and the format extractor |
 | MCP | `compile_markdown`, `validate_manuscript`, `read_export_info`, `extract_format_from_docx` and supporting tools | Accepts paths or raw Markdown/format text where documented, returns structured objects and never exits a process |
-| Python | `md_to_word.export()`, `md_to_word.validate()` | Path-based in-process wrappers returning `ExportResult`; use `ExportOptions` only when field-level control is needed |
+| Python | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | Path-based in-process wrappers returning `ExportResult` or the embedded export record; use `ExportOptions` only when field-level control is needed |
 | This skill | `SKILL.md` / `--guide` | No engine of its own; choose CLI or MCP and apply the policy below |
 
 All channels share the same format resolution, pre-flight, trial export, writer and diagnostics.
@@ -46,22 +46,29 @@ Workflow:
 2. **Normalize the manuscript**: map the user's content to the closed manuscript contract. Write a
    new file when adapting a source. Never overwrite the user's manuscript.
 3. **Validate while iterating**: run `md-to-word manuscript.md --validate-only --json`, or the
-   channel's validation tool. Fix every blocking diagnostic by line number.
+   channel's validation tool, after structural edits or to diagnose a failure. Fix every blocking
+   diagnostic by line number. Once validation passes and nothing changed, export directly: the
+   formal export runs the same pre-flight and trial write again.
 4. **Export**: run the pipeline. Add `--base-template` only when required, together with exactly
-   one of `--keep-until` or `--cover-sections`. Parse structured results by keys and diagnostic
-   `code` values, never by prose.
+   one of `--keep-until` or `--cover-sections`. For a delivery that should remain traceable,
+   finish edits and commit the actual inputs before exporting. Parse structured results by keys
+   and diagnostic `code` values, never by prose.
 5. **Read the result**: return code `0` means the gates passed, possibly with warnings. Return
    code `3` means the `.docx` exists and only the optional PDF was skipped. `1` or `2` is failure.
    CLI exits with this code; Python and MCP return it as `returncode`. A success flag does not mean
-   the warning list is empty.
+   the warning list is empty. Validation cannot predict the final output path's writability,
+   final post-flight/audit findings or Git provenance; handle warnings from the real export,
+   especially `pipeline.git_inputs_incomplete`.
 6. **Offer version history when it helps**: this is a side task and never blocks export. If the
    manuscript is already in Git, use that context without explanation. If it is not and repeated
    revisions are likely, explain that versioning makes later deliveries easier to recover and
    offer to initialize a repository; create it only after the user agrees. Never configure Git
    identity, commit unrelated files, or make Git a prerequisite. When a repository exists and
    commits are allowed, commit the manuscript, format, images, bibliography, CSL and base template
-   before the final export. If inputs remain external or uncommitted, continue and report that
-   provenance is incomplete.
+   before a traceable export. Keep generated deliveries out of Git and use an explicit delivery
+   path such as `dist/paper-r23.docx`; omitted output only avoids overwriting and its `.out-N`
+   suffix is not a version name. If inputs remain external or uncommitted, continue and report
+   that provenance is incomplete; for a traceable delivery, commit or move them and re-export.
 7. **Report**: state the format source, citation style, return state and every warning. Say that
    visual layout still needs a check in Word.
 

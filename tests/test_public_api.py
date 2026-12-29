@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 import md_to_word
 
@@ -87,3 +92,48 @@ def test_low_level_validator_is_not_exposed_as_the_high_level_validate() -> None
     assert "validate_manuscript" not in md_to_word.__all__
     assert not hasattr(md_to_word, "validate_manuscript")
     assert callable(md_to_word.validate)
+
+
+def test_python_reads_export_info_without_shelling_out(tmp_path: Path) -> None:
+    manuscript = _manuscript(tmp_path)
+    result = md_to_word.export(manuscript, preset="zh-academic")
+    assert result.ok, result.errors
+
+    info = md_to_word.read_export_info(result.output_docx)
+    assert info["tool"]["name"] == "md-to-word"
+    assert info["build_id"].startswith("sha256:")
+    assert info["format"] == {
+        "kind": "preset", "id": "zh-academic", "sha256": info["format"]["sha256"],
+    }
+
+    with pytest.raises(FileNotFoundError):
+        md_to_word.read_export_info(tmp_path / "missing.docx")
+
+    not_product = tmp_path / "not-product.docx"
+    not_product.write_bytes(b"plain text")
+    with pytest.raises(md_to_word.ExportInfoError) as exc:
+        md_to_word.read_export_info(not_product)
+    assert exc.value.code == "info.not_docx"
+
+
+def test_citation_free_export_does_not_load_the_csl_engine(tmp_path: Path) -> None:
+    manuscript = _manuscript(tmp_path)
+    output = tmp_path / "paper.docx"
+    script = """
+import sys
+from md_to_word import export
+result = export(sys.argv[1], sys.argv[2], preset="zh-academic")
+assert result.ok, result.errors
+assert "pypinyin" not in sys.modules
+assert "md_to_word.csl" not in sys.modules
+"""
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+    }
+    proc = subprocess.run(
+        [sys.executable, "-c", script, str(manuscript), str(output)],
+        capture_output=True, text=True, env=env, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert output.is_file()

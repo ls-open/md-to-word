@@ -65,13 +65,14 @@ md-to-word hello.md -f format.txt -o hello.docx
 Uses the same export and validation pipeline as the CLI and returns `ExportResult` in process:
 
 ```python
-from md_to_word import export, validate
+from md_to_word import export, read_export_info, validate
 
 result = export("hello.md", "hello.docx", preset="en-nature")
 if not result.ok:
     raise RuntimeError("\n".join(result.errors))
 
 checked = validate("hello.md", preset="en-nature")  # same as --validate-only
+info = read_export_info("hello.docx")                # embedded build and Git record
 ```
 
 #### 4. Desktop MCP (Claude Desktop / Cursor)

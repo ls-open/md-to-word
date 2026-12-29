@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 from docx import Document as make_docx
 
+import md_to_word
+from md_to_word import vcs
 from md_to_word.cli import main as cli_main
 from md_to_word.config import get_presets_dir
 from md_to_word.export_meta import ExportInfoError, read_export_info
@@ -130,6 +132,57 @@ def test_git_context_records_commit_without_message_or_identity(git_repo: Path) 
         assert secret not in meta
 
 
+def test_git_context_uses_one_root_probe_and_one_status_probe(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manuscript = _manuscript(git_repo, "paper.md")
+    _git(git_repo, "add", "paper.md")
+    _git(git_repo, "commit", "-q", "-m", "initial")
+    commit = _git(git_repo, "rev-parse", "HEAD")
+
+    calls: list[tuple[str, ...]] = []
+    real_git = vcs._git
+
+    def counted(root: Path, *args: str):
+        calls.append(args)
+        return real_git(root, *args)
+
+    monkeypatch.setattr(vcs, "_git", counted)
+    assert vcs.detect_git_context(manuscript, [manuscript]) == {
+        "type": "git", "commit": commit, "dirty": False,
+    }
+    assert len(calls) == 2
+    assert calls[0][:2] == ("rev-parse", "--show-toplevel")
+    assert calls[1][0] == "status"
+
+
+def test_git_failures_degrade_instead_of_blocking_export(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manuscript = _manuscript(git_repo, "paper.md")
+    _git(git_repo, "add", "paper.md")
+    _git(git_repo, "commit", "-q", "-m", "initial")
+    commit = _git(git_repo, "rev-parse", "HEAD")
+
+    real_git = vcs._git
+
+    def status_fails(root: Path, *args: str):
+        if args[0] == "status":
+            return subprocess.CompletedProcess(["git", *args], 1, b"", b"")
+        return real_git(root, *args)
+
+    monkeypatch.setattr(vcs, "_git", status_fails)
+    assert vcs.detect_git_context(manuscript, [manuscript]) == {
+        "type": "git", "commit": commit, "dirty": True,
+    }
+
+    def git_times_out(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired("git", 3)
+
+    monkeypatch.setattr(vcs, "_git", git_times_out)
+    assert vcs.detect_git_context(manuscript, [manuscript]) is None
+
+
 def test_git_clean_state_is_scoped_to_build_inputs(git_repo: Path) -> None:
     manuscript = _manuscript(git_repo, "paper.md")
     (git_repo / "unrelated.md").write_text("other project\n", encoding="utf-8")
@@ -144,6 +197,8 @@ def test_git_clean_state_is_scoped_to_build_inputs(git_repo: Path) -> None:
     ))
     assert clean.ok, clean.errors
     assert read_export_info(clean_out)["vcs"]["dirty"] is False
+    public = md_to_word.read_export_info(clean_out)
+    assert public["vcs"]["inputs_captured"] is True
     assert not any(d.code == "pipeline.git_inputs_incomplete" for d in clean.diagnostics)
 
     manuscript.write_text(manuscript.read_text(encoding="utf-8") + "\n改了一句。\n", encoding="utf-8")

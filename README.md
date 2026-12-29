@@ -65,13 +65,14 @@ md-to-word hello.md -f format.txt -o hello.docx
 与 CLI 共用同一条导出和验证流水线，进程内返回 `ExportResult`：
 
 ```python
-from md_to_word import export, validate
+from md_to_word import export, read_export_info, validate
 
 result = export("hello.md", "hello.docx", preset="zh-academic")
 if not result.ok:
     raise RuntimeError("\n".join(result.errors))
 
 checked = validate("hello.md", preset="zh-academic")  # 等价于 --validate-only
+info = read_export_info("hello.docx")                 # 读取成品内嵌的构建与 Git 记录
 ```
 
 #### 4. 桌面端 MCP（Claude Desktop / Cursor）

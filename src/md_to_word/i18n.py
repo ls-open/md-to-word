@@ -265,8 +265,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "copy it to format.txt beside the manuscript or pass -f.",
     ),
     "pipeline.git_inputs_incomplete": (
-        "Git 版本记录：当前提交未包含全部导出输入。成品仍会生成，但无法仅凭该提交完整重建；"
-        "提交相关稿件、格式与资源后再导出，可得到完整可追溯的版本。",
+        "Git 版本记录：当前提交未包含全部导出输入（包括未提交、未跟踪、被忽略或位于仓库外的输入）。"
+        "成品仍会生成，但无法仅凭该提交完整重建；补齐并提交这些输入后再导出，可得到完整可追溯的版本。",
         "Git provenance: the current commit does not contain every build input. The document is "
         "still written, but that commit cannot fully reconstruct it. Commit all build inputs and "
         "move external inputs into the repository before exporting a fully traceable version.",

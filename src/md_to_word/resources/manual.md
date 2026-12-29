@@ -32,10 +32,10 @@ Markdown → 规范 Word（`.docx`）。内容与排版分离：Markdown 是源�
 |:--|:--|:--|
 | CLI | `md-to-word …` | 终端完整入口，提供退出码、`--json`、`init`、`info`、`--verbose`、`--pdf` 和反推命令 |
 | MCP | `compile_markdown`、`validate_manuscript`、`read_export_info` 等工具 | 给 MCP 客户端调用；`compile_markdown` 的 `markdown` 和 `format` 可传路径或原文，返回结构化对象，不退出进程。工具名和当前 schema 由 MCP `tools/list` 给出 |
-| Python 包 | `md_to_word.export()`、`md_to_word.validate()` | 进程内高层包装，分别等价于正式导出和 `--validate-only`，返回 `ExportResult`；需要逐项控制时再用 `ExportOptions` 与 `run_export_pipeline()` |
+| Python 包 | `md_to_word.export()`、`md_to_word.validate()`、`md_to_word.read_export_info()` | 前两项是进程内导出与 `--validate-only` 包装，返回 `ExportResult`；读取成品返回内嵌记录。需要逐项控制时再用 `ExportOptions` 与 `run_export_pipeline()` |
 | 技能 | `SKILL.md` / `md-to-word --guide` | 没有独立引擎；给 Agent 规定执行顺序、入口选择和门禁处理，实际调用 CLI 或 MCP |
 
-`md-to-word init [目录]` 仅 CLI 提供，生成可直接导出的 `format.txt` 与 `hello.md`。读取成品可用 CLI `md-to-word info 稿件.docx [--json]` 或 MCP `read_export_info`；从参考 `.docx` 反推格式草稿可用 CLI `md-to-word-template 参考.docx -o format.txt` 或 MCP `extract_format_from_docx`。
+`md-to-word init [目录]` 仅 CLI 提供，生成可直接导出的 `format.txt` 与 `hello.md`。读取成品可用 CLI `md-to-word info 稿件.docx [--json]`、MCP `read_export_info` 或 Python `md_to_word.read_export_info()`；从参考 `.docx` 反推格式草稿可用 CLI `md-to-word-template 参考.docx -o format.txt` 或 MCP `extract_format_from_docx`。
 
 ```bash
 md-to-word 稿件.md -o 输出.docx                      # 按稿件语种采用内置预设
@@ -501,6 +501,17 @@ id 为历史命名，并非 Nature 期刊模板）、
 - 每次正常导出都把固定白名单写入 `customXml/mdw_meta.xml`：工具版本、导出时间、内容构建标识、格式哈希（内置预设另记公开预设 id）、文档语言，以及可用的 Git 提交号与所用输入是否全部纳入该提交。提交说明、分支、标签、远程地址、作者、路径、文件名和未提交文件列表都不写入。`--blind-review` 省略整个 Git 信息块。
 - `build_id` 由稿件、格式、文献/CSL、资源、底模及相关选项的实际内容哈希派生：相同输入与选项下稳定，不包含导出时间或成品 ZIP 字节，也不充当数字签名。`info --json` 的 `vcs` 同时给出 `dirty` 与正向字段 `inputs_captured`。`info` 会在终端显示被检查文件的路径，但成品不写路径；公开仓库的提交号可以被反查，需要隐藏仓库关联时用 `--blind-review`。
 - 导出成品是一次构建的快照，不承担历史版本迁移。要求变化时修改 Markdown 或格式文件后重新导出；`info` 只读取当前规范的记录，记录缺失、损坏或不符合规范时只返回通用的重新导出提示。
+
+反复改稿时，把要保留的交付物写到显式路径，例如 `dist/paper-r23.docx`，并把 `dist/` 放进 `.gitignore`。每次需要可追溯的交付，先把稿件、格式、图片、文献、CSL 和底模提交，再导出：
+
+```bash
+git add paper.md format.txt figures references.bib
+git commit -m "round 23"
+md-to-word paper.md -o dist/paper-r23.docx --json
+md-to-word info dist/paper-r23.docx --json
+```
+
+省略 `-o` 产生的 `.out.docx` / `.out-N.docx` 只防误覆盖，不承担版本命名。出现 `pipeline.git_inputs_incomplete` 或 `inputs_captured=false` 时，补齐未提交、被忽略或位于仓库外的输入后重导。需要从旧提交重导时，用 `git worktree add --detach <目录> <提交号>` 取出那一版，在该目录用相同版本的 md-to-word 导出；Word 成品本身不承担回滚。
 
 防丢检查比对原稿的每个数字串、汉字、英文/拉丁词，只查少不查多，不负责顺序、位置、排版、`.bib` 库与页眉页脚；目录、题注编号、文献表等引擎生成内容不参与。
 

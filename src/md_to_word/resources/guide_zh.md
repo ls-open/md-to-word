@@ -24,6 +24,18 @@ md-to-word hello.md -o hello.docx
 `--json` 读取。Git 可选，反复改稿时推荐使用，可由 AI 在用户同意后初始化。公开仓库的提交号可
 被反查，需要隐藏关联时加 `--blind-review`，它只清文件元数据。旧 `.docx` 不迁移，改源文件重导。
 
+反复改稿时，把交付文件放到 `dist/` 并加入 `.gitignore`，每次真正交付前先提交稿件、格式、图片和文献，再显式指定输出路径：
+
+```bash
+mkdir -p dist
+git add paper.md format.txt figures references.bib
+git commit -m "round 23"
+md-to-word paper.md -o dist/paper-r23.docx --json
+md-to-word info dist/paper-r23.docx --json
+```
+
+省略 `-o` 产生的 `.out-N` 只防误覆盖，不是版本名。需要旧版时，用 `git worktree add --detach <目录> <提交号>` 取出旧提交重导。
+
 ## 3. 写自己的稿子
 
 正文只写内容，排版写在 `format.txt`——这是整个工具的分工，混着写就回到手工调格式了。
