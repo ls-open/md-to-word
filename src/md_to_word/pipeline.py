@@ -21,8 +21,7 @@ from typing import Optional
 from md_to_word.audit.inspector import audit_docx_against_spec
 from md_to_word.model.document import inline_plain_text
 from md_to_word.audit.postflight import (
-    DocxPartDecodeError, verify_chinese_integrity, verify_latin_integrity,
-    verify_numeric_integrity,
+    DocxPartDecodeError, verify_integrity,
 )
 from md_to_word.config import (
     default_csl_path_for_lang, default_preset_name, get_csl_dir,
@@ -731,21 +730,12 @@ def _postflight_failure(
     就会有两个措辞。
     """
     try:
-        all_kept, missing = verify_numeric_integrity(in_p, target, citation_keys)
-        if not all_kept:
-            return "pipeline.numeric_failed", t(
-                "pipeline.numeric_failed", res.lang,
-                count=len(missing), sample=", ".join(missing[:5]))
-        all_kept, missing = verify_chinese_integrity(in_p, target)
-        if not all_kept:
-            return "pipeline.chinese_failed", t(
-                "pipeline.chinese_failed", res.lang,
-                count=len(missing), sample="".join(missing[:12]))
-        all_kept, missing = verify_latin_integrity(in_p, target, citation_keys)
-        if not all_kept:
-            return "pipeline.latin_failed", t(
-                "pipeline.latin_failed", res.lang,
-                count=len(missing), sample=", ".join(missing[:8]))
+        kind, missing = verify_integrity(in_p, target, citation_keys)
+        if kind is not None:
+            code = f"pipeline.{kind}_failed"
+            limit = {"numeric": 5, "chinese": 12, "latin": 8}[kind]
+            sample = ("" if kind == "chinese" else ", ").join(missing[:limit])
+            return code, t(code, res.lang, count=len(missing), sample=sample)
     except DocxPartDecodeError as exc:
         # docx_text 解码失败硬报错在此转结构化失败：读不出产物不等于通过。
         return "pipeline.postflight_unreadable", t(

@@ -10,6 +10,7 @@ import hashlib
 import os
 import struct
 import tempfile
+import threading
 import zlib
 from pathlib import Path
 
@@ -31,13 +32,15 @@ _CACHE_MAX_ENTRIES = 128
 _CACHE_MAX_BYTES = 64 * 1024 * 1024
 _png_cache: dict[tuple[str, float | None, int], bytes] = {}
 _CACHE_BYTES = 0
+_CACHE_LOCK = threading.Lock()
 
 
 def clear_cache() -> None:
     """清空位图渲染内存缓存（供测试或资源回收使用）。"""
     global _CACHE_BYTES
-    _png_cache.clear()
-    _CACHE_BYTES = 0
+    with _CACHE_LOCK:
+        _png_cache.clear()
+        _CACHE_BYTES = 0
 
 
 class PdfFigureError(Exception):
@@ -101,6 +104,7 @@ def rasterize(path: Path | str, width_cm: float | None = None, dpi: int = DEFAUL
 
     按「文件内容 + 宽度 + dpi」缓存渲染结果；命中时仍读取文件并计算哈希。
     """
+    global _CACHE_BYTES
     path_obj = Path(path)
     try:
         content = path_obj.read_bytes()
@@ -108,9 +112,9 @@ def rasterize(path: Path | str, width_cm: float | None = None, dpi: int = DEFAUL
         raise PdfFigureError(str(exc)) from exc
     cache_key = (hashlib.sha256(content).hexdigest(), width_cm, dpi)
 
-    if cache_key in _png_cache:
-        png = _png_cache[cache_key]
-    else:
+    with _CACHE_LOCK:
+        png = _png_cache.get(cache_key)
+    if png is None:
         pdf = _open(path_obj)
         try:
             if len(pdf) == 0:
@@ -128,15 +132,19 @@ def rasterize(path: Path | str, width_cm: float | None = None, dpi: int = DEFAUL
         finally:
             pdf.close()
 
-        global _CACHE_BYTES
-        while _png_cache and (
-            len(_png_cache) >= _CACHE_MAX_ENTRIES
-            or _CACHE_BYTES + len(png) > _CACHE_MAX_BYTES
-        ):
-            oldest = next(iter(_png_cache))
-            _CACHE_BYTES -= len(_png_cache.pop(oldest))
-        _png_cache[cache_key] = png
-        _CACHE_BYTES += len(png)
+        with _CACHE_LOCK:
+            existing = _png_cache.get(cache_key)
+            if existing is not None:
+                png = existing
+            else:
+                while _png_cache and (
+                    len(_png_cache) >= _CACHE_MAX_ENTRIES
+                    or _CACHE_BYTES + len(png) > _CACHE_MAX_BYTES
+                ):
+                    oldest = next(iter(_png_cache))
+                    _CACHE_BYTES -= len(_png_cache.pop(oldest))
+                _png_cache[cache_key] = png
+                _CACHE_BYTES += len(png)
 
     fd, name = tempfile.mkstemp(prefix="md-to-word-fig-", suffix=".png")
     try:

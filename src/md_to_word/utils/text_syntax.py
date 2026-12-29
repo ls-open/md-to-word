@@ -8,6 +8,11 @@ from __future__ import annotations
 
 import re
 
+# CSL display blocks use a line separator instead of `\n` so whitespace
+# normalisation does not swallow it. The writer only needs this constant; keeping
+# it outside the CSL package lets citation-free exports avoid loading the engine.
+LINE_BREAK = "\u2028"
+
 # 汉字范围：扩展 A、基本区、兼容区及扩展 B 以后。缺字校验只比汉字，不比字母数字。
 CJK_RE = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af]"

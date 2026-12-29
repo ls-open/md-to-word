@@ -35,6 +35,29 @@ def _export(tmp_path: Path):
     return tmp_path / "m.md", tmp_path / "m.docx"
 
 
+def test_combined_integrity_reads_source_and_docx_once(tmp_path: Path, monkeypatch) -> None:
+    from md_to_word.audit import postflight
+
+    md_path, docx_path = _export(tmp_path)
+    calls = {"source": 0, "docx": 0}
+    source = postflight._source_content_text
+    docx_text = postflight.docx_text
+
+    def counted_source(*args, **kwargs):
+        calls["source"] += 1
+        return source(*args, **kwargs)
+
+    def counted_docx(*args, **kwargs):
+        calls["docx"] += 1
+        return docx_text(*args, **kwargs)
+
+    monkeypatch.setattr(postflight, "_source_content_text", counted_source)
+    monkeypatch.setattr(postflight, "docx_text", counted_docx)
+
+    assert postflight.verify_integrity(md_path, docx_path) == (None, [])
+    assert calls == {"source": 1, "docx": 1}
+
+
 def _rewrite(docx: Path, name: str, content: str) -> None:
     with zipfile.ZipFile(docx) as src:
         items = [(info, src.read(info.filename)) for info in src.infolist()]
@@ -285,7 +308,7 @@ def test_pipeline_turns_an_undecodable_part_into_a_structured_failure(
             UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte"),
         )
 
-    monkeypatch.setattr(pipeline, "verify_chinese_integrity", boom)
+    monkeypatch.setattr(pipeline, "verify_integrity", boom)
     manuscript = tmp_path / "m.md"
     manuscript.write_text("# 一\n\n正文中文。\n", encoding="utf-8")
     out = tmp_path / "m.docx"

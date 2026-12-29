@@ -10,7 +10,7 @@ from docx.opc.part import Part
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
-from md_to_word.csl.string import LINE_BREAK
+from md_to_word.utils.text_syntax import LINE_BREAK
 from md_to_word.i18n import t
 from md_to_word.model.document import (
     Citation,

@@ -25,18 +25,25 @@ _RE_OPENXML_FENCE = re.compile(
 )
 
 
+def _missing(wanted: Counter, rendered: Counter) -> list[str]:
+    return sorted((wanted - rendered).elements())
+
+
+def _chinese_counts(text: str) -> Counter:
+    return Counter(CJK_RE.findall(text))
+
+
 def verify_chinese_integrity(md_path: Path | str, docx_path: Path | str) -> tuple[bool, list[str]]:
     """原稿里的汉字，产物里一个都不能少。返回 (是否齐全, 缺的字)。
 
     只比汉字：字母数字在公式、文献库、URL 里本来就该变形，比不出结论；汉字是纯内容。
     也是只查"少"不查"多"——目录、图片题注、编号都是引擎加上去的。
     """
-    wanted = Counter(CJK_RE.findall(_source_content_text(md_path)))
+    wanted = _chinese_counts(_source_content_text(md_path))
     if not wanted:
         return True, []
-    rendered = Counter(CJK_RE.findall(docx_text(docx_path)))
-    missing = wanted - rendered
-    return not missing, sorted(missing.elements())
+    missing = _missing(wanted, _chinese_counts(docx_text(docx_path)))
+    return not missing, missing
 
 
 class DocxPartDecodeError(ValueError):
@@ -109,6 +116,10 @@ def docx_text(docx_path: Path | str) -> str:
 _RE_DIGITS = re.compile(r"\d+")
 
 
+def _numeric_counts(text: str) -> Counter:
+    return Counter(_RE_DIGITS.findall(text))
+
+
 def verify_numeric_integrity(
     md_path: Path | str, docx_path: Path | str,
     citation_keys: set[str] | None = None,
@@ -119,13 +130,12 @@ def verify_numeric_integrity(
     样本量同样可能整块消失，而产物看上去没毛病。数字从**模型文本**取，公式、
     引文 key、链接地址、图片路径里的数字不参与比对——它们本来就不该逐字出现。
     """
-    wanted = Counter(_RE_DIGITS.findall(_source_content_text(md_path, citation_keys)))
+    wanted = _numeric_counts(_source_content_text(md_path, citation_keys))
     if not wanted:
         return True, []
 
-    rendered = Counter(_RE_DIGITS.findall(docx_text(docx_path)))
-    missing = wanted - rendered
-    return not missing, sorted(missing.elements())
+    missing = _missing(wanted, _numeric_counts(docx_text(docx_path)))
+    return not missing, missing
 
 
 # 拉丁/希腊/西里尔字母：覆盖英文正文与常见的带重音人名。汉字不在这里——
@@ -217,6 +227,30 @@ def verify_latin_integrity(
     wanted = _latin_words(_source_content_text(md_path, citation_keys))
     if not wanted:
         return True, []
-    rendered = _latin_words(docx_text(docx_path))
-    missing = wanted - rendered
-    return not missing, sorted(missing.elements())
+    missing = _missing(wanted, _latin_words(docx_text(docx_path)))
+    return not missing, missing
+
+
+def verify_integrity(
+    md_path: Path | str, docx_path: Path | str,
+    citation_keys: set[str] | None = None,
+) -> tuple[str | None, list[str]]:
+    """Run all three loss checks from one source read and one DOCX read.
+
+    Returns ``(kind, missing)`` for the first failing group in numeric, Chinese,
+    Latin order, or ``(None, [])`` when every group is intact.
+    """
+    source = _source_content_text(md_path, citation_keys)
+    rendered = docx_text(docx_path)
+    for kind, count in (
+        ("numeric", _numeric_counts),
+        ("chinese", _chinese_counts),
+        ("latin", _latin_words),
+    ):
+        wanted = count(source)
+        if not wanted:
+            continue
+        missing = _missing(wanted, count(rendered))
+        if missing:
+            return kind, missing
+    return None, []
