@@ -15,6 +15,8 @@ from md_to_word.i18n import t
 from md_to_word.utils.xml import parse_xml
 from md_to_word.template.base_common import W, BaseTemplateError
 
+BODY_COMPAT_MODE = "15"
+
 
 def _setting_on_off(el) -> bool:
     """ST_OnOff：元素在且没有 val，或 val 不是 0/false/off，才算开。"""

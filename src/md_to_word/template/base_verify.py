@@ -8,10 +8,7 @@ from __future__ import annotations
 
 import re
 import zipfile
-from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from lxml import etree
 
@@ -236,29 +233,20 @@ def _check_body_shape(result: Path, lang: str = "zh") -> tuple[bool, str]:
     return True, ""
 
 
-@dataclass(frozen=True)
-class _StructureChecks:
-    """结构验真的步骤集合；兼容门面每次调用时绑定当前模块级函数。"""
-
-    front_signature: Callable[..., Any]
-    styles: Callable[..., Any]
-    numbering: Callable[..., Any]
-    theme: Callable[..., Any]
-    notes: Callable[..., Any]
-    rels: Callable[..., Any]
-    style_refs: Callable[..., Any]
-    body_shape: Callable[..., Any]
-
-
-def _verify_structure_with_checks(
-    base: Path, result: Path, cover_sections: int, lang: str, checks: _StructureChecks,
+def verify_structure(
+    base: Path, result: Path, cover_sections: int, lang: str = "zh"
 ) -> tuple[bool, str]:
+    """结构层面能确定的东西：前置件逐节点一致、原件的东西一样没少、没引入致命冲突。
+
+    这条不依赖 Word，Windows 上也跑。它保证的是"我们没动封面"，**保证不了"Word 排出来
+    的页一样"**——后者要真排版才知道，只能在装了 Word 的机器上补做。
+    """
     from docx import Document
 
     try:
         base_doc, result_doc = Document(str(base)), Document(str(result))
-        base_nodes, base_sect = checks.front_signature(base_doc, cover_sections)
-        result_nodes, result_sect = checks.front_signature(result_doc, cover_sections)
+        base_nodes, base_sect = _front_signature(base_doc, cover_sections)
+        result_nodes, result_sect = _front_signature(result_doc, cover_sections)
     except Exception as exc:  # noqa: BLE001 - 打不开就是打不开，不必细分
         return False, t("base.verify.unreadable", lang, err=exc)
 
@@ -271,51 +259,28 @@ def _verify_structure_with_checks(
     if base_sect is not None and base_sect != result_sect:
         return False, t("base.verify.last_sectpr", lang)
 
-    ok, why = checks.styles(base_doc, result_doc, lang)
+    ok, why = _check_styles_preserved(base_doc, result_doc, lang)
     if not ok:
         return False, why
-    ok, why = checks.numbering(base, result, lang)
+    ok, why = _check_numbering_preserved(base, result, lang)
     if not ok:
         return False, why
-    ok, why = checks.theme(base, result, lang)
+    ok, why = _check_theme_preserved(base, result, lang)
     if not ok:
         return False, why
-    ok, why = checks.notes(result, lang)
+    ok, why = _check_notes_resolvable(result, lang)
     if not ok:
         return False, why
-    ok, why = checks.rels(result, lang)
+    ok, why = _check_rels_resolvable(result, lang)
     if not ok:
         return False, why
-    ok, why = checks.style_refs(result, lang)
+    ok, why = _check_style_refs_resolvable(result, lang)
     if not ok:
         return False, why
-    ok, why = checks.body_shape(result, lang)
+    ok, why = _check_body_shape(result, lang)
     if not ok:
         return False, why
     return True, ""
-
-
-def verify_structure(
-    base: Path, result: Path, cover_sections: int, lang: str = "zh"
-) -> tuple[bool, str]:
-    """结构层面能确定的东西：前置件逐节点一致、原件的东西一样没少、没引入致命冲突。
-
-    这条不依赖 Word，Windows 上也跑。它保证的是"我们没动封面"，**保证不了"Word 排出来
-    的页一样"**——后者要真排版才知道，只能在装了 Word 的机器上补做。
-    """
-    return _verify_structure_with_checks(
-        base, result, cover_sections, lang,
-        _StructureChecks(
-            front_signature=_front_signature,
-            styles=_check_styles_preserved,
-            numbering=_check_numbering_preserved,
-            theme=_check_theme_preserved,
-            notes=_check_notes_resolvable,
-            rels=_check_rels_resolvable,
-            style_refs=_check_style_refs_resolvable,
-            body_shape=_check_body_shape,
-        ),
-    )
 
 
 # ── 验收二：版面得和原件一样（要有 Word，macOS） ────────────────────────
@@ -339,89 +304,6 @@ def _kept_front_text(base: Path, cover_sections: int) -> str:
     return _match_text("".join(chunks))
 
 
-@dataclass(frozen=True)
-class _LayoutDependencies:
-    """版面验真用到的渲染器与读取函数；兼容门面每次调用时绑定当前对象。"""
-
-    word_pdf: Any
-    kept_front_text: Callable[..., Any]
-    first_page_with: Callable[..., Any]
-    pages: Callable[..., Any]
-    words: Callable[..., Any]
-    tolerance: float
-
-
-def _verify_cover_pages_with_dependencies(
-    base: Path, result: Path, sentinels: str | list[str], lang: str,
-    cover_sections: int, origin: Path | None, deps: _LayoutDependencies,
-) -> tuple[bool, str]:
-    render_pdf_via_word = deps.word_pdf.render_pdf_via_word
-
-    ok, why = deps.word_pdf.can_render_word_pdf()
-    if not ok:
-        return False, t("base.layout.need_word", lang, why=why)
-
-    work = result.parent
-    base_pdf, out_pdf = work / ".base.pdf", work / ".result.pdf"
-    origin_pdf = work / ".origin.pdf" if origin is not None and origin.resolve() != base.resolve() else None
-    try:
-        renders = [(base, base_pdf), (result, out_pdf)]
-        if origin_pdf is not None:
-            renders.append((origin, origin_pdf))
-        for src, pdf in renders:
-            rendered, reason = render_pdf_via_word(src, pdf)
-            if not rendered:
-                return False, t("base.layout.word_failed", lang, name=src.name, reason=reason)
-
-        candidates = [sentinels] if isinstance(sentinels, str) else list(sentinels)
-        candidates = [c for c in candidates if c]
-        # 只拿**保留的那几节**做「前置件里有没有这句话」的过滤。拿整份底模比的话，
-        # 底模旧正文/旧目录里的章名会把我们的正文哨兵全部剔掉，最后把稿件自己的目录页
-        # 当成前置件去比，报「第 3 页位置对不上」。
-        front_text = deps.kept_front_text(base, cover_sections)
-        usable = [c for c in candidates if c not in front_text]
-        if not usable:
-            return False, t("base.layout.anchors_in_front", lang)
-        start = None
-        for cand in usable:
-            start = deps.first_page_with(out_pdf, cand)
-            if start is not None:
-                break
-        if start is None:
-            return False, t("base.layout.anchor_missing", lang, text=usable[0])
-        cover_pages = start - 1
-        if cover_pages < 1:
-            return False, t("base.layout.zero_pages", lang)
-        base_pages = deps.pages(base_pdf)
-        if cover_pages > base_pages:
-            return False, t("base.layout.extra_page", lang, page=base_pages + 1)
-
-        origin_pages = deps.pages(origin_pdf) if origin_pdf is not None else 0
-        for page in range(1, cover_pages + 1):
-            got = deps.words(out_pdf, page)
-            if origin_pdf is not None:
-                # 派生底模自己可能也因为分节符多出一张空白页，拿它当基准会把空白页
-                # 对空白页混过去。原始底模同一页有字、产物却是空白，就是多插了一页。
-                if page > origin_pages:
-                    return False, t("base.layout.extra_page", lang, page=page)
-                if not got and deps.words(origin_pdf, page):
-                    return False, t("base.layout.extra_blank", lang, page=page)
-            want = deps.words(base_pdf, page)
-            if len(want) != len(got):
-                return False, t("base.layout.page_words", lang,
-                                page=page, want=len(want), got=len(got))
-            for (x, y, word), (x2, y2, word2) in zip(want, got):
-                if word != word2 or abs(float(x) - float(x2)) > deps.tolerance \
-                        or abs(float(y) - float(y2)) > deps.tolerance:
-                    return False, t("base.layout.page_position", lang, page=page, word=word)
-        return True, ""
-    finally:
-        for pdf in (base_pdf, out_pdf):
-            pdf.unlink(missing_ok=True)
-        if origin_pdf is not None:
-            origin_pdf.unlink(missing_ok=True)
-
-
 def verify_cover_pages(
     base: Path, result: Path, sentinels: str | list[str], lang: str = "zh",
     cover_sections: int = 1, origin: Path | None = None,
@@ -437,14 +319,66 @@ def verify_cover_pages(
     定位到的就不是正文起点——轻则少比几页，重则把正确的切点判成错的。所以候选给一串，
     先用原件自己的渲染结果把在前置件里出现过的剔掉。
     """
-    return _verify_cover_pages_with_dependencies(
-        base, result, sentinels, lang, cover_sections, origin,
-        _LayoutDependencies(
-            word_pdf=word_pdf,
-            kept_front_text=_kept_front_text,
-            first_page_with=_first_page_with,
-            pages=_pages,
-            words=_words,
-            tolerance=_TOL,
-        ),
-    )
+    ok, why = word_pdf.can_render_word_pdf()
+    if not ok:
+        return False, t("base.layout.need_word", lang, why=why)
+
+    work = result.parent
+    base_pdf, out_pdf = work / ".base.pdf", work / ".result.pdf"
+    origin_pdf = work / ".origin.pdf" if origin is not None and origin.resolve() != base.resolve() else None
+    try:
+        renders = [(base, base_pdf), (result, out_pdf)]
+        if origin_pdf is not None:
+            renders.append((origin, origin_pdf))
+        for src, pdf in renders:
+            rendered, reason = word_pdf.render_pdf_via_word(src, pdf)
+            if not rendered:
+                return False, t("base.layout.word_failed", lang, name=src.name, reason=reason)
+
+        candidates = [sentinels] if isinstance(sentinels, str) else list(sentinels)
+        candidates = [c for c in candidates if c]
+        # 只拿**保留的那几节**做「前置件里有没有这句话」的过滤。拿整份底模比的话，
+        # 底模旧正文/旧目录里的章名会把我们的正文哨兵全部剔掉，最后把稿件自己的目录页
+        # 当成前置件去比，报「第 3 页位置对不上」。
+        front_text = _kept_front_text(base, cover_sections)
+        usable = [c for c in candidates if c not in front_text]
+        if not usable:
+            return False, t("base.layout.anchors_in_front", lang)
+        start = None
+        for cand in usable:
+            start = _first_page_with(out_pdf, cand)
+            if start is not None:
+                break
+        if start is None:
+            return False, t("base.layout.anchor_missing", lang, text=usable[0])
+        cover_pages = start - 1
+        if cover_pages < 1:
+            return False, t("base.layout.zero_pages", lang)
+        base_pages = _pages(base_pdf)
+        if cover_pages > base_pages:
+            return False, t("base.layout.extra_page", lang, page=base_pages + 1)
+
+        origin_pages = _pages(origin_pdf) if origin_pdf is not None else 0
+        for page in range(1, cover_pages + 1):
+            got = _words(out_pdf, page)
+            if origin_pdf is not None:
+                # 派生底模自己可能也因为分节符多出一张空白页，拿它当基准会把空白页
+                # 对空白页混过去。原始底模同一页有字、产物却是空白，就是多插了一页。
+                if page > origin_pages:
+                    return False, t("base.layout.extra_page", lang, page=page)
+                if not got and _words(origin_pdf, page):
+                    return False, t("base.layout.extra_blank", lang, page=page)
+            want = _words(base_pdf, page)
+            if len(want) != len(got):
+                return False, t("base.layout.page_words", lang,
+                                page=page, want=len(want), got=len(got))
+            for (x, y, word), (x2, y2, word2) in zip(want, got):
+                if word != word2 or abs(float(x) - float(x2)) > _TOL \
+                        or abs(float(y) - float(y2)) > _TOL:
+                    return False, t("base.layout.page_position", lang, page=page, word=word)
+        return True, ""
+    finally:
+        for pdf in (base_pdf, out_pdf):
+            pdf.unlink(missing_ok=True)
+        if origin_pdf is not None:
+            origin_pdf.unlink(missing_ok=True)

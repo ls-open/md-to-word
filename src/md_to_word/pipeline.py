@@ -416,13 +416,9 @@ def _prepare_base_plan(
             ))
         return True, None
 
-    from md_to_word.template.base_inject import (
-        BODY_COMPAT_MODE,
-        BaseTemplateError,
-        _compat_mode,
-        inspect_base,
-        paragraph_cut_section,
-    )
+    from md_to_word.template.base_common import BaseTemplateError
+    from md_to_word.template.base_inspect import inspect_base, paragraph_cut_section
+    from md_to_word.template.base_settings import BODY_COMPAT_MODE, _compat_mode
 
     base_p = Path(options.base_template).expanduser().resolve()
     if not base_p.is_file():
@@ -1181,11 +1177,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
 
         # 11. 灌进学校模板：封面原样保留，正文换成我们排的
         if options.base_template and base_plan is not None:
-            from md_to_word.template.base_inject import (
-                BaseTemplateError,
-                apply_base_template,
-                inspect_base,
-            )
+            from md_to_word.template.base_common import BaseTemplateError
+            from md_to_word.template.base_inject import apply_base_template
+            from md_to_word.template.base_inspect import inspect_base
 
             base_p = base_plan.base
             origin_base = base_p
@@ -1195,7 +1189,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 # 「保留 sections 节」灌入。单节和多节走同一条路。
                 derived = Path(temp_dir) / "base-cut.docx"
                 try:
-                    from md_to_word.template.base_inject import paragraph_cut
+                    from md_to_word.template.base_inspect import paragraph_cut
 
                     sections = paragraph_cut(base_p, options.keep_until, derived, res.lang)
                 except BaseTemplateError as exc:

@@ -16,7 +16,8 @@ from lxml import etree
 
 from md_to_word.model.reader import read_markdown
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
-from md_to_word.template.base_inject import _page_texts, apply_base_template
+from md_to_word.template.base_inject import apply_base_template
+from md_to_word.template.base_pdf import _page_texts
 from md_to_word.template.builder import build_template
 from md_to_word.visual_qa.word_pdf import can_render_word_pdf
 from md_to_word.writer import write_docx

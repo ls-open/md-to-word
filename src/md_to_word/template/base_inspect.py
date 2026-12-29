@@ -28,7 +28,6 @@ from md_to_word.template.base_common import (
 
 def _inspect_base(
     path: Path, cover_sections: int | None, lang: str,
-    *, toc_section, dangling_rels, part_bytes, rels_of,
 ) -> BaseReport:
     report = BaseReport()
     if path.suffix.lower() != ".docx":
@@ -54,7 +53,7 @@ def _inspect_base(
 
     # 关系指着包里不存在的部件：这份文件自己就是坏的，python-docx 打开时直接抛 KeyError。
     # 学校模板经过邮件、网盘几道手，页眉部件被剥掉的情况真见过。
-    broken = dangling_rels(path)
+    broken = _dangling_rels(path)
     if broken:
         report.blocking.append(t("base.inspect.dangling", lang, first=broken[0]))
 
@@ -83,7 +82,7 @@ def _inspect_base(
         else:
             report.blocking.append(t("base.inspect.all_sections", lang, need=cover_sections))
     if cover_sections is not None:
-        toc = toc_section(root)
+        toc = _toc_section(root)
         if toc is not None and cover_sections >= toc:
             if toc == 1:
                 report.blocking.append(t("base.inspect.toc_first", lang))
@@ -101,7 +100,7 @@ def _inspect_base(
 
     if any(n.tag in (W + "ins", W + "del") for n in root.iter()):
         report.notes.append(t("base.inspect.revisions", lang))
-    settings = part_bytes(path, "settings.xml")
+    settings = _part_bytes(path, "settings.xml")
     if settings:
         protection = parse_xml(settings).find(W + "documentProtection")
         if protection is not None and protection.get(W + "enforcement") in ("1", "true"):
@@ -109,7 +108,7 @@ def _inspect_base(
     if any(n.tag == W + "commentReference" for n in root.iter()):
         report.notes.append(t("base.inspect.comments", lang))
 
-    rels = rels_of(path, "word/_rels/document.xml.rels")
+    rels = _rels_of(path, "word/_rels/document.xml.rels")
     external = [rel for rel in rels if rel.get("TargetMode") == "External"]
     if external:
         # 这些是前置件自己的链接，原样保留才对——剥掉就违背了「封面一个字节不动」
@@ -126,13 +125,7 @@ def inspect_base(
     `cover_sections` 给 None 时只做文件体检——按内容定位切点之前也得先知道这份
     文件读不读得了。
     """
-    return _inspect_base(
-        path, cover_sections, lang,
-        toc_section=_toc_section,
-        dangling_rels=_dangling_rels,
-        part_bytes=_part_bytes,
-        rels_of=_rels_of,
-    )
+    return _inspect_base(path, cover_sections, lang)
 
 
 def _toc_section(root) -> int | None:

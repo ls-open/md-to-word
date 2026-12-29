@@ -904,16 +904,18 @@ def create_mcp_server() -> Any:
         ))] = None,
     ) -> InspectBaseResult:
         """Return readability, section count, settings and outline for a base template."""
-        from md_to_word.template.base_inject import (
+        from md_to_word.template.base_inspect import (
+            inspect_base,
+            section_count,
+            section_outline,
+        )
+        from md_to_word.template.base_settings import (
             BODY_COMPAT_MODE,
             _compat_mode,
             _effective_even,
             _effective_mirror,
             _effective_punctuation,
             _east_asia_lang,
-            inspect_base,
-            section_count,
-            section_outline,
         )
 
         path = Path(docx_path).expanduser().resolve()

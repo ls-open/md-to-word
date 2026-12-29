@@ -18,7 +18,7 @@ import pytest
 from docx import Document
 
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
-from md_to_word.template.base_inject import inspect_base
+from md_to_word.template.base_inspect import inspect_base
 
 from _ooxml_order import assert_ooxml_order
 

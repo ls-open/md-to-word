@@ -18,16 +18,15 @@ from docx.oxml.ns import nsdecls, qn
 from lxml import etree
 
 from md_to_word.model.reader import read_markdown
-from md_to_word.template.base_inject import (
-    BaseTemplateError,
+from md_to_word.template.base_common import BaseTemplateError
+from md_to_word.template.base_inject import apply_base_template
+from md_to_word.template.base_inspect import dropped_head, inspect_base
+from md_to_word.template.base_merge import (
     _cut_after_section,
     _merge_styles,
-    apply_base_template,
-    dropped_head,
     inject_into_base,
-    inspect_base,
-    verify_doc_level_settings,
 )
+from md_to_word.template.base_settings import verify_doc_level_settings
 from md_to_word.template.builder import build_template
 from md_to_word.writer import write_docx
 from tests.docx_helpers import (
@@ -191,7 +190,7 @@ def test_injected_package_keeps_footnote_references_resolvable(tmp_path: Path) -
         apply_base_template(base, rendered, 1, out, "正文")
 
     # 无论验真是否通过，注入口径本身必须把脚注搬过去：
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     inject_into_base(base, rendered, 1, out)
     document = etree.fromstring(zipfile.ZipFile(out).read("word/document.xml"))
@@ -207,7 +206,7 @@ def test_injected_package_has_a_single_default_style_per_type(tmp_path: Path) ->
     rendered = _rendered(tmp_path, "# 一\n\n正文。\n")
 
     out = tmp_path / "out.docx"
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     inject_into_base(base, rendered, 1, out)
     styles = etree.fromstring(zipfile.ZipFile(out).read("word/styles.xml"))
@@ -236,7 +235,8 @@ def test_structure_verification_works_without_word(tmp_path: Path, monkeypatch) 
 
 def test_structure_verification_catches_a_touched_cover(tmp_path: Path) -> None:
     """封面的任何一个字节被改动，结构验真就要报出来——这是跨平台也守得住的那一半。"""
-    from md_to_word.template.base_inject import inject_into_base, verify_structure
+    from md_to_word.template.base_merge import inject_into_base
+    from md_to_word.template.base_verify import verify_structure
 
     base = _school_base(tmp_path / "base.docx", sections=3)
     rendered = _rendered(tmp_path, "# 第一章 绪论\n\n正文。\n")
@@ -256,7 +256,7 @@ def test_structure_verification_catches_a_touched_cover(tmp_path: Path) -> None:
 def test_styleref_field_follows_the_renamed_style() -> None:
     """域里的样式名要跟着改：`STYLEREF` 后面是两个空格，样式名在 styles.xml 里还是小写的——
     按字面替换一次也命中不了，页眉会指向一个已经不用的样式。"""
-    from md_to_word.template.base_inject import _rewrite_part
+    from md_to_word.template.base_merge import _rewrite_part
 
     blob = (b'<w:p><w:r><w:instrText xml:space="preserve">'
             b'STYLEREF  "Heading 1"   \\* MERGEFORMAT </w:instrText></w:r></w:p>')
@@ -290,7 +290,7 @@ def test_a_chapter_name_header_mid_document_follows_the_renamed_style(tmp_path: 
     静默跳过，改写等于没做。结构验真看不出来（封面对得上、包也完整），只有真排过版才
     看得见——页眉上印的是「错误!使用"开始"选项卡将 … 应用于要在此处显示的文字」。
     """
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     manuscript = (
         "---\n---\n\n%% 摘要标题 摘要\n\n%% 摘要 本文提出一种方法。\n\n"
@@ -346,7 +346,7 @@ def test_a_link_in_the_body_still_points_at_its_url(tmp_path: Path) -> None:
     以前只给图片重挂过关系，超链接没管，于是正文链接指到了主题部件上——Word 打不开，
     而没装 Word 的机器上结构验真一路放行。
     """
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     base = _school_base(tmp_path / "base.docx", sections=2)
     rendered = _rendered(tmp_path, "# 一\n\n参见[说明](https://example.com/a)。\n")
@@ -362,7 +362,7 @@ def test_a_link_in_the_body_still_points_at_its_url(tmp_path: Path) -> None:
 
 def test_a_link_inside_a_footnote_resolves_in_its_own_part(tmp_path: Path) -> None:
     """脚注有自己的一张关系表，正文那张管不到它。"""
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     base = _school_base(tmp_path / "base.docx", sections=2)
     rendered = _rendered(
@@ -382,7 +382,8 @@ def test_structure_check_catches_a_link_pointing_at_the_wrong_relationship(
     tmp_path: Path,
 ) -> None:
     """验真得能抓住「关系还在、类型不对」——那正是 Word 打不开、结构检查却看不出来的样子。"""
-    from md_to_word.template.base_inject import inject_into_base, verify_structure
+    from md_to_word.template.base_merge import inject_into_base
+    from md_to_word.template.base_verify import verify_structure
 
     base = _school_base(tmp_path / "base.docx", sections=2)
     rendered = _rendered(tmp_path, "# 一\n\n参见[说明](https://example.com/a)。\n")
@@ -414,7 +415,7 @@ def test_the_attached_dot_template_is_dropped(tmp_path: Path) -> None:
     到了别人的机器上这个文件不存在：Word 打开会问「是否更新域」，点「是」去加载失败，
     域更新不成功——目录页码就停在 1，得手动再按 F9。它属于对方的写作环境，不属于交付物。
     """
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     base = _school_base(tmp_path / "base.docx", sections=2)
     # 给底模装一个指向外部路径的挂载模板
@@ -448,7 +449,7 @@ def test_the_attached_dot_template_is_dropped(tmp_path: Path) -> None:
 
 def test_find_the_section_by_its_text(tmp_path: Path) -> None:
     """人说的是内容，机器要的是节数——这一步只看 XML，Windows 上也走得通。"""
-    from md_to_word.template.base_inject import paragraph_cut_section, section_outline
+    from md_to_word.template.base_inspect import paragraph_cut_section, section_outline
 
     base = tmp_path / "base.docx"
     doc = Document()
@@ -468,7 +469,7 @@ def test_find_the_section_by_its_text(tmp_path: Path) -> None:
 
 def test_ambiguous_anchor_is_refused_not_guessed(tmp_path: Path) -> None:
     """同一段文字在两节里都有，停在哪就不确定了——报出来，别挑一个。"""
-    from md_to_word.template.base_inject import paragraph_cut_section
+    from md_to_word.template.base_inspect import paragraph_cut_section
 
     base = tmp_path / "base.docx"
     doc = Document()
@@ -488,7 +489,8 @@ def test_a_zero_byte_theme_directory_does_not_fail_verification(tmp_path: Path) 
     实测的一份模板就是这样：目录项在原件里有、python-docx 存盘时不写它。照字面比字典，
     一份根本没动过主题的产物会被拒收——用户看到的是「结构验真没通过」，白丢一次。
     """
-    from md_to_word.template.base_inject import inject_into_base, verify_structure
+    from md_to_word.template.base_merge import inject_into_base
+    from md_to_word.template.base_verify import verify_structure
 
     base = _school_base(tmp_path / "base.docx", sections=2)
     # 加一个零字节目录条目，模拟那种模板包
@@ -655,7 +657,8 @@ def test_a_style_reference_left_dangling_is_caught(tmp_path: Path) -> None:
 
     包是完整的、结构验真本来一路放行——所以这条必须自己查一遍。
     """
-    from md_to_word.template.base_inject import inject_into_base, verify_structure
+    from md_to_word.template.base_merge import inject_into_base
+    from md_to_word.template.base_verify import verify_structure
 
     base = _school_base(tmp_path / "base.docx", sections=2)
     rendered = _rendered(tmp_path, "# 第一章 绪论\n\n正文。\n")
@@ -710,7 +713,7 @@ def test_injected_package_keeps_the_doc_level_settings_we_declare(tmp_path: Path
     这两项恰恰是生成器专门写进去的：不写中文校对语言，Word 就拿英文词典查中文，
     整篇标成拼写错误。灌完底模它们没了，等于 `format.txt` 里那两行白写。
     """
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     base = _school_base(tmp_path / "base.docx", sections=1)
 
@@ -899,7 +902,7 @@ def test_injected_output_is_byte_reproducible(tmp_path: Path) -> None:
     不钉就带着当前时刻，README 那句「同一份源文件重复编译，产物二进制完全一致」
     在 `--base-template` 上就不成立了。
     """
-    from md_to_word.template.base_inject import inject_into_base
+    from md_to_word.template.base_merge import inject_into_base
 
     base = _school_base(tmp_path / "base.docx", sections=1)
     rendered = _rendered(tmp_path, "# 一 引言\n\n正文一段。\n")
@@ -1001,7 +1004,7 @@ def _sdt_toc_base(path: Path) -> Path:
 
 def test_a_toc_inside_sdt_is_found(tmp_path: Path) -> None:
     """目录藏在 `w:sdt` 里时，也要被认出来——否则会产出双目录且门禁全绿。"""
-    from md_to_word.template.base_inject import _toc_section
+    from md_to_word.template.base_inspect import _toc_section
 
     base = _sdt_toc_base(tmp_path / "base.docx")
     with zipfile.ZipFile(base) as z:
@@ -1016,7 +1019,7 @@ def test_a_toc_inside_sdt_is_found(tmp_path: Path) -> None:
 
 def test_keep_until_refuses_a_cut_after_the_contents_page(tmp_path: Path) -> None:
     """目录页会重复正文里的章名：切在它后面会把目录留在前置件里，只能拒绝。"""
-    from md_to_word.template.base_inject import paragraph_cut_section
+    from md_to_word.template.base_inspect import paragraph_cut_section
 
     doc = Document()
     doc.add_paragraph("目  录")
@@ -1039,21 +1042,21 @@ def test_cover_verification_refuses_an_extra_page_instead_of_reading_past_the_pd
     tmp_path: Path, monkeypatch
 ) -> None:
     """产物前置页比基准多时，不能拿越界页码去读 PDF 抛 PdfiumError。"""
-    from md_to_word.template import base_inject
+    from md_to_word.template import base_verify
 
     base = _school_base(tmp_path / "base.docx", sections=1)
     result = tmp_path / "out.docx"
     result.write_bytes(b"placeholder")
 
-    monkeypatch.setattr(base_inject.word_pdf, "can_render_word_pdf", lambda: (True, ""))
+    monkeypatch.setattr(base_verify.word_pdf, "can_render_word_pdf", lambda: (True, ""))
     monkeypatch.setattr(
-        base_inject.word_pdf, "render_pdf_via_word", lambda src, pdf: (True, ""))
+        base_verify.word_pdf, "render_pdf_via_word", lambda src, pdf: (True, ""))
     monkeypatch.setattr(
-        base_inject, "_pages", lambda pdf: 1 if pdf.name == ".base.pdf" else 3)
-    monkeypatch.setattr(base_inject, "_first_page_with", lambda pdf, needle: 3)
-    monkeypatch.setattr(base_inject, "_kept_front_text", lambda path, sections: "")
+        base_verify, "_pages", lambda pdf: 1 if pdf.name == ".base.pdf" else 3)
+    monkeypatch.setattr(base_verify, "_first_page_with", lambda pdf, needle: 3)
+    monkeypatch.setattr(base_verify, "_kept_front_text", lambda path, sections: "")
 
-    ok, why = base_inject.verify_cover_pages(base, result, ["正文"], cover_sections=1)
+    ok, why = base_verify.verify_cover_pages(base, result, ["正文"], cover_sections=1)
 
     assert not ok
     assert "第 2 页" in why, why
@@ -1061,13 +1064,13 @@ def test_cover_verification_refuses_an_extra_page_instead_of_reading_past_the_pd
 
 def test_pdf_page_reading_does_not_need_poppler() -> None:
     """页面验真自己读 PDF：pypdfium2 已在依赖里，不再要求另装 poppler。"""
-    from md_to_word.template import base_inject
+    from md_to_word.template import base_pdf
 
     pdf = REPO_ROOT / "demo" / "00_quickstart" / "hello.pdf"
-    assert base_inject._pages(pdf) == 1
-    assert "我的第一份规范" in base_inject._page_texts(pdf)[0]
+    assert base_pdf._pages(pdf) == 1
+    assert "我的第一份规范" in base_pdf._page_texts(pdf)[0]
 
-    words = base_inject._words(pdf, 1)
+    words = base_pdf._words(pdf, 1)
     assert len(words) > 50
     assert any(word.startswith("我的第一份规范") for _, _, word in words)
     # 先按视觉行、再按 x 排：表格与多栏 PDF 的字符顺序不一定是阅读顺序。
@@ -1092,7 +1095,7 @@ def test_a_hand_typed_toc_is_recognised(tmp_path: Path) -> None:
 
 
 def test_keep_until_folds_full_width_and_case(tmp_path: Path) -> None:
-    from md_to_word.template.base_inject import paragraph_cut_section
+    from md_to_word.template.base_inspect import paragraph_cut_section
 
     base = tmp_path / "fullwidth.docx"
     doc = Document()
