@@ -35,7 +35,7 @@ def _codes(report) -> set[str]:
 
 
 def test_invalid_yaml_without_preflight_fails_explicitly(tmp_path: Path) -> None:
-    """`--no-check` 跳过预检时，坏 YAML 不能静默退回默认 CSL。"""
+    """底层调用跳过预检时，坏 YAML 不能静默退回默认 CSL。"""
     manuscript = tmp_path / "bad-yaml.md"
     manuscript.write_text("---\nbibliography: [unclosed\n---\n\n# 一\n\n正文。\n", encoding="utf-8")
     out = tmp_path / "bad-yaml.docx"
@@ -111,7 +111,7 @@ def test_a_broken_csl_fails_the_export_not_falls_back_to_default(tmp_path: Path)
 
 
 def test_a_misspelled_csl_name_without_preflight_fails_instead_of_falling_back(tmp_path: Path) -> None:
-    """关预检（--no-check）时 CSL 写错名：硬失败，不许无声回退默认样式。
+    """关闭预检时 CSL 写错名：硬失败，不许无声回退默认样式。
 
     回退会印出错误的引用体例且不留痕——静默错路径。预检开着时由
     gate.csl.missing 拦截；这里锁的是预检关着的另一条路。
@@ -196,7 +196,7 @@ def test_casefold_only_variants_are_not_duplicate_keys(tmp_path: Path) -> None:
 def test_missing_reference_title_fails_export_even_without_preflight(
     tmp_path: Path,
 ) -> None:
-    """`--no-check` 也不能把「文献条目无处安放」写成成功：写出器是最后一道。"""
+    """关闭预检也不能把「文献条目无处安放」写成成功：写出器是最后一道。"""
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
     manuscript = tmp_path / "paper.md"
     manuscript.write_text(

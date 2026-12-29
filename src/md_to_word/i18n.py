@@ -63,15 +63,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "预检 + 临时目录里试导出一次，不写目标 .docx（可配 --json 给程序读）",
         "Pre-flight plus one trial export in a temporary directory; the target .docx is not written (pair with --json for programs)",
     ),
-    "cli.validate_only_conflict": (
-        "`--validate-only` 与 `--no-check` 不能同时使用：前者的全部工作就是预检",
-        "`--validate-only` and `--no-check` cannot be combined: the former is the pre-flight check",
-    ),
     "cli.blind_review": (
         "清理文档属性（作者/单位/自定义属性/缩略图，批注含内容一并删除），用于盲审提交；正文中的姓名仍需自行替换",
         "Strip identifying document properties (author, company, custom properties, thumbnail; comments including their content) for blind review; names in the text are not anonymised",
     ),
-    "cli.no_check": ("跳过导前语法与排版契约预检（不推荐）", "Skip the pre-flight check (not recommended)"),
     "cli.pdf": ("导出后再渲染一份 PDF 供核对（macOS + 本机 Word）", "Also render a PDF for review (macOS + local Word)"),
     "cli.brief": (
         "md-to-word {version} — 把 Markdown 编译成符合声明格式的 Word（.docx）\n\n"
@@ -116,7 +111,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Workflow and full vocabulary: md-to-word --guide",
     ),
     "init.preset_missing": (
-        "未找到预设: {name}\n  内置预设是 zh-academic、zh-thesis、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student；也可以直接给一份自定义格式文件。",
+        "未找到预设: {name}\n  内置预设是 zh-academic、zh-thesis、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student。",
         "Preset not found: {name}\n  Built-in presets are zh-academic, zh-thesis, zh-tw-academic, zh-report, zh-gb9704, en-nature, and en-apa-student.",
     ),
     "init.exists": (
@@ -178,6 +173,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "请把正文写成 Markdown，并用 `--base-template` 把它当底模。",
         "The input is a Word document ({suffix}); the input here is Markdown (.md). To keep "
         "its cover, write the body in Markdown and pass the file as `--base-template`.",
+    ),
+    "pipeline.invalid_lang": (
+        "消息语言 {value!r} 无效；可用 None/auto、zh 或 en。",
+        "Invalid message language {value!r}; use None/auto, zh or en.",
     ),
     "pipeline.write_failed": (
         "写出 {path} 失败：{err}\n  目录只读、磁盘已满、或文件正被 Word 打开时都会这样。",
@@ -746,10 +745,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "想保留整页，请写成这一页的最后一行。",
         "{text!r} is the last kept paragraph (inclusive); a section break is inserted after it "
         "and everything after is discarded. To keep a whole page, name that page's last line.",
-    ),
-    "pipeline.section_line": (
-        "  第 {index} 节：{text}",
-        "  section {index}: {text}",
     ),
     "pipeline.base_missing": (
         "找不到底模文件：{path}",

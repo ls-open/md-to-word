@@ -205,7 +205,7 @@ def test_writer_embeds_the_rendered_png(template: Path, tmp_path: Path) -> None:
 
 
 def test_writer_reports_an_unrenderable_pdf(template: Path, tmp_path: Path) -> None:
-    """校验被 --no-check 关掉时，写出器的失败也要是一句人话，不是 traceback。"""
+    """底层调用关闭预检时，写出器的失败也要是一句人话，不是 traceback。"""
     (tmp_path / "broken.pdf").write_bytes(b"not a pdf")
     (tmp_path / "m.md").write_text("# 一\n\n![](broken.pdf)\n", encoding="utf-8")
     model = read_markdown((tmp_path / "m.md").read_text(encoding="utf-8"))

@@ -4,6 +4,7 @@ import pytest
 from pathlib import Path
 import asyncio
 import re
+import subprocess
 
 pytest.importorskip("mcp", reason="MCP 是可选依赖：pip install 'md-to-word-docx[mcp]'")
 
@@ -121,7 +122,7 @@ def test_mcp_tools_publish_concrete_output_schemas():
         "get_contract": {
             "version", "lang", "guides", "manuals", "presets", "styles",
             "yaml_keys", "block_markers", "style_line_prefix", "tables", "figure_formats",
-            "exit_codes", "json_keys",
+            "exit_codes", "cli_json_keys",
         },
         "extract_format_from_docx": {
             "success", "format_text", "output_format", "errors",
@@ -179,7 +180,7 @@ def test_mcp_get_contract():
         assert any(p["id"] == "zh-academic" for p in payload["presets"])
         assert any(s["style"] == "Body-Text" for s in payload["styles"])
         assert set(payload["exit_codes"]) == {"0", "1", "2", "3"}
-        assert "diagnostics" in payload["json_keys"]
+        assert "diagnostics" in payload["cli_json_keys"]
     asyncio.run(_run())
 
 
@@ -230,6 +231,22 @@ def test_mcp_inspect_preset_unknown_is_a_deliberate_tool_error():
             await server.call_tool("inspect_preset", {"preset": "not-a-preset"})
         assert "not-a-preset" in str(exc.value)
         assert "list_presets" in str(exc.value)
+    asyncio.run(_run())
+
+
+def test_mcp_inspect_preset_cannot_escape_the_preset_directory(tmp_path: Path):
+    """预设参数只接受目录内的名字，绝对路径和 `../` 都不能变成任意文本读取器。"""
+    from md_to_word.mcp.server import ToolError
+
+    outside = tmp_path / "outside"
+    outside.with_suffix(".txt").write_text("private", encoding="utf-8")
+
+    async def _run():
+        server = create_mcp_server()
+        for preset in (str(outside), "../zh-academic"):
+            with pytest.raises(ToolError):
+                await server.call_tool("inspect_preset", {"preset": preset})
+
     asyncio.run(_run())
 
 
@@ -407,6 +424,45 @@ def test_mcp_read_export_info(tmp_path: Path):
         assert invalid.structured_content["ok"] is False
         assert invalid.structured_content["error"]["code"] == "info.not_docx"
     asyncio.run(_run())
+
+
+def test_mcp_read_export_info_exposes_positive_capture_state(tmp_path: Path):
+    """与 CLI 的 `info --json` 一致：读工具也提供正向的 inputs_captured。"""
+    from md_to_word.pipeline import ExportOptions, run_export_pipeline
+
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=tmp_path, check=True)
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
+    subprocess.run(["git", "add", "paper.md"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "initial"], cwd=tmp_path, check=True)
+
+    clean_out = tmp_path / "clean.docx"
+    clean = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=clean_out, preset="zh-academic",
+        exported_at="2026-01-02T03:04:05Z",
+    ))
+    assert clean.ok, clean.errors
+
+    async def _inspect(path: Path) -> dict:
+        server = create_mcp_server()
+        res = await server.call_tool("read_export_info", {"docx_path": str(path)})
+        assert not res.is_error
+        return res.structured_content
+
+    clean_payload = asyncio.run(_inspect(clean_out))
+    assert clean_payload["record"]["vcs"]["inputs_captured"] is True
+
+    manuscript.write_text(manuscript.read_text(encoding="utf-8") + "\n未提交。\n", encoding="utf-8")
+    dirty_out = tmp_path / "dirty.docx"
+    dirty = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=dirty_out, preset="zh-academic",
+        exported_at="2026-01-02T03:04:05Z",
+    ))
+    assert dirty.ok, dirty.errors
+    dirty_payload = asyncio.run(_inspect(dirty_out))
+    assert dirty_payload["record"]["vcs"]["inputs_captured"] is False
 
 
 def test_mcp_rejects_format_and_preset_together(tmp_path: Path):
@@ -666,12 +722,18 @@ def test_all_three_entrances_offer_the_same_options() -> None:
 
     async def _schema() -> dict:
         server = create_mcp_server()
+        export_schema = None
+        validate_schema = None
         for tool in await server.list_tools():
             if tool.name == "compile_markdown":
-                return tool.input_schema
-        raise AssertionError("MCP 没有 compile_markdown")
+                export_schema = tool.input_schema
+            if tool.name == "validate_manuscript":
+                validate_schema = tool.input_schema
+        if export_schema is None or validate_schema is None:
+            raise AssertionError("MCP 缺少导出或验证工具")
+        return export_schema, validate_schema
 
-    schema = asyncio.run(_schema())
+    schema, validation_schema = asyncio.run(_schema())
     fields = set(ExportOptions.__annotations__)
     api = set(inspect.signature(md_to_word.export).parameters)
     properties = set(schema["properties"])
@@ -690,6 +752,62 @@ def test_all_three_entrances_offer_the_same_options() -> None:
     assert "generate_pdf" in properties, "MCP compile_markdown 缺 generate_pdf"
     for name in ("base_template", "cover_sections", "keep_until", "blind_review"):
         assert name in properties, f"MCP compile_markdown 缺 {name}"
+        assert name in validation_schema["properties"], (
+            f"MCP validate_manuscript 缺 {name}"
+        )
+
+
+def test_python_and_mcp_reject_an_unknown_message_language(tmp_path: Path):
+    """非法消息语言是用法错误，不能悄悄退回稿件语言检测。"""
+    import md_to_word
+
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
+    exported = md_to_word.export(manuscript, preset="zh-academic", lang="fr")
+    assert exported.returncode == 2
+    assert any(d.code == "pipeline.invalid_lang" for d in exported.diagnostics)
+
+    async def _run():
+        server = create_mcp_server()
+        res = await server.call_tool("compile_markdown", {
+            "markdown": "# 一\n\n正文。\n", "preset": "zh-academic", "lang": "fr",
+        })
+        assert res.structured_content["success"] is False
+        assert res.structured_content["returncode"] == 2
+        assert any(
+            d["code"] == "pipeline.invalid_lang"
+            for d in res.structured_content["diagnostics"]
+        )
+
+    asyncio.run(_run())
+
+
+def test_mcp_validate_checks_base_template_and_output_policy(tmp_path: Path):
+    """MCP 的验证和导出使用与 CLI/Python 相同的底模、切点和输出目录规则。"""
+    async def _run():
+        server = create_mcp_server()
+        checked = await server.call_tool("validate_manuscript", {
+            "markdown": "# 一\n\n正文。\n",
+            "preset": "zh-academic",
+            "base_template": str(tmp_path / "missing-base.docx"),
+            "keep_until": "end of cover",
+        })
+        payload = checked.structured_content
+        assert payload["valid"] is False
+        assert any(d["code"] == "pipeline.base_missing" for d in payload["diagnostics"])
+
+        missing = tmp_path / "missing" / "paper.docx"
+        compiled = await server.call_tool("compile_markdown", {
+            "markdown": "# 一\n\n正文。\n",
+            "preset": "zh-academic",
+            "output_path": str(missing),
+        })
+        payload = compiled.structured_content
+        assert payload["success"] is False
+        assert any(d["code"] == "pipeline.output_dir_missing" for d in payload["diagnostics"])
+        assert not missing.parent.exists()
+
+    asyncio.run(_run())
 
 
 def test_the_manual_is_readable_as_a_resource() -> None:

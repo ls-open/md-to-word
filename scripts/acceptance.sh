@@ -76,7 +76,7 @@ test -f hello.docx
 
 step "契约 JSON、导前预检与失败路径"
 "$BIN/md-to-word" --contract --json |
-    "$TMP/venv/bin/python" -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] and d["presets"] and d["json_keys"], d'
+    "$TMP/venv/bin/python" -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] and d["presets"] and d["cli_json_keys"], d'
 echo "   --contract --json 可解析"
 "$BIN/md-to-word" hello.md --validate-only >/dev/null
 echo "   --validate-only 通过"

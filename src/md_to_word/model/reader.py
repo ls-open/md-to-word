@@ -575,7 +575,7 @@ class _Reader:
     def _make_style_paragraph(self, name: str, content: str, line: int) -> None:
         resolved = resolve_style_name(name)
         if resolved is None:
-            # 不能悄悄丢：预检通常会先报，但 `--no-check` 与直接调用读取器也必须失败。
+            # 不能悄悄丢：预检通常会先报，但关闭预检或直接调用读取器也必须失败。
             raise MarkdownError(line, "reader.style_unknown", name=name)
         self._flush_pending()
         text, continues = hard_break(content)
@@ -753,8 +753,8 @@ class _Reader:
             i += 1
 
         if not closed:
-            # 和代码围栏一样：没有收尾就不能把后面所有内容当公式。`--no-check`
-            # 只是“不跑预检”，不能让结构错误变成静默吞正文。
+            # 和代码围栏一样：没有收尾就不能把后面所有内容当公式。关闭预检也不能
+            # 让结构错误变成静默吞正文。
             raise MarkdownError(start + 1, "reader.unclosed_display_math")
 
         self._append(Equation(latex="\n".join(parts).strip(), label=label))

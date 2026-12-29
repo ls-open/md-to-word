@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -15,6 +16,7 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 # 命令、提示与 `init` 都从这里取。
 DEFAULT_PRESET_ZH = "zh-academic"
 DEFAULT_PRESET_EN = "en-nature"
+_PRESET_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
 def default_preset_name(lang: str) -> str:
@@ -50,12 +52,16 @@ def get_base_template_path() -> Path:
 
 def resolve_preset_path(preset_name: str) -> Optional[Path]:
     """根据预设名称（如 zh-academic、en-nature）返回预设文件路径。"""
+    if not isinstance(preset_name, str):
+        return None
     clean_name = preset_name.strip()
+    if not _PRESET_NAME_RE.fullmatch(clean_name):
+        return None
     presets_dir = get_presets_dir()
-    target = presets_dir / f"{clean_name}.txt"
-    if target.is_file():
-        return target
-    return None
+    target = (presets_dir / f"{clean_name}.txt").resolve()
+    if target.parent != presets_dir.resolve() or not target.is_file():
+        return None
+    return target
 
 
 # 稿件没写 `csl:` 时的兜底引文样式。默认值必须**可预期**：同一份稿子今天与明天导出，

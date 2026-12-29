@@ -379,7 +379,7 @@ def test_encoding_error_message_is_bilingual() -> None:
 
 
 def test_unclosed_display_math_is_blocked_even_without_precheck(tmp_path: Path) -> None:
-    """`--no-check` 只是不跑预检；未闭合的 $$ 不能把后面的正文吞进公式。"""
+    """底层调用关闭预检时，未闭合的 $$ 不能把后面的正文吞进公式。"""
     manuscript = _manuscript(tmp_path, "# 一\n\n$$\nx=1\n\n# 二\n\n正文。\n")
     result = run_export_pipeline(
         ExportOptions(

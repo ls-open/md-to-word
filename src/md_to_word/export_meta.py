@@ -208,6 +208,22 @@ def validate_export_info(raw: Any) -> dict[str, Any]:
     }
 
 
+def with_capture_state(info: dict[str, Any]) -> dict[str, Any]:
+    """给读取结果补上便于程序判断的正向字段 `vcs.inputs_captured`。"""
+    vcs = info.get("vcs")
+    if not isinstance(vcs, dict):
+        return info
+    return {
+        **info,
+        "vcs": {
+            **vcs,
+            "inputs_captured": (
+                vcs.get("commit") is not None and not bool(vcs.get("dirty"))
+            ),
+        },
+    }
+
+
 def _find_meta_root(archive: zipfile.ZipFile):
     """Find our metadata part, including after Word renames it to customXml/itemN.xml."""
 

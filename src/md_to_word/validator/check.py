@@ -6,7 +6,7 @@
 - **提醒（warning）**：产物看得见，只是不合规——多出一页、宽度被钳、题注离得远、标题跳级。
 
 提醒不阻塞导出：作者可能是有意为之，也可能打算在 Word 里收尾。把这类情况做成硬失败，
-只会把人逼去用 `--no-check`，连真正的阻断也一起关掉。
+会让作者绕过整套预检，连真正的阻断也一起关掉。
 """
 
 from __future__ import annotations
@@ -604,7 +604,7 @@ def validate_manuscript(
         return report
     fm_offset = md_text.count("\n") - body_text.count("\n")
 
-    # 2z. 严格 HTML 表格子集。用与读取器同一个解析器，预检和 `--no-check`
+    # 2z. 严格 HTML 表格子集。用与读取器同一个解析器，预检和关闭预检时
     #     不会对同一张表得出两套结构结论。
     _html_blocks, html_errors = scan_html_table_blocks(body_text)
     for exc in html_errors:

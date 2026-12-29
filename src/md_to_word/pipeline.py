@@ -14,7 +14,7 @@ import re
 import shutil
 import tempfile
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Optional
 
@@ -87,7 +87,7 @@ class ExportResult:
     lang: str = "zh"  # 消息语言
     doc_lang: str = ""  # 稿件语言：决定默认预设与默认 CSL，和消息语言分开
     format_source: str = ""  # file:/abs/path 或 preset:zh-academic
-    pdf_skip_reason: str = ""  # `--pdf` 没做成的原因码，见 word_pdf.explain_unavailable
+    pdf_skip_reason: Optional[str] = None  # `--pdf` 未渲染时的原因码；成功为 None
     diagnostics: list[Diagnostic] = field(default_factory=list)  # 与 errors/warnings 同源的机器视图
 
     @property
@@ -239,8 +239,16 @@ def prepare_manuscript(options: ExportOptions) -> PreparedManuscript:
         ), file=in_p)
         return PreparedManuscript(res, in_p, ok=False)
     # 消息语言可以覆盖；**稿件语言**只按正文判，它决定默认预设与默认 CSL。
-    res.lang = resolve_lang(text, options.lang)
+    # 先判一次正文语言，显式消息语言直接覆盖，避免重复扫描整篇稿件。
     doc_lang = resolve_lang(text, None)
+    if options.lang not in (None, "auto", "zh", "en"):
+        res.lang = doc_lang
+        _fail(res, "pipeline.invalid_lang", t(
+            "pipeline.invalid_lang", doc_lang, value=options.lang,
+        ), file=in_p)
+        res.returncode = EXIT_USAGE
+        return PreparedManuscript(res, in_p, ok=False)
+    res.lang = options.lang if options.lang in ("zh", "en") else doc_lang
     res.doc_lang = doc_lang
     # 繁体稿在自动选预设时会落到简体 zh-academic；这不改变默认行为，但必须说一声。
     # 显式给了 --preset 或 -f 时用户已经做了选择，不再打扰。
@@ -280,7 +288,7 @@ def _parse_format_spec(fmt_content: str, res: ExportResult) -> Optional[Template
     """解析格式文本，供「文档语言」与字体提醒使用；写错时返回 None。
 
     None 不是回退默认版式：预检会把同一次解析失败报成带行号的诊断，
-    `--no-check` 时模板生成会抛 TemplateError。两条路都硬失败，这里只负责
+    跳过预检时模板生成会抛 TemplateError。两条路都硬失败，这里只负责
     在不重复报错的前提下取到元信息。
     """
     try:
@@ -476,7 +484,7 @@ def _prepare_base_plan(
         cut_at_paragraph = True
         # 原底模的最后一节也可能是切点；此时 paragraph_cut 会再克隆一个 sectPr 出来，
         # 所以不能拿 `sections == 总节数` 去判「全切走」。
-        report = inspect_base(base_p, lang=res.lang)
+        # 同一个底模已在前面完整 inspect_base 过，无需为切点再打开一次。
     else:
         sections = options.cover_sections
         if not sections:
@@ -509,8 +517,8 @@ def _trial_export(options: ExportOptions, fmt_file: Optional[Path], res: ExportR
     if fmt_file is None:
         return True
     with tempfile.TemporaryDirectory(prefix="md2word_trial_") as td:
-        trial = ExportOptions(
-            input_path=options.input_path,
+        trial = replace(
+            options,
             output_path=Path(td) / "trial.docx",
             format_path=fmt_file,
             preset=None,
@@ -519,10 +527,6 @@ def _trial_export(options: ExportOptions, fmt_file: Optional[Path], res: ExportR
             audit=False,
             make_pdf=False,
             lang=res.lang,
-            base_template=options.base_template,
-            cover_sections=options.cover_sections,
-            keep_until=options.keep_until,
-            blind_review=options.blind_review,
         )
         outcome = _run_export_pipeline(trial)
     if outcome.ok:
@@ -750,11 +754,34 @@ def _postflight_failure(
     return None
 
 
+def resolve_output_path(
+    input_path: Path | str,
+    output_path: Optional[Path | str] = None,
+) -> Path:
+    """决定本次输出路径；所有入口共用同一条默认命名策略。
+
+    显式输出按调用方的路径原子替换。省略输出时不覆盖已有成品：若同名 `.docx`
+    已存在，依次改用 `.out.docx`、`.out-2.docx` 等。
+    """
+    if output_path:
+        return Path(output_path).expanduser().resolve()
+    candidate = Path(input_path).expanduser().resolve().with_suffix(".docx")
+    if not candidate.exists():
+        return candidate
+    candidate = candidate.with_name(candidate.stem.removesuffix(".out") + ".out.docx")
+    if not candidate.exists():
+        return candidate
+    stem = candidate.name.removesuffix(".out.docx")
+    for i in range(2, 100):
+        numbered = candidate.with_name(f"{stem}.out-{i}.docx")
+        if not numbered.exists():
+            return numbered
+    return candidate.with_name(f"{stem}.out-{os.urandom(4).hex()}.docx")
+
+
 def _resolved_output(options: ExportOptions) -> Path:
-    """这次真正会写的 docx 路径（与流水线里的规则同一处）。"""
-    if options.output_path:
-        return Path(options.output_path).expanduser().resolve()
-    return Path(options.input_path).expanduser().resolve().with_suffix(".docx")
+    """这次真正会写的 docx 路径。"""
+    return resolve_output_path(options.input_path, options.output_path)
 
 
 def _file_snapshot(path: Optional[Path]) -> Optional[tuple[int, int, float]]:
@@ -825,10 +852,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         return res
 
     # 1. 确定最终输出路径
-    if options.output_path:
-        out_p = Path(options.output_path).expanduser().resolve()
-    else:
-        out_p = in_p.with_suffix(".docx").resolve()
+    out_p = _resolved_output(options)
     # 目录不存在时当场说清楚：否则要等整条流水线跑完、写文件那一刻才抛 FileNotFoundError，
     # 对着 traceback 的人不会想到是自己漏建了一个目录。
     if not out_p.parent.is_dir():
@@ -927,7 +951,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         contract_text = strip_html_comments(manuscript_text)
 
         # frontmatter 只解析这一次；`csl:` 的路径解析放到真正建引文引擎时。
-        # 预检正常时会先报 YAML 错误；`--no-check` 或直接调库时也要给出结构化失败，
+        # 预检正常时会先报 YAML 错误；关闭预检或直接调库时也要给出结构化失败，
         # 不能 `except Exception: pass` 后悄悄换默认样式。
         fm_data: dict = {}
         fm_raw, _ = split_frontmatter(contract_text)
@@ -940,7 +964,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                       t("gate.yaml.parse_failed", res.lang, err=exc), file=in_p)
                 return res
             if loaded is not None and not isinstance(loaded, dict):
-                # 与预检用同一条文案：`--no-check` 时这里是唯一的报错出口，
+                # 与预检用同一条文案：关闭预检时这里是唯一的报错出口，
                 # 两套措辞会让同一个问题在不同开关下有不同说法。
                 _fail(res, "gate.yaml.not_mapping",
                       t("gate.yaml.not_mapping", res.lang,
@@ -1013,7 +1037,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                     str(fm_data["csl"]), in_p, skill_csl_dir=get_csl_dir()
                 )
                 if not how:
-                    # 写了 csl: 就必须找到。预检关着时（--no-check）在这里兜底报错，
+                    # 写了 csl: 就必须找到。预检关闭时在这里兜底报错，
                     # 不许无声回退默认样式——那会印出错误的引用体例还不留痕。
                     _fail(res, "gate.csl.missing",
                           t("gate.csl.missing", res.lang, path=fm_data["csl"]),
@@ -1275,10 +1299,13 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 logger.info("🖨️ " + t("pipeline.pdf_ok", res.lang, path=pdf_path))
             else:
                 res.messages.append(f"MD2WORD_SKIP kind=pdf-render reason={reason}")
-                res.pdf_skip_reason = str(reason or "")
+                res.pdf_skip_reason = str(reason) if reason else None
                 res.returncode = EXIT_PDF_SKIPPED
 
-        logger.info("✅ " + t("pipeline.success", res.lang, path=out_p))
+        # 完整导出报告目标成品；`--validate-only` 的内部试导出只验证可写性，
+        # 不应在终端声称写出了一个马上删除的 trial.docx。
+        if options.check_md or options.postflight or options.audit:
+            logger.info("✅ " + t("pipeline.success", res.lang, path=out_p))
         # 机器验得了文字与结构，验不了"看起来对不对"。表格行高列宽按内容自适应、公式与
         # 题注的实际落版、页眉页脚——这些只有拿真 Word 打开才知道。统一提醒一次，
         # 别让"门禁全绿"被当成"版面没问题"。

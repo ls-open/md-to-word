@@ -69,7 +69,7 @@ def test_a_malformed_width_is_a_gate_error_not_an_internal_error(
     assert not report.valid
     assert any(d.code == "gate.image_width.malformed" for d in report.diagnostics), report.errors
 
-    # `--no-check` 跳过预检时，读取器也不能因此抛 ValueError；退回默认宽度正常导出。
+    # 底层调用跳过预检时，读取器也不能因此抛 ValueError；退回默认宽度正常导出。
     result = run_export_pipeline(ExportOptions(
         input_path=manuscript, output_path=tmp_path / "out.docx",
         format_path=PRESET, check_md=False,

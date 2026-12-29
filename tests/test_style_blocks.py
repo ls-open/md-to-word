@@ -109,7 +109,7 @@ def test_style_names_are_collected_for_template_check() -> None:
 
 
 def test_unknown_style_line_is_not_silently_dropped() -> None:
-    """预检会拦未知样式名；直接读取或 `--no-check` 时也不能把整行悄悄丢掉。"""
+    """预检会拦未知样式名；直接读取或关闭预检时也不能把整行悄悄丢掉。"""
     from md_to_word.model.reader import MarkdownError, read_markdown
 
     with pytest.raises(MarkdownError) as exc:

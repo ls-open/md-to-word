@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import re
 import sys
 import tempfile
@@ -32,6 +31,7 @@ from md_to_word.export_meta import (
     ExportInfoError,
     file_sha256,
     read_export_info as read_docx_export_info,
+    with_capture_state,
 )
 from md_to_word.i18n import resolve_lang, t
 from md_to_word.spec.presets import list_available_presets
@@ -137,6 +137,7 @@ class ExportInfoVcs(TypedDict):
     type: str
     commit: str | None
     dirty: bool
+    inputs_captured: bool
 
 
 class ExportInfoRecord(TypedDict):
@@ -206,7 +207,7 @@ class ContractResult(TypedDict):
     tables: dict[str, Any]
     figure_formats: list[str]
     exit_codes: dict[str, str]
-    json_keys: list[str]
+    cli_json_keys: list[str]
 
 
 PRESET_METADATA: dict[str, dict[str, Any]] = {
@@ -335,21 +336,6 @@ def _resolve_markdown_source(markdown: str) -> tuple[Path, bool]:
     tmp.flush()
     tmp.close()
     return Path(tmp.name), True
-
-
-def _default_output_path(in_path: Path) -> Path:
-    """不覆盖已有文件：同名 .docx 存在时改用 `.out.docx`，再冲突就加序号。"""
-    candidate = in_path.with_suffix(".docx")
-    if not candidate.exists():
-        return candidate
-    candidate = in_path.with_name(in_path.stem + ".out.docx")
-    if not candidate.exists():
-        return candidate
-    for i in range(2, 100):
-        candidate = in_path.with_name("%s.out-%d.docx" % (in_path.stem, i))
-        if not candidate.exists():
-            return candidate
-    return in_path.with_name("%s.out-%s.docx" % (in_path.stem, os.urandom(4).hex()))
 
 
 def _resolve_format_source(format: str | None) -> tuple[Path | None, bool]:
@@ -535,22 +521,13 @@ def create_mcp_server() -> Any:
             in_path, in_is_tmp = _resolve_markdown_source(markdown)
             fmt_path, fmt_is_tmp = _resolve_format_source(format)
 
-            if output_path:
-                out_docx = Path(output_path).expanduser().resolve()
-            elif not in_is_tmp:
-                out_docx = _default_output_path(in_path)
-            else:
-                out_docx = Path(tempfile.gettempdir()) / (
-                    "md-to-word-%s.docx" % os.urandom(4).hex()
-                )
-            # 稿件不存在时不要先建输出目录：否则 `/missing/paper.md` 会把错误变成
-            # 「只读文件系统」的内部异常，而真正的原因是 input_missing。
-            if in_path.is_file():
-                out_docx.parent.mkdir(parents=True, exist_ok=True)
+            explicit_output = (
+                Path(output_path).expanduser().resolve() if output_path else None
+            )
 
             result = md_to_word.export(
                 manuscript=in_path,
-                output=out_docx,
+                output=explicit_output,
                 format=fmt_path,
                 # `format` 与 `preset` 同时给时交给流水线当场拒绝。CLI 这么做，
                 # MCP 旧行为是静默丢掉 preset——调用方以为预设生效了，拿到的却是
@@ -563,6 +540,9 @@ def create_mcp_server() -> Any:
                 keep_until=keep_until,
                 blind_review=blind_review,
             )
+
+            from md_to_word.pipeline import resolve_output_path
+            out_docx = result.output_docx or resolve_output_path(in_path, explicit_output)
 
             # 失败时目标路径上可能还躺着上一次的成品；它的字节数不是本次产物，
             # 不能跟着 `success=false` 一起返回——客户端只看这两个字段就会误判。
@@ -667,10 +647,10 @@ def create_mcp_server() -> Any:
         title="Validate Markdown Manuscript",
         description=(
             "Validate a Markdown manuscript's syntax, non-standard Markdown structure mappings and "
-            "format compatibility before export. Read-only: writes no document and leaves the "
-            "manuscript untouched. Returns valid, errors, warnings, diagnostics, format_source, "
-            "lang and doc_lang; an invalid manuscript or unknown preset is reported with "
-            "valid=false, not by raising or writing a file."
+            "format and base-template compatibility before export. Read-only: writes no target "
+            "document and leaves the manuscript untouched. Returns valid, errors, warnings, "
+            "diagnostics, format_source, lang and doc_lang; an invalid manuscript, preset, base "
+            "template or cut point is reported with valid=false, not by raising."
         ),
         annotations=read_only,
     )
@@ -692,6 +672,22 @@ def create_mcp_server() -> Any:
             "Message language, 'zh' or 'en'; auto-detected from the manuscript when omitted. "
             "Does not change the manuscript language or default preset."
         ))] = None,
+        base_template: Annotated[str | None, Field(description=(
+            "Optional .docx base template to check together with the format and cut point. "
+            "Nothing is written; compatibility mismatches and missing sections yield valid=false."
+        ))] = None,
+        cover_sections: Annotated[int, Field(description=(
+            "With base_template, check keeping its first N whole sections. Provide either this "
+            "(N > 0) or keep_until, not both."
+        ))] = 0,
+        keep_until: Annotated[str, Field(description=(
+            "With base_template, check cutting after the paragraph containing this text. Text "
+            "inside a table cannot be a cut point. Provide either this or cover_sections."
+        ))] = "",
+        blind_review: Annotated[bool, Field(description=(
+            "Validate the same blind-review path as export, including suppressing comments-based "
+            "warnings that blind review removes."
+        ))] = False,
     ) -> ValidateResult:
         """Check whether a Markdown manuscript conforms to the declared format.
 
@@ -715,14 +711,16 @@ def create_mcp_server() -> Any:
             in_path, in_is_tmp = _resolve_markdown_source(markdown)
             fmt_path, fmt_is_tmp = _resolve_format_source(format)
 
-            # 校验与 CLI 共用 `run_validation`：读稿、选格式、预检、模板可生成性
-            # 都在同一条路径上。这里若另写一套，空格式会被 MCP 说成“没问题”，
-            # 真正编译却失败——对 Agent 是最糟的安全信号。
-            from md_to_word.pipeline import ExportOptions, run_validation
-
-            result = run_validation(ExportOptions(
-                input_path=in_path, format_path=fmt_path, preset=preset, lang=lang,
-            ))
+            result = md_to_word.validate(
+                in_path,
+                format=fmt_path,
+                preset=preset,
+                lang=lang,
+                base_template=base_template,
+                cover_sections=cover_sections,
+                keep_until=keep_until,
+                blind_review=blind_review,
+            )
             return {
                 "valid": result.returncode == 0 and not result.errors,
                 "errors": result.errors,
@@ -790,7 +788,7 @@ def create_mcp_server() -> Any:
         annotations=read_only,
     )
     def get_guide() -> str:
-        """Return the packaged workflow guide (identical to SKILL.md)."""
+        """Return the packaged workflow guide; its body is the same as SKILL.md."""
         return _read_resource("guide.md")
 
     @server.tool(
@@ -798,7 +796,7 @@ def create_mcp_server() -> Any:
         title="Read the Full Manual",
         description=(
             "Read the full manual when a spelling or behaviour is not certain: every style "
-            "name, YAML key, equation rule, CSL preset and known limit, plus §9 for custom "
+            "name, YAML key, equation rule, CSL preset and known limit, including custom "
             "covers, front matter, section/page numbering, and `--base-template`. Read-only; "
             "the complete manual is returned in one call."
         ),
@@ -808,7 +806,7 @@ def create_mcp_server() -> Any:
         "Manual language: 'zh' (default) for Simplified Chinese, or 'en' for English. "
         "Any other value returns the Chinese manual."
     ))] = "zh") -> str:
-        """Return the manual; `lang` is 'zh' or 'en'. §9 covers front matter and base templates."""
+        """Return the manual; `lang` is 'zh' or 'en', including front matter and base templates."""
         return _read_manual(lang)
 
     @server.tool(
@@ -818,7 +816,8 @@ def create_mcp_server() -> Any:
             "Return the stable contract as one JSON object: version, agent guide and manual "
             "paths, built-in presets with sha256, accepted style names (Chinese and English), "
             "YAML keys, block markers, figure formats, exit codes and the --json result keys. "
-            "Read this instead of parsing prose; keys and style names do not change between "
+            "`cli_json_keys` lists the CLI --json top-level keys; MCP tools publish their own "
+            "output schemas. Read this instead of parsing prose; keys and style names do not change between "
             "minor versions. Read-only."
         ),
         annotations=read_only,
@@ -916,7 +915,7 @@ def create_mcp_server() -> Any:
                 },
             }
         try:
-            record = read_docx_export_info(path)
+            record = with_capture_state(read_docx_export_info(path))
             digest = file_sha256(path)
         except ExportInfoError as exc:
             return {
@@ -981,7 +980,9 @@ def create_mcp_server() -> Any:
         if not path.is_file():
             return {
                 "ok": False, "path": str(path), "section_count": None,
-                "sections": [], "blocking": [f"File not found: {path}"], "notes": [],
+                "sections": [], "blocking": [t(
+                    "pipeline.base_missing", message_lang, path=path,
+                )], "notes": [],
                 "compat_mode": None, "mirror_margins": None,
                 "punctuation_compression": None, "odd_even_headers": None,
                 "proofing_language": None,

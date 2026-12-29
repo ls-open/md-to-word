@@ -119,11 +119,16 @@ def test_page_number_parser_rejects_unconsumed_arguments() -> None:
             parse_page_number(bad)
 
 
-def test_preset_names_do_not_accept_a_file_suffix() -> None:
+def test_preset_names_do_not_accept_a_file_suffix_or_escape_the_directory(tmp_path) -> None:
     from md_to_word.config import resolve_preset_path
 
     assert resolve_preset_path("zh-academic") is not None
     assert resolve_preset_path("zh-academic.txt") is None
+    assert resolve_preset_path("../zh-academic") is None
+    assert resolve_preset_path("/tmp/zh-academic") is None
+    outside = tmp_path / "outside"
+    outside.with_suffix(".txt").write_text("secret", encoding="utf-8")
+    assert resolve_preset_path(str(outside)) is None
 
 
 def test_unknown_keyword_raises_error():

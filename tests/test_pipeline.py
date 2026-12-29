@@ -425,6 +425,22 @@ def test_init_unknown_preset_is_reported(tmp_path: Path, capsys) -> None:
     assert "nope" in capsys.readouterr().out
 
 
+def test_global_lang_before_info_is_accepted(tmp_path: Path, capsys) -> None:
+    import json
+
+    from md_to_word.cli import main
+
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
+    output = tmp_path / "paper.docx"
+    assert main([str(manuscript), "-o", str(output), "--preset", "zh-academic"]) == 0
+    capsys.readouterr()
+
+    assert main(["--lang", "en", "info", str(output), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+
+
 def test_theme_attrs_are_stripped_for_fonts_colors_and_fills() -> None:
     """字体、颜色、底纹三类主题属性都要剥：`w:shd` 同时有 fill 与 themeFill 时以主题色为准。"""
     from md_to_word.utils.skill_utils import strip_theme_attrs_from_xml
@@ -543,12 +559,23 @@ def test_a_skipped_pdf_says_why_and_what_to_do(tmp_path: Path, capsys, monkeypat
 
     md = tmp_path / "m.md"
     md.write_text("# 一\n\n正文。\n", encoding="utf-8")
-    code = cli_main([str(md), "-o", str(tmp_path / "o.docx"), "--pdf", "--no-check"])
+    code = cli_main([str(md), "-o", str(tmp_path / "o.docx"), "--pdf"])
     err = capsys.readouterr().err
 
     assert code == 3
     assert (tmp_path / "o.docx").is_file()
     assert "Word" in err and "另存" in err, err
+
+
+def test_cli_has_no_preflight_bypass(tmp_path: Path) -> None:
+    """公开 CLI 不再提供绕过整套门禁的 `--no-check`。"""
+    from md_to_word.cli import main as cli_main
+
+    md = tmp_path / "m.md"
+    md.write_text("# 一\n\n正文。\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as caught:
+        cli_main([str(md), "--no-check"])
+    assert caught.value.code == 2
 
 
 def test_an_unreadable_base_is_refused_before_sections_are_counted(tmp_path: Path) -> None:

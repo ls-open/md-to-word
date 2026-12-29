@@ -11,7 +11,12 @@ from pathlib import Path
 from md_to_word import __version__
 from md_to_word.contract import contract_payload, style_names
 from md_to_word.diagnostics import Diagnostic
-from md_to_word.export_meta import ExportInfoError, file_sha256, read_export_info
+from md_to_word.export_meta import (
+    ExportInfoError,
+    file_sha256,
+    read_export_info,
+    with_capture_state,
+)
 from md_to_word.i18n import SUPPORTED, resolve_lang, t
 from md_to_word.pipeline import (
     ExportOptions,
@@ -52,11 +57,6 @@ def _message_lang(argv: list[str]) -> str:
     return resolve_lang(text, override) if text else (override if override in SUPPORTED else "zh")
 
 
-def _style_names(ascii_only: bool) -> list[str]:
-    """速查表里的样式名；词表来自 `contract.style_names`，不在这里再维护一份。"""
-    return style_names(ascii_only)
-
-
 def contract_cheatsheet(lang: str = "zh") -> str:
     """稿件契约速查 + 手册与预设的真实路径。
 
@@ -81,8 +81,8 @@ def contract_cheatsheet(lang: str = "zh") -> str:
     )
     if lang == "en":
         table_format = t("contract.table.format", lang)
-        return f"""A manuscript = plain Markdown + three conventions
-===============================================
+        return f"""Core manuscript contract
+========================
 
 1. Headings: # / ## / … / ###### (at most six levels), consecutive levels, never skipped.
 2. One line is one paragraph. To style a paragraph, start the line with
@@ -94,9 +94,9 @@ def contract_cheatsheet(lang: str = "zh") -> str:
 3. A numbered equation is `$$formula$$ {{#eq-label}}`, referred to as `@eq-label`.
    Citations are `[@key]`, with `bibliography: refs.bib` and `csl: apa.csl` in the YAML.
 
-Ordinary tables use Markdown pipes. Only when cells must be merged, replace that whole table with
+Ordinary tables use Markdown pipes. When cells must be merged, replace that whole table with
 this strict HTML table syntax (tags `table/thead/tbody/tr/th/td/br`; attributes only `rowspan` and
-`colspan` on th/td). `--contract --json` exposes the same closed set and limits.
+`colspan` on th/td). `--contract --json` gives the machine-readable limits.
 
 {HTML_TABLE_EXAMPLE_EN}
 
@@ -113,7 +113,7 @@ Block markers (one per line, blank lines around): `{{{{< pagebreak >}}}}`, `{{{{
 Check without writing a file: `md-to-word manuscript.md --validate-only`.
 
 Style names (a wrong name stops the export with a line number):
-{', '.join(_style_names(ascii_only=True))}
+{', '.join(style_names(ascii_only=True))}
 
 These are valid style names; a preset declares only the styles that fit its template. If pre-flight
 reports a missing style, add that style row to format.txt.
@@ -122,19 +122,16 @@ Format: without -f only a file named exactly `format.txt` beside the manuscript 
 used, otherwise the built-in preset chosen by the manuscript's language (zh-academic for Chinese,
 en-nature otherwise). One style per line, for example
 `Body-Text: Times New Roman 12pt not-bold not-italic justify line-spacing 1.5 space-before 0pt space-after 0pt indent 0`.
-Starting from a preset is recommended: copy the file below next to the manuscript and change only the lines you need.
 
-Getting-started guide (identical to SKILL.md at the skill entry; one copy suffices): {guide}
-Manual (full vocabulary, YAML keys, equation numbering, CSL inventory, limits,
-and §9 for theses: cover, front matter, sections, `--base-template`): {manual}
+Agent guide: {guide}
+Manual: {manual}
 Built-in presets:
 {presets}
-Inspect an exported Word file: md-to-word info manuscript.docx [--json]
-Machine-readable contract (for agents): md-to-word --contract --json
+Related commands: md-to-word info manuscript.docx [--json] · md-to-word --contract --json
 """
     table_format = t("contract.table.format", lang)
-    return f"""稿件 = 普通 Markdown + 三条约定
-================================
+    return f"""稿件核心契约
+============
 
 1. 标题用 # / ## / … / ######（最多六级），层级连续不跳级。
 2. 一行一段；要给某一段指定样式，在行首写 `%% 样式名 内容`（一行即一段，没有闭合符号）：
@@ -145,9 +142,9 @@ Machine-readable contract (for agents): md-to-word --contract --json
 3. 带编号公式写 `$$公式$$ {{#eq-标签}}`，正文用 `@eq-标签` 引用。
    文献用 `[@key]`，在 YAML 里写 `bibliography: refs.bib` 与 `csl: apa.csl`。
 
-普通表格用 Markdown 管道表。确有合并单元格需求时，才把整张表换成下面这种严格限定的 HTML
+普通表格用 Markdown 管道表。确有合并单元格需求时，把整张表换成严格限定的 HTML
 表格（标签只认 `table/thead/tbody/tr/th/td/br`，属性只认 `th/td` 上的 `rowspan` / `colspan`）。
-`--contract --json` 给出同一份封闭标签、属性与上限。
+`--contract --json` 给出机器可读的限制。
 
 {HTML_TABLE_EXAMPLE}
 
@@ -161,20 +158,18 @@ HTML 只表达表格结构；边框、单元格垂直对齐、内边距、表后
 
 只检查不导出：`md-to-word 稿件.md --validate-only`。
 
-样式名（写错会带行号报错）：{'、'.join(_style_names(ascii_only=False))}
+样式名（写错会带行号报错）：{'、'.join(style_names(ascii_only=False))}
 
 以上都是合法样式名；内置预设只声明适合自身版式的样式。预检提示缺少某个样式时，把对应样式行补进 format.txt 即可。
 
 格式要求：不传 -f 时只认同目录的 format.txt，没有则用内置预设（按稿件语种：中文 zh-academic、其他 en-nature），
 每一行一种样式，如 `正文：宋体/Times New Roman 小四 不加粗 不倾斜 两端对齐 行距1.5倍 段前0磅 段后0磅 首行缩进2字符`。
-推荐从预设起步：将下面那份复制到稿件旁，仅修改需要的行。
 
-中文速览（与 `--guide` 同文）：{guide}
-手册（完整词表、YAML、公式编号、CSL 清单、能力边界；前置封面/多节页码与 `--base-template` 看 §9）：{manual}
+中文速览：{guide}
+手册：{manual}
 内置预设：
 {presets}
-读取成品的导出时间、格式与 Git 信息：md-to-word info 稿件.docx [--json]
-机器可读契约（给 Agent）：md-to-word --contract --json
+相关命令：md-to-word info 稿件.docx [--json] · md-to-word --contract --json
 """
 
 
@@ -248,7 +243,6 @@ def build_parser(lang: str = "zh") -> argparse.ArgumentParser:
         action="store_true",
         help=t("cli.blind_review", lang),
     )
-    parser.add_argument("--no-check", action="store_true", help=t("cli.no_check", lang))
     parser.add_argument("--pdf", action="store_true", help=t("cli.pdf", lang))
     parser.add_argument("-v", "--verbose", action="store_true", help=t("cli.verbose", lang))
     parser.add_argument("--contract", action="store_true", help=t("cli.contract", lang))
@@ -357,16 +351,7 @@ def _run_info(args: list[str], lang: str) -> int:
             "file_sha256": digest,
             **record,
         }
-        vcs = payload.get("vcs")
-        if isinstance(vcs, dict):
-            # `dirty` is kept because it is embedded in the product; this direct,
-            # positive form is easier for agents to branch on.
-            payload["vcs"] = {
-                **vcs,
-                "inputs_captured": (
-                    vcs.get("commit") is not None and not bool(vcs.get("dirty"))
-                ),
-            }
+        payload = with_capture_state(payload)
         print(json.dumps(payload, ensure_ascii=False))
         return EXIT_OK
 
@@ -430,9 +415,9 @@ def main(args: list[str] | None = None) -> int:
         return _run_info(argv[1:], lang)
     if argv and argv[0] == "init":
         return _run_init(argv[1:], lang)
-    # Accept the intuitive global-before-subcommand form: `--lang en init .`.
-    # Only `--lang` is allowed ahead of `init`; other top-level flags keep their
-    # normal meaning.
+    # Accept the intuitive global-before-subcommand form for both subcommands:
+    # `--lang en init .` and `--lang en info paper.docx`. Only `--lang` is
+    # allowed ahead of a subcommand; its value still goes through argparse.
     lead = 0
     while lead < len(argv):
         if argv[lead] == "--lang" and lead + 1 < len(argv):
@@ -441,10 +426,9 @@ def main(args: list[str] | None = None) -> int:
             lead += 1
         else:
             break
-    if lead < len(argv) and argv[lead] == "init":
-        # Keep the leading `--lang` tokens so `init`'s parser still validates
-        # their values instead of silently accepting an unknown language.
-        return _run_init([*argv[:lead], *argv[lead + 1:]], lang)
+    if lead < len(argv) and argv[lead] in ("init", "info"):
+        rest = [*argv[:lead], *argv[lead + 1:]]
+        return _run_init(rest, lang) if argv[lead] == "init" else _run_info(rest, lang)
     parser = build_parser(lang)
     parsed = parser.parse_args(argv)
     configure_logging("DEBUG" if parsed.verbose else "INFO", force=True)
@@ -460,10 +444,6 @@ def main(args: list[str] | None = None) -> int:
         # 而不是 argparse 的 usage 加一句 "the following arguments are required"。
         print(t("cli.brief", lang, version=__version__), file=sys.stderr)
         return EXIT_USAGE
-    if parsed.validate_only and parsed.no_check:
-        print(t("cli.validate_only_conflict", lang), file=sys.stderr)
-        return EXIT_USAGE
-
     options = ExportOptions(
         input_path=parsed.input,
         output_path=parsed.output,
@@ -472,7 +452,6 @@ def main(args: list[str] | None = None) -> int:
         base_template=parsed.base_template,
         cover_sections=parsed.cover_sections,
         keep_until=parsed.keep_until,
-        check_md=not parsed.no_check,
         make_pdf=parsed.pdf,
         # `_message_lang` 已经按稿件判好（读不到稿件时兜底中文）。把它传下去，
         # 「文件不存在 / 无法解码」这类**读稿前**的错误才不会在中文终端里说英文。
