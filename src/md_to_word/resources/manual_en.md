@@ -20,10 +20,10 @@ One export combines **three input layers** (the third is optional):
 | **2. Styles & page setup** | Format `*.txt` (without `-f`, only a `format.txt` beside the manuscript is picked up; else a built-in preset) | Page geometry (`Paper`, `Margins`, `Gutter`, `Mirror Margins`), language/punctuation (`Proofing Language`, `Punctuation Compression`), header/footer content (`{page}`, `{total-pages}`, `{style-title:Heading 1}`), and **style-level** typography (fonts, sizes, paragraph `color#RRGGBB`, spacing, indents, tables). |
 | **3. Front-matter base** *(optional)* | `--base-template base.docx` | Preserves an existing institutional/publisher `.docx` cover, logos, and declarations verbatim in leading sections (`--keep-until` / `--cover-sections`). The base supplies front sections, theme and default font; document-wide settings must match the format. |
 
-Rule of thumb: **write span-level tweaks (bolding two words, subscript) in `.md`; write paragraph/page rules (fonts, style-level colour, gutter, mirror margins, punctuation compression) in `format.txt`; preserve complex graphical covers via `--base-template`; use pipe tables by default and replace the whole table with the strict HTML table syntax below only when cells must be merged; leave inline per-word colour, multi-column layouts and floating wrapped figures to Word or a template.**
+Rule of thumb: **write span-level tweaks (bolding two words, subscript) in `.md`; write paragraph/page rules (fonts, style-level colour, gutter, mirror margins, punctuation compression) in `format.txt`; preserve complex graphical covers via `--base-template`; use pipe tables by default and see “Figures, tables and captions” when cells must be merged; leave inline per-word colour, multi-column layouts and floating wrapped figures to Word or a template.**
 
 This manual has two layers: the **common path** is five chapters that take you to a finished
-export; the **reference** half is looked up when needed, not read through. Long-tail problems
+export; the **reference and task topics** are consulted when the task touches them, not read through. Long-tail problems
 are named by pre-flight and export errors (with a line number and the expected form), so the
 manual does not list them one by one.
 
@@ -203,6 +203,11 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
   Appendices take no chapter number.
 - An unnumbered equation is simply `$$…$$`: it gets no number and consumes none. Writing a label
   without referring to it is allowed; the number still appears.
+- **Equation paragraphs inherit the body style's space before/after**: set `space-before` /
+  `space-after` on `Body-Text:` and equations follow. When the body uses fixed line spacing
+  (`line-spacing 20pt`), equation paragraphs switch to the same value as minimum spacing so a tall
+  equation can expand instead of colliding with surrounding text; single/multiple spacing adds no
+  direct formatting.
 - Spacing commands `~` `\,` `\:` `\;` `\quad` `\qquad` are preserved (`~` and `\ ` are
   non-breaking spaces); a plain space in math mode is not typeset, as in LaTeX.
 - **Multi-line equations** use the `cases`, `matrix` or `split` environment (`aligned` is treated as
@@ -225,6 +230,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - A caption is a **separate paragraph**, not a field attached to the table or image; a leading
   `%%` is the only styling entry point. A caption and its table/figure are kept on the same page
   automatically, whatever the caption style declares (Word only has that one direction).
+- A table note goes on the line after the table. Export tries to keep the last row and the note on one page, but Word may still push the note to the next page when a long table exactly fills a page; check it in Word before delivery.
 - The image line describes the image itself only: the square brackets hold the accessible
   alternative text, and `{width=…}` is clamped to the text block (an over-wide value is clamped to
   the text-block width and reported as a reminder). Width may be absolute (`cm` / `mm` / `in` /
@@ -249,7 +255,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - Tables need leading and trailing pipes (`| a | b |`); a table without outer borders is not
   recognised.
 
-**Merged cells (less common, supported directly)**: keep using pipe tables normally. When a table genuinely needs horizontal or vertical spans, replace the **whole table** with this strict HTML table syntax. It still runs through the same `md-to-word` command, with no flag and no second file. Captions and table notes stay outside the table.
+**Merged cells**: keep using pipe tables normally. When a table genuinely needs horizontal or vertical spans, replace the **whole table** with this strict HTML table syntax. It still runs through the same `md-to-word` command, with no flag and no second file. Captions and table notes stay outside the table.
 
 ```markdown
 <table>
@@ -265,10 +271,10 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 ```
 
 - Only `table`, `thead`, `tbody`, `tr`, `th`, `td` and `br` are accepted. Only `th` / `td` may carry `rowspan` or `colspan`, with integers from 1 to 256; tables are capped at 4096 rows and 256 columns. `style`, `class`, `align`, `width`, colours, CSS, scripts and every other tag are errors rather than silently ignored attributes.
-- Cells keep ordinary inline Markdown (bold, math, links, citations and so on); `<br>` inserts a line break inside a cell. Paragraphs, lists, images and nested tables are not allowed inside a cell.
+- Cells keep ordinary inline Markdown (bold, math, links, citations and so on); `<br>` inserts a line break inside a cell. Paragraphs, lists, images and nested tables are not allowed inside a cell. Write a literal `<` as `&lt;`, including in math and inline code; HTML entities such as `&amp;` decode to characters.
 - `thead` may contain multiple rows and only `th`; `tbody` contains `td`. Without `thead`, leading all-`th` rows are the header. Header rows must precede data rows, and a vertical span cannot cross the header/data boundary.
 - Every logical grid slot must be covered by exactly one cell. Missing cells, overlap and out-of-range spans fail with a line number. A multi-row header repeats on later pages when the format declares `repeat-header`.
-- Appearance still comes from the format file's `Table:`, `Table Header:` and `Compact:` rows, and merged anchor cells inherit the `Table:` row's `valign` setting (`center` / `top` / `bottom`). This syntax expresses structure only; diagonal headers, shading, arbitrary column widths and per-cell fonts are outside it.
+- HTML expresses table structure only; appearance comes from `format.txt`. Put whole-table alignment, borders, cell vertical alignment, padding, space after and no-row-split in the `Table:` row (for example `valign-bottom`, `no-row-split`), header formatting in `Table Header:`, and body-cell paragraphs in `Compact:`. Merged anchor cells inherit the `Table:` row's `valign` setting (`center` / `top` / `bottom`). Vertical span groups of up to 12 rows are kept together on one page when possible; longer groups may split across pages. Do not put `class`, `style`, `align` or `width` on table tags. Diagonal headers, shading, arbitrary column widths and per-cell fonts remain Word or template work.
 
 ### 2.5 Block markers
 
@@ -301,6 +307,7 @@ declared stops the export and lists the declared ones.
 - `\newpage` / `\pagebreak` / `\clearpage` have no effect in docx.
 - The TOC uses a **field**, not a static list: page numbers must be computed by Word. It updates
   once when the document is opened; **to be fully accurate press F9 once more**.
+- `{{< toc >}}` inserts only the TOC field and does not create a visible heading. For a “Contents” heading, write `%% TOC-Heading Contents` on a line before it, usually with `{{< pagebreak >}}`.
 - Entries come from the **outline level**: `#` headings have one natively (opt a single heading out
   by appending `{.unlisted}` or `{不入目录}`); non-heading section-title styles use `join-toc` /
   `no-toc` (not valid on body styles or `Heading-1–6`).
@@ -331,7 +338,7 @@ declared stops the export and lists the declared ones.
   `VerbatimChar`; its font is fixed in the base template as Consolas/宋体 and is **not in the
   format file** — change that character style in Word to alter it.
 - **HTML comments**: `<!-- … -->` is removed before export and never reaches Word; comments
-  inside code blocks are kept verbatim. Apart from the strict table subset above, HTML tags themselves are not supported; HTML entities such
+  inside code blocks are kept verbatim. Apart from the strict HTML table syntax above, HTML tags themselves are not supported; HTML entities such
   as `&amp;` are decoded to characters.
 - **Footnotes**: write `[^1]` in the body plus `[^1]: the note text`; **nothing has to be declared
   in the format file** (without it the style is inferred from the body: same font and
@@ -406,7 +413,7 @@ csl: apa.csl
 These do not raise an error on their own; they would print the raw syntax into Word unchanged, so
 the pre-flight check always stops them and gives an alternative:
 
-HTML tags outside the strict table subset and `<https://…>` autolinks, horizontal rules `---`, setext (`====`) headings,
+HTML tags outside the strict HTML table syntax and `<https://…>` autolinks, horizontal rules `---`, setext (`====`) headings,
 definition lists, task checkboxes `- [ ]`, tables without leading and trailing pipes, a block quote
 inside a block quote, full-width `％％`, four-space indented code blocks, inline maths spanning two lines, a second paragraph in a list item (blank line +
 indentation), a fenced code block directly after a list item's text (no blank line), a heading with no space after `#`, a heading with only `#` and no text, properties
@@ -448,7 +455,7 @@ not accepted in `format.txt`** (write `Paper: A4` / `Proofing Language: zh-TW` o
 this table is an error with its line number** — parsing consumes whole words, so an unrecognised word
 is reported: it is neither silently dropped nor misread by another rule.
 
-| Property | Canonical spelling | Example | Wrong spelling (reported as an error) |
+| Property | Canonical spelling | Example | Wrong spelling or note |
 |:--|:--|:--|:--|
 | Font | `<CJK font>/<Latin font>`, or a single font | `SimSun/Times New Roman` | — |
 | Font size | `<number>pt`, or a Chinese size name | `12pt`, `小四`, `三号` | `12` (no unit), `12lb`, `12磅` |
@@ -564,7 +571,8 @@ show the full spelling in context.
 There are no synonyms in either language: any name outside the lists above is an error.
 - Every property and style name also has a Chinese canonical spelling, so the two vocabularies can
   be mixed (`正文：宋体/Times New Roman 小四 行距1.5倍`). Negations must keep the hyphen:
-  `not-bold`, `not-italic`. Error messages follow the language of the input.
+  `not-bold`, `not-italic`. Error messages follow the message language `--lang` (`auto` uses the
+  input language); it does not change `doc_lang`.
 - **Always required**: `Title`, `Heading-1`, `Body-Text`, `First-Paragraph`, `Normal`.
 - **Required when used**: `Heading-2`–`Heading-6` by the actual heading depth; tables →
   `Table` + `Table Header` + `Compact`; figures → `Figure` + `Image-Caption`; TOC →
@@ -572,6 +580,8 @@ There are no synonyms in either language: any name outside the lists above is an
   `Abstract-Title` + `Abstract`; references → `References-Title` + `Bibliography` (when using
   `.bib`); block quotes → `Block-Text`; `Header Content` requires `Header` (same for the footer,
   including section-level `… Header Content` rows).
+- `Table` and `Table Header` are table-configuration rows, not paragraph-style names; their
+  syntax is in the vocabulary section above. The style list above contains paragraph and character styles.
 - **Linked requiredness**: `join-toc` / `no-toc` is required on declared `Abstract-Title` /
   `References-Title` **only when TOC styles are declared**; `join-header` / `no-header` is
   required on them **only when headers use `{style-title:Heading ...}`**. Plain documents that use
@@ -658,7 +668,10 @@ The style template is generated fresh on every export; styles come from the form
 - Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` with line-numbered errors. Add `--json` for CI or agents.
 - A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
 - Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, content build identity, format hash (plus the public preset id when applicable), document language, and — when available — the Git commit id and whether every build input was captured by it. Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never written. `--blind-review` omits the entire Git block.
+- `build_id` hashes the actual manuscript, format, bibliography/CSL, assets, base template and relevant options: it is stable for the same inputs and options, excludes export time and final ZIP bytes, and is not a signature. `info --json` exposes both `vcs.dirty` and the positive `vcs.inputs_captured`. `info` prints the inspected file's path in the terminal, but never embeds paths in the document; a public repository's commit id can still be looked up, so use `--blind-review` when repository linkage itself must not travel.
 - An exported file is a snapshot of one build and is not a migration target for older versions. When requirements change, edit the Markdown or format and re-export. `info` reads only the current record format and gives a generic re-export message when a record is missing, damaged or non-conforming.
+
+The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
 
 A `.docx` supplied by an institution, university or journal has two ways:
 
@@ -689,9 +702,7 @@ Extraction limits (listed at the end of the draft):
 | **Blocking** | A silent error you cannot see afterwards | Lost characters (a table row with the wrong column count), degradation to literal text (`\tag{}`, undefined cross-references), formatting that never takes effect (a style name missing from the template, a table style missing from the format file), an abstract or keywords written in YAML, a caption written into the image's square brackets |
 | **Reminder** | Visible, just non-compliant | An over-wide image (it gets clamped), a caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
 
-Reminders do not block export. `--no-check` exists only for debugging the tool; do not use it for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`. Diagnostics follow the manuscript's language; the bracketed category tag is stable.
-
-The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
+Reminders do not block export. `--no-check` exists only for debugging the tool; do not use it for delivery. Reminders are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`. Diagnostics follow the message language `--lang` (`auto` uses the manuscript language; explicit `zh`/`en` overrides it); the bracketed category tag is stable.
 
 ### 5.3 Check with your own eyes before delivery
 
@@ -704,13 +715,6 @@ md-to-word manuscript.md -o out.docx --pdf
 ```
 
 Check four places: first page / widest table page / equation-heavy page / references page.
-
-### 5.4 Theses
-
-Cover, front matter, section and page numbering, chapter-based equation numbers and double-ruled
-chapter headers are collected in the thesis chapter. The `--base-template` path is described there too.
-
----
 
 ## 6. Capability limits
 
@@ -835,8 +839,7 @@ machines.
 | Other | `iso690-author-date-en.csl`, `iso690-numeric-en.csl` |
 
 If a journal is missing from the list, download its CSL from <https://www.zotero.org/styles> and
-point `csl:` at it; it is normalised automatically on export. Every bundled style is rendered by a
-test, so what you get is not "downloaded but unusable".
+point `csl:` at it; it is normalised automatically on export.
 
 **The three CSL disambiguation methods are implemented here** (the citation engine has none of
 them): initials for same-surname first authors (`(D. Zhang et al., 2024)`), extra names when a first
@@ -895,7 +898,7 @@ md-to-word manuscript.md -f format.txt --base-template base.docx --keep-until "a
 - `Mirror Margins`, `Punctuation Compression`, odd/even headers and Word compatibility mode must match the base, otherwise the export is refused. For a compatibility mismatch, use Word File > Info > Convert (a normal save does not upgrade), then re-check the cut point.
 - Front matter is preserved node-for-node, but body pagination can differ from a standalone export; front-matter pages are verified on a Word machine, the body still needs a look in Word.
 - No file is produced unless it verifies. The structural check runs everywhere; the layout check needs Word. Comments or tracked changes in the base skip layout verification and ask for a manual check. The cut point and any fields/macro buttons need a manual check.
-- Blind submission: `--blind-review` strips `docProps/` author, company, custom properties, thumbnail, comments and revision authors. It does not anonymise text: names in the body, cover and headers must be handled separately.
+- Blind submission: `--blind-review` strips `docProps/` author, company, custom properties, thumbnail, comments and revision authors. It does not anonymise text: names in the body, cover and headers must be handled separately. It applies only during export and cannot directly rewrite an existing `.docx`; re-export from Markdown, using the existing file as `--base-template` when its front matter is needed.
 
 ### 9.4 Sections and page numbers
 
@@ -904,15 +907,28 @@ name's look. So "front matter in lower-case Roman" is declared as `front page-nu
 start 1` (`front header: none`, `front footer: {page}`), and the manuscript writes
 `{{< section body >}}` after the contents, before chapter one.
 
+```
+# schema: 1
+Section: cover
+cover footer: none
+Section: front
+front page-number: lowerRoman start 1
+front footer: {page}
+```
+
 - `zh-academic`, `zh-thesis` and `zh-tw-academic` declare 封面 / 前置 / 正文 / 附录 for you; in your own format file, name the
   sections as you like (`front`, `body`, `appendix`) and declare each with a `Section:` row.
+- When the cover is its own section, write `{{< section cover >}}` at the very start, then
+  `{{< section front >}}` after the cover and give `front` no header. A marker at the very start only
+  names the first section and adds no blank page; use the built-in `zh-thesis` names `封面` / `前置`
+  there if you have not declared `cover` / `front` in your own format file.
 - A marker at the very start names the first section without adding a blank page.
 - A section break already starts a new page: **do not add a `{{< pagebreak >}}` after it**, or you
   get one extra page (the pre-check warns).
 
 ### 9.5 Numbering equations by chapter and by appendix
 
-- By chapter: `crossref: chapters: true` in the YAML; an equation before the first level-1 heading is rejected by preflight. The chapter number comes from the enclosing
+- By chapter: in YAML write `crossref:` and, on the next line, indent `chapters: true` (the single-line form `crossref: chapters: true` is invalid YAML); an equation before the first level-1 heading is rejected by preflight. The chapter number comes from the enclosing
   level-1 heading, never from digits typed into the heading.
 - Appendices: a level-1 heading such as `# Appendix A Data` is treated as an appendix chapter; `{c}`
   takes `A`, and numbering restarts at 1 inside it. Appendices do not consume chapter numbers.

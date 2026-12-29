@@ -15,8 +15,8 @@ script.
 install it with `pip install md-to-word-docx`. This file gives the order of work. The facts live in
 the manual: `md-to-word --contract` prints its path, the built-in preset paths and a one-screen
 summary; `--contract --json` returns the same facts as one object. A spelling outside the closed
-vocabulary is a hard error with a line number, so read the manual rather than guess. An identical
-copy of this file ships as `guide.md` (`md-to-word --guide --lang en`). Without `--lang en`,
+vocabulary is a hard error with a line number, so read the manual rather than guess. This guide
+is available from the CLI as `md-to-word --guide --lang en`. Without `--lang en`,
 `--guide` prints the shorter Chinese quickstart.
 
 ## 1. The work, in order
@@ -63,8 +63,9 @@ the manual through `--contract`. The stable shape is:
 - Inline emphasis, super/subscript, code and links stay in Markdown.
 - Equations, cross-references, figures, tables, captions, lists, block quotes and block markers
   use the manual's exact syntax.
+- `{{< toc >}}` inserts only the TOC field; add `%% TOC-Heading Contents` before it when a visible contents heading is wanted.
 - Pipe tables are the normal table form. If a table genuinely needs merged cells, replace that
-  whole table with the strict HTML table form (`rowspan` / `colspan`; `md-to-word --contract`
+  whole table with the strict HTML table syntax (`rowspan` / `colspan`; `md-to-word --contract`
   prints a minimal example); do not invent merge markers or add CSS, styling attributes or other
   HTML.
 - Citations use `[@key]` or `@key` and require `bibliography:`. `csl:` selects a style; without it,
@@ -109,8 +110,9 @@ it. Add `--pdf` on macOS with Word to expand fields and spot-check the result. A
 result must be read programmatically: branch on stable keys and diagnostic codes, never on prose.
 
 `--validate-only` runs the same pre-flight and a full trial export in a temporary directory without
-writing the target `.docx`. `--blind-review` strips identifying document metadata, not names in the
-body, cover or headers. The manual gives the full flag and output contract.
+writing the target `.docx`. `--blind-review` strips identifying document metadata at export time,
+not names in the body, cover or headers; it cannot directly rewrite an existing `.docx`. The manual
+gives the full flag and output contract.
 
 Every normal export embeds a fixed allowlist of export information: tool version, export time,
 build identity, format hash (and preset id when applicable), document language, and — when the
@@ -127,7 +129,7 @@ Two gate levels:
 
 Exit codes: `0` every gate passed; `1` manuscript, gate or dependency problem; `2` a usage error
 (bad flags or a missing argument); `3` the `.docx` was written but the optional `--pdf` proof was
-skipped. Messages follow the manuscript's language.
+skipped. Messages follow `--lang` (`auto` uses the manuscript language).
 
 ## 5. Verify before delivery
 
