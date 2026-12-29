@@ -25,6 +25,8 @@ from md_to_word.template.core import (
 from md_to_word.utils.pdf_figure import PdfFigureError, is_pdf, rasterize
 from md_to_word.writer._common import UnsupportedFeature, _ALIGN
 
+_MAX_KEEP_SPAN_GROUP_ROWS = 12
+
 
 class TableFigureMixin:
     """表格与图片的块写出、分页约束和版心钳制。"""
@@ -123,6 +125,7 @@ class TableFigureMixin:
             self._apply_column_widths(table, block)
         if len(block.header) > 1:
             self._apply_multi_header_border(table, block)
+        self._keep_vertical_span_groups(table, block)
         self._table_gap_pending = self.table_space_after > 0
 
     def _keep_table_with_note(self) -> None:
@@ -211,6 +214,25 @@ class TableFigureMixin:
             if trPr.find(qn("w:tblHeader")) is None:
                 el = trPr.makeelement(qn("w:tblHeader"), {})
                 trPr.append(el)
+
+    def _keep_vertical_span_groups(self, table, block: Table) -> None:
+        """让常规长度的纵向合并组尽量落在同一页。
+
+        Word 的 `cantSplit` 只保护单行，不保护跨行合并组。给组内非末行的段落加
+        `keepNext` 后，Word 会把该组作为一个分页单元；超过 12 行的超长组不强制，
+        否则会把远超一页的内容挤在一起并制造空白页。
+        """
+        body_start = len(block.header)
+        logical_rows = [*block.header, *block.rows]
+        for r in range(body_start, len(logical_rows)):
+            for anchor in logical_rows[r]:
+                if anchor is None or anchor.rowspan <= 1:
+                    continue
+                if anchor.rowspan > _MAX_KEEP_SPAN_GROUP_ROWS:
+                    continue
+                for rr in range(r, r + anchor.rowspan - 1):
+                    for p in table.rows[rr]._tr.iter(qn("w:p")):
+                        ensure_ordered_child(p.get_or_add_pPr(), "keepNext", _PPR_ORDER)
 
     @staticmethod
     def _table_vertical_alignment(table_style) -> str | None:

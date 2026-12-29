@@ -32,7 +32,9 @@ from md_to_word.model.numbering import appendix_label, chapter_number_in_title
 from md_to_word.model.reader import (
     MarkdownError, inline_residue, parse_inlines, read_markdown,
 )
-from md_to_word.model.html_table import scan_html_table_blocks, starts_html_table
+from md_to_word.model.html_table import (
+    ends_html_table, scan_html_table_blocks, starts_html_table,
+)
 from md_to_word.spec.constants import (
     ROW_NAME_EN, STYLE_EN, YAML_KEYS, page_size_cm,
 )
@@ -162,7 +164,8 @@ def caption_adjacency_issues(md_text: str, lang: str = "zh") -> list[tuple[int, 
             (s.startswith("|") and s.endswith("|"))
             or s.startswith("|---")
             or starts_html_table(s)
-            or bool(re.fullmatch(r"</table\s*>", s, re.IGNORECASE))
+            # 表尾可以和最后一行写在一起（如 `</tr></table>`），不能只看独占一行的收尾。
+            or (s.startswith("<") and ends_html_table(s))
         )
 
     def is_image_entity(line: str) -> bool:

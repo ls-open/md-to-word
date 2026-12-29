@@ -193,6 +193,8 @@ def validate_export_info(raw: Any) -> dict[str, Any]:
             raise ExportInfoError("info.invalid_metadata")
         if not isinstance(dirty, bool):
             raise ExportInfoError("info.invalid_metadata")
+        if commit is None and not dirty:
+            raise ExportInfoError("info.invalid_metadata")
         clean_vcs = {"type": "git", "commit": commit, "dirty": dirty}
 
     return {

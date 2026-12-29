@@ -190,7 +190,8 @@ def unknown_shortcode_issues(text: str) -> list:
     if not text:
         return []
     issues = []
-    masked = mask_code_fences(mask_html_table_blocks(text, keep_cell_text=False))
+    # 表格结构标签不是正文，但单元格内容仍要参与短代码检查；这和管道表一致。
+    masked = mask_code_fences(mask_html_table_blocks(text, keep_cell_text=True))
     for i, line in enumerate(masked.split("\n")):
         for m in _SHORTCODE_RE.finditer(_strip_inline_code(line)):
             if m.group(1) not in _SHORTCODE_MARKERS:
@@ -202,7 +203,7 @@ def block_marker_issues(text: str, lang: str = "zh") -> list:
     """块级标记写法问题 → [(行号, 说明)]；空列表 = 全部规范。"""
     if not text:
         return []
-    lines = mask_code_fences(mask_html_table_blocks(text, keep_cell_text=False)).split("\n")
+    lines = mask_code_fences(mask_html_table_blocks(text, keep_cell_text=True)).split("\n")
     issues: list[tuple[int, str]] = []
 
     def after_glued(i: int) -> bool:

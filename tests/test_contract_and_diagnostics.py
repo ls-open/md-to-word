@@ -51,6 +51,17 @@ def test_contract_payload_comes_from_real_files() -> None:
     assert set(payload["tables"]["html"]["cell_attributes"]) == {"rowspan", "colspan"}
     assert '<th rowspan="2">' in payload["tables"]["html"]["example"]
     assert "Metric" in contract_payload("en")["tables"]["html"]["example"]
+    from md_to_word.spec.parser import parse_format
+
+    assert payload["tables"]["format"]["owner"] == "format.txt"
+    zh_table = "# schema: 1\n" + payload["tables"]["format"]["example"]
+    en_table = "# schema: 1\n" + contract_payload("en")["tables"]["format"]["example"]
+    assert parse_format(zh_table).table["valign"] == "bottom"
+    assert parse_format(en_table).table["no_row_split"]
+    zh_header = "# schema: 1\n" + payload["tables"]["format"]["header_example"]
+    en_header = "# schema: 1\n" + contract_payload("en")["tables"]["format"]["header_example"]
+    assert parse_format(zh_header).table_header["repeat_header"]
+    assert parse_format(en_header).table_header["repeat_header"]
 
     from md_to_word.spec.constants import STYLE_CANONICAL, STYLE_MAP
 

@@ -43,6 +43,16 @@ FORMAT_FRAGMENTS = [
     "装订线：1cm", "页眉距边界：1.5cm",
 ]
 
+HTML_TABLE_FRAGMENTS = [
+    "<table>", "</table>", "<thead>", "</thead>", "<tbody>", "</tbody>",
+    "<tr>", "</tr>", "<th>A</th>", "<td>1</td>",
+    '<td rowspan="2">x</td>', '<td colspan="2">y</td>', "<td><br>z</td>",
+    '<td style="x">q</td>', "<td>$x<y$</td>", "<td>{{< pagebreak >}}</td>",
+    "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>",
+    "%% 表格题注 表 1 测试", "%% 表注 注：测试", "| A | B |", "|---|---|",
+    "正文", "# 标题", "",
+]
+
 
 def _texts(fragments: list[str], seed: int, count: int) -> list[str]:
     rnd = random.Random(seed)
@@ -73,4 +83,30 @@ def test_preflight_only_returns_a_report(tmp_path: Path) -> None:
     for text in _texts(MARKDOWN_FRAGMENTS, seed=42, count=40):
         manuscript.write_text(text, encoding="utf-8")
         report = validate_manuscript(manuscript, lang="zh")  # 不许抛出任何异常
+        assert isinstance(report.valid, bool)
+
+
+def test_html_table_fragments_only_raise_contract_errors() -> None:
+    rnd = random.Random(20261229)
+    for _ in range(500):
+        text = "\n".join(
+            rnd.choice(HTML_TABLE_FRAGMENTS) for _ in range(rnd.randint(1, 24))
+        )
+        try:
+            read_markdown(text)
+        except MarkdownError:
+            pass
+
+
+def test_html_table_fragments_never_break_preflight(tmp_path: Path) -> None:
+    manuscript = tmp_path / "fragments.md"
+    rnd = random.Random(9704)
+    for _ in range(80):
+        manuscript.write_text(
+            "\n".join(
+                rnd.choice(HTML_TABLE_FRAGMENTS) for _ in range(rnd.randint(1, 24))
+            ),
+            encoding="utf-8",
+        )
+        report = validate_manuscript(manuscript, lang="zh")
         assert isinstance(report.valid, bool)

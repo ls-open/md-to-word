@@ -144,6 +144,7 @@ def test_git_clean_state_is_scoped_to_build_inputs(git_repo: Path) -> None:
     ))
     assert clean.ok, clean.errors
     assert read_export_info(clean_out)["vcs"]["dirty"] is False
+    assert not any(d.code == "pipeline.git_inputs_incomplete" for d in clean.diagnostics)
 
     manuscript.write_text(manuscript.read_text(encoding="utf-8") + "\n改了一句。\n", encoding="utf-8")
     dirty_out = git_repo / "dirty.docx"
@@ -153,6 +154,8 @@ def test_git_clean_state_is_scoped_to_build_inputs(git_repo: Path) -> None:
     ))
     assert dirty.ok, dirty.errors
     assert read_export_info(dirty_out)["vcs"]["dirty"] is True
+    assert any(d.code == "pipeline.git_inputs_incomplete" for d in dirty.diagnostics)
+    assert any("当前提交未包含全部导出输入" in w for w in dirty.warnings)
 
 
 def test_git_context_marks_external_user_inputs_as_unattested(git_repo: Path) -> None:
@@ -296,6 +299,7 @@ def test_a_repository_without_commits_records_no_fake_hash(git_repo: Path) -> No
     assert read_export_info(out)["vcs"] == {
         "type": "git", "commit": None, "dirty": True,
     }
+    assert any(d.code == "pipeline.git_no_commit" for d in result.diagnostics)
 
 
 def test_blind_review_does_not_embed_git_context(git_repo: Path) -> None:
@@ -331,6 +335,33 @@ def test_info_cli_reads_embedded_record_as_json(tmp_path: Path, capsys) -> None:
     assert payload["exported_at"] == FIXED_TIME
     assert payload["format"]["id"] == "zh-academic"
     assert payload["file_sha256"].startswith("sha256:")
+
+
+def test_info_json_exposes_positive_input_capture_state(git_repo: Path, capsys) -> None:
+    manuscript = _manuscript(git_repo, "paper.md")
+    _git(git_repo, "add", "paper.md")
+    _git(git_repo, "commit", "-q", "-m", "initial")
+
+    clean_out = git_repo / "clean.docx"
+    clean = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=clean_out, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert clean.ok, clean.errors
+    assert cli_main(["info", str(clean_out), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["vcs"]["inputs_captured"] is True
+
+    manuscript.write_text(manuscript.read_text(encoding="utf-8") + "\n未提交。\n", encoding="utf-8")
+    dirty_out = git_repo / "dirty.docx"
+    dirty = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=dirty_out, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert dirty.ok, dirty.errors
+    assert cli_main(["info", str(dirty_out), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["vcs"]["dirty"] is True
+    assert payload["vcs"]["inputs_captured"] is False
 
 
 def test_info_rejects_an_external_docx(tmp_path: Path, capsys) -> None:
@@ -443,6 +474,17 @@ def test_export_record_is_a_closed_current_schema(tmp_path: Path) -> None:
     with pytest.raises(ExportInfoError) as exc:
         read_export_info(future)
     assert exc.value.code == "info.unsupported_schema"
+
+    impossible_vcs = variant(
+        "impossible-vcs.docx",
+        lambda text: text.replace(
+            '"vcs":null',
+            '"vcs":{"type":"git","commit":null,"dirty":false}',
+        ),
+    )
+    with pytest.raises(ExportInfoError) as exc:
+        read_export_info(impossible_vcs)
+    assert exc.value.code == "info.invalid_metadata"
 
 
 def test_info_rejects_a_plain_zip_with_a_forged_record(tmp_path: Path) -> None:

@@ -35,12 +35,14 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "cli.epilog": (
         "退出码: 0=成功 / 1=稿件或门禁问题 / 2=参数用法错误 / 3=docx 已生成但 PDF 未渲染\n"
         "快速起步：`md-to-word init` 生成一份格式声明与样例稿件；\n"
-        "表格：普通表用 Markdown 管道表；需要合并单元格时运行 `md-to-word --contract` 查看当前写法；\n"
+        "表格：普通表用 Markdown 管道表；需要合并单元格时，整表改用严格 HTML 表格语法，"
+        "运行 `md-to-word --contract` 可看示例；\n"
         "查看导出 Word 的构建信息：`md-to-word info 稿件.docx`；\n"
         "第一次用先过一遍 `md-to-word --guide`（流程、门禁、边界）。",
         "Exit codes: 0=ok / 1=manuscript or gate failure / 2=usage error / 3=docx written, PDF skipped\n"
         "To start quickly: `md-to-word init` writes a format file and a sample manuscript;\n"
-        "Tables: use Markdown pipes normally; for merged cells run `md-to-word --contract`;\n"
+        "Tables: use Markdown pipes normally; for merged cells replace the whole table with strict "
+        "HTML table syntax (`md-to-word --contract` prints an example);\n"
         "Inspect an exported DOCX: `md-to-word info paper.docx`;\n"
         "read `md-to-word --guide` once (workflow, gates, boundaries).",
     ),
@@ -259,8 +261,23 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "default citation style, cross-reference prefixes and equation numbering follow {fmt}.",
     ),
     "pipeline.preset_auto": (
-        "未指定格式文件，按语种用内置预设 {name}（仅预览；交付请用 -f）。",
-        "No format file given; using the {name} preset (preview only; pass -f for delivery).",
+        "未指定格式文件，按语种采用内置预设 {name}；要定制或固定格式，请复制为稿件旁的 format.txt 或用 -f 指定。",
+        "No format file given; using the built-in {name} preset. To customize or pin the format, "
+        "copy it to format.txt beside the manuscript or pass -f.",
+    ),
+    "pipeline.git_inputs_incomplete": (
+        "Git 版本记录：当前提交未包含全部导出输入。成品仍会生成，但无法仅凭该提交完整重建；"
+        "提交相关稿件、格式与资源后再导出，可得到完整可追溯的版本。",
+        "Git provenance: the current commit does not contain every build input. The document is "
+        "still written, but that commit cannot fully reconstruct it. Commit all build inputs and "
+        "move external inputs into the repository before exporting a fully traceable version.",
+    ),
+    "pipeline.git_no_commit": (
+        "Git 版本记录：稿件位于 Git 仓库中，但仓库还没有提交。成品仍会生成，版本记录只标记为未纳入提交；"
+        "完成首次提交后再导出可得到可追溯的版本。",
+        "Git provenance: the manuscript is in a Git repository, but the repository has no commit "
+        "yet. The document is still written and marked as not captured by a commit; commit first "
+        "for a traceable export.",
     ),
     "pipeline.txt_named": (
         "格式文件：同目录的 format.txt（换一份用 -f）。",
@@ -388,8 +405,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Line {line}: this table row has {actual} cells but the header has {expect}; fix the column count before export",
     ),
     "reader.html_table.attr": (
-        "第 {line} 行：`<{tag}>` 不接受属性 `{name}`；允许的属性只有 {allowed}",
-        "Line {line}: `<{tag}>` does not accept attribute `{name}`; allowed attributes: {allowed}",
+        "第 {line} 行：`<{tag}>` 使用了不允许的属性 {names}；`th` / `td` 只允许 {allowed}。"
+        "HTML 只表达表格结构，外观请在 format.txt 的“表格：”行设置（如 单元格垂直底端、行不跨页）",
+        "Line {line}: `<{tag}>` uses disallowed attributes {names}; `th` / `td` accept only {allowed}. "
+        "HTML expresses structure only; set appearance in the format file's `Table:` row "
+        "(for example `valign-bottom`, `no-row-split`)",
+    ),
+    "reader.html_table.attr_duplicate": (
+        "第 {line} 行：`<{tag}>` 重复写了属性 {names}；每个属性只能写一次",
+        "Line {line}: repeated attributes on `<{tag}>`: {names}; write each attribute once",
     ),
     "reader.html_table.no_attr": (
         "第 {line} 行：`<{tag}>` 不接受属性 `{name}`；这个标签必须直接写 `<{tag}>`",
@@ -404,8 +428,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Line {line}: {name}={value} on `<{tag}>` exceeds the limit of {limit}",
     ),
     "reader.html_table.tag": (
-        "第 {line} 行：严格 HTML 表格语法不支持 `<{tag}>`；只允许 {allowed}",
-        "Line {line}: the strict HTML table syntax does not support `<{tag}>`; allowed tags: {allowed}",
+        "第 {line} 行：严格 HTML 表格语法不支持 `<{tag}>`；只允许 {allowed}。"
+        "若 `<` 是公式、代码或普通文字的一部分，请写成 `&lt;`",
+        "Line {line}: the strict HTML table syntax does not support `<{tag}>`; allowed tags: {allowed}. "
+        "If `<` is literal text in math, code or prose, write it as `&lt;`",
     ),
     "reader.html_table.content_after": (
         "第 {line} 行：`</table>` 后还有非空白内容；表格块必须独立，前后只留空行",
@@ -902,6 +928,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "template.example.table": (
         "表格：居中 三线表 线宽上1磅 线宽底1磅 线宽表头下0.25磅 单元格垂直居中",
         "Table: center three-line border-top 1pt border-bottom 1pt border-header 0.25pt valign-center",
+    ),
+    "contract.table.format": (
+        "表格：居中 三线表 单元格垂直底端 行不跨页",
+        "Table: center three-line valign-bottom no-row-split",
+    ),
+    "contract.table.header_format": (
+        "表头：宋体/Times New Roman 五号 加粗 不倾斜 居中 行距1.0倍 段前0磅 段后0磅 首行缩进0字符 跨页重复",
+        "Table Header: Times New Roman 10.5pt bold not-italic center line-spacing 1.0 "
+        "space-before 0pt space-after 0pt indent 0 repeat-header",
     ),
     "template.example.table_header": (
         "表头：宋体/Times New Roman 五号 加粗 不倾斜 居中 行距1.0倍 段前0磅 段后0磅 首行缩进0字符",

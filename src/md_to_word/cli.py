@@ -80,6 +80,7 @@ def contract_cheatsheet(lang: str = "zh") -> str:
         f"  {name:<15} {resolve_preset_path(name)}" for name in names
     )
     if lang == "en":
+        table_format = t("contract.table.format", lang)
         return f"""A manuscript = plain Markdown + three conventions
 ===============================================
 
@@ -94,10 +95,14 @@ def contract_cheatsheet(lang: str = "zh") -> str:
    Citations are `[@key]`, with `bibliography: refs.bib` and `csl: apa.csl` in the YAML.
 
 Ordinary tables use Markdown pipes. Only when cells must be merged, replace that whole table with
-this strict HTML table form (tags `table/thead/tbody/tr/th/td/br`; attributes only `rowspan` and
+this strict HTML table syntax (tags `table/thead/tbody/tr/th/td/br`; attributes only `rowspan` and
 `colspan` on th/td). `--contract --json` exposes the same closed set and limits.
 
 {HTML_TABLE_EXAMPLE_EN}
+
+HTML expresses table structure only. Set borders, cell vertical alignment, padding, space after
+and no-row-split in the format file's `Table:` row, for example:
+`{table_format}`
 
 A break inside one paragraph: end the line with a backslash or two spaces (otherwise every
 line is its own paragraph).
@@ -109,6 +114,9 @@ Check without writing a file: `md-to-word manuscript.md --validate-only`.
 
 Style names (a wrong name stops the export with a line number):
 {', '.join(_style_names(ascii_only=True))}
+
+These are valid style names; a preset declares only the styles that fit its template. If pre-flight
+reports a missing style, add that style row to format.txt.
 
 Format: without -f only a file named exactly `format.txt` beside the manuscript is
 used, otherwise the built-in preset chosen by the manuscript's language (zh-academic for Chinese,
@@ -124,6 +132,7 @@ Built-in presets:
 Inspect an exported Word file: md-to-word info manuscript.docx [--json]
 Machine-readable contract (for agents): md-to-word --contract --json
 """
+    table_format = t("contract.table.format", lang)
     return f"""稿件 = 普通 Markdown + 三条约定
 ================================
 
@@ -142,6 +151,9 @@ Machine-readable contract (for agents): md-to-word --contract --json
 
 {HTML_TABLE_EXAMPLE}
 
+HTML 只表达表格结构；边框、单元格垂直对齐、内边距、表后间距和行不跨页写在 format.txt 的
+`表格：` 行，例如：`{table_format}`
+
 同一段落内换行：行尾写一个 `\\` 或两个空格（不写标记时，每一行各自成段）。
 
 块级标记（独占一行，前后留空行）：`{{{{< pagebreak >}}}}`、`{{{{< toc 2 >}}}}`、
@@ -150,6 +162,8 @@ Machine-readable contract (for agents): md-to-word --contract --json
 只检查不导出：`md-to-word 稿件.md --validate-only`。
 
 样式名（写错会带行号报错）：{'、'.join(_style_names(ascii_only=False))}
+
+以上都是合法样式名；内置预设只声明适合自身版式的样式。预检提示缺少某个样式时，把对应样式行补进 format.txt 即可。
 
 格式要求：不传 -f 时只认同目录的 format.txt，没有则用内置预设（按稿件语种：中文 zh-academic、其他 en-nature），
 每一行一种样式，如 `正文：宋体/Times New Roman 小四 不加粗 不倾斜 两端对齐 行距1.5倍 段前0磅 段后0磅 首行缩进2字符`。
@@ -337,12 +351,23 @@ def _run_info(args: list[str], lang: str) -> int:
         show_lang = "en" if record.get("doc_lang") == "en" else "zh"
 
     if parsed.as_json:
-        print(json.dumps({
+        payload = {
             "ok": True,
             "file": str(path.resolve()),
             "file_sha256": digest,
             **record,
-        }, ensure_ascii=False))
+        }
+        vcs = payload.get("vcs")
+        if isinstance(vcs, dict):
+            # `dirty` is kept because it is embedded in the product; this direct,
+            # positive form is easier for agents to branch on.
+            payload["vcs"] = {
+                **vcs,
+                "inputs_captured": (
+                    vcs.get("commit") is not None and not bool(vcs.get("dirty"))
+                ),
+            }
+        print(json.dumps(payload, ensure_ascii=False))
         return EXIT_OK
 
     def line(label_key: str, value: str) -> None:
@@ -405,6 +430,21 @@ def main(args: list[str] | None = None) -> int:
         return _run_info(argv[1:], lang)
     if argv and argv[0] == "init":
         return _run_init(argv[1:], lang)
+    # Accept the intuitive global-before-subcommand form: `--lang en init .`.
+    # Only `--lang` is allowed ahead of `init`; other top-level flags keep their
+    # normal meaning.
+    lead = 0
+    while lead < len(argv):
+        if argv[lead] == "--lang" and lead + 1 < len(argv):
+            lead += 2
+        elif argv[lead].startswith("--lang="):
+            lead += 1
+        else:
+            break
+    if lead < len(argv) and argv[lead] == "init":
+        # Keep the leading `--lang` tokens so `init`'s parser still validates
+        # their values instead of silently accepting an unknown language.
+        return _run_init([*argv[:lead], *argv[lead + 1:]], lang)
     parser = build_parser(lang)
     parsed = parser.parse_args(argv)
     configure_logging("DEBUG" if parsed.verbose else "INFO", force=True)

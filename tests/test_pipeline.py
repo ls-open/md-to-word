@@ -392,6 +392,17 @@ def test_init_does_not_overwrite_and_speaks_the_chosen_language(tmp_path: Path, 
     assert "Created:" in capsys.readouterr().out
     assert (tmp_path / "hello.md").read_text(encoding="utf-8").startswith("%% Title")
 
+    second = tmp_path / "second"
+    assert main(["--lang", "en", "init", str(second)]) == 0
+    assert "Created:" in capsys.readouterr().out
+    assert (second / "hello.md").read_text(encoding="utf-8").startswith("%% Title")
+
+    invalid = tmp_path / "invalid"
+    with pytest.raises(SystemExit) as caught:
+        main(["--lang", "fr", "init", str(invalid)])
+    assert caught.value.code == 2
+    assert not invalid.exists()
+
     code = main(["init", str(tmp_path)])
     assert code == 1
     assert "未覆盖" in capsys.readouterr().out

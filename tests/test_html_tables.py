@@ -14,7 +14,7 @@ from md_to_word.model.html_table import HTML_TABLE_EXAMPLE, HTML_TABLE_EXAMPLE_E
 from md_to_word.config import looks_chinese
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
 from md_to_word.template.builder import build_template
-from md_to_word.utils.skill_utils import dialect_issues
+from md_to_word.utils.skill_utils import block_marker_issues, dialect_issues, unknown_shortcode_issues
 from md_to_word.validator.check import caption_adjacency_issues, validate_manuscript
 from md_to_word.writer import UnsupportedFeature, write_docx
 
@@ -92,6 +92,25 @@ def test_header_inference_and_br_and_inline_markdown_inside_cells() -> None:
     assert any(type(node).__name__ == "Math" for node in table.rows[1][1].inlines)
 
 
+def test_html_cell_literal_lt_is_escaped_and_parse_error_explains_it(tmp_path: Path) -> None:
+    table = _table(
+        "<table>\n<tr><th>H</th></tr>\n"
+        "<tr><td>$x &lt; y$</td></tr>\n"
+        "<tr><td>`a &lt; b`</td></tr>\n"
+        "</table>\n"
+    )
+    assert table.rows[0][0].inlines[0].latex == "x < y"
+    assert table.rows[1][0].inlines[0].value == "a < b"
+
+    with pytest.raises(MarkdownError) as caught:
+        read_markdown("<table>\n<tr><td>$x<y$</td></tr>\n</table>\n")
+    assert caught.value.code == "reader.html_table.tag"
+    manuscript = tmp_path / "lt.md"
+    manuscript.write_text("# 标题\n\n<table>\n<tr><td>$x<y$</td></tr>\n</table>\n", encoding="utf-8")
+    message = validate_manuscript(manuscript, lang="zh").diagnostics[0].message
+    assert "&lt;" in message
+
+
 def test_headerless_table_has_no_inferred_header() -> None:
     table = _table("<table><tr><td>`A  B`</td><td>B</td></tr></table>")
     assert table.header == []
@@ -115,6 +134,8 @@ def test_contract_example_is_a_valid_merged_table(example: str) -> None:
     ("source", "code"),
     [
         ("<table>\n<tr><td colspan=\"0\">x</td></tr>\n</table>", "reader.html_table.span"),
+        ("<table>\n<tr><td rowspan=\"1\" rowspan=\"2\">x</td></tr>\n</table>",
+         "reader.html_table.attr_duplicate"),
         ("<table>\n<tr><td style=\"color:red\">x</td></tr>\n</table>", "reader.html_table.attr"),
         ("<table class=\"x\">\n<tr><td>x</td></tr>\n</table>", "reader.html_table.no_attr"),
         ("<table>\n<tr><td><b>x</b></td></tr>\n</table>", "reader.html_table.tag"),
@@ -210,6 +231,22 @@ def test_validation_shares_the_same_diagnostics_and_does_not_duplicate_html_dial
     assert "style" in error.message and "rowspan" in error.message
 
 
+def test_all_disallowed_cell_attributes_are_reported_together(tmp_path: Path) -> None:
+    source = tmp_path / "attrs.md"
+    source.write_text(
+        "# 标题\n\n<table>\n"
+        '<tr><td class="align-bottom" style="vertical-align: bottom">A</td></tr>\n'
+        "</table>\n",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(source, lang="zh")
+    assert not report.valid
+    errors = [d for d in report.diagnostics if d.code == "gate.table.html"]
+    assert len(errors) == 1
+    assert "class" in errors[0].message and "style" in errors[0].message
+    assert "format.txt" in errors[0].message and "单元格垂直底端" in errors[0].message
+
+
 def test_valid_html_table_keeps_capability_detection_and_cell_language_checks(tmp_path: Path) -> None:
     valid = tmp_path / "valid.md"
     valid.write_text(
@@ -222,6 +259,10 @@ def test_valid_html_table_keeps_capability_detection_and_cell_language_checks(tm
     assert not any(d.code == "gate.caption.adjacency" for d in report.diagnostics)
     assert caption_adjacency_issues(
         "<table>\n<tr><td>A</td></tr>\n</table>\n\n%% 表格题注 表 1 表下题注\n",
+        "zh",
+    ) == []
+    assert caption_adjacency_issues(
+        "<table>\n<tr><td>A</td></tr></table>\n\n%% 表格题注 表 1 紧凑表尾\n",
         "zh",
     ) == []
 
@@ -243,6 +284,12 @@ def test_caption_may_sit_directly_above_html_table(tmp_path: Path) -> None:
     report = validate_manuscript(source, lang="zh")
     assert report.valid, report.errors
     assert not any(d.code == "gate.style_line.invalid" for d in report.diagnostics)
+
+
+def test_html_cells_cannot_hide_block_markers_or_unknown_shortcodes() -> None:
+    valid_table = "<table>\n<tr><th>A</th></tr>\n<tr><td>{}</td></tr>\n</table>\n"
+    assert block_marker_issues(valid_table.format("{{< pagebreak >}}"), "zh")
+    assert unknown_shortcode_issues(valid_table.format("{{< surprise >}}")) == [(3, "surprise")]
 
 
 def test_writer_emits_native_word_merges_without_duplicate_cell_content(tmp_path: Path) -> None:
@@ -292,6 +339,24 @@ def test_writer_emits_native_word_merges_without_duplicate_cell_content(tmp_path
     )
     used_styles = [s.get(f"{W}val") for s in table.findall(f".//{W}pPr/{W}pStyle")]
     assert used_styles.count(header_style_id) == 7  # 两行表头里的 7 个锚点
+
+    # 纵向合并组的前置行写 keepNext，最后一行不写，避免把下一组也连在一起。
+    assert word_rows[3].find(f".//{W}p/{W}pPr/{W}keepNext") is not None
+    assert word_rows[4].find(f".//{W}p/{W}pPr/{W}keepNext") is None
+
+
+def test_long_vertical_span_group_is_not_forced_onto_one_page(tmp_path: Path) -> None:
+    template = tmp_path / "template.docx"
+    build_template(PRESET.read_text(encoding="utf-8"), template)
+    rows = ['<tr><td rowspan="13">超长组</td><td>0</td></tr>']
+    rows.extend(f"<tr><td>{i}</td></tr>" for i in range(1, 13))
+    model = read_markdown("<table>\n" + "\n".join(rows) + "\n</table>\n")
+    out = tmp_path / "long-span.docx"
+    write_docx(model, template, out, lang="zh", doc_lang="zh")
+    with ZipFile(out) as archive:
+        root = etree.fromstring(archive.read("word/document.xml"))
+    # 超过上限时不给分页器施加整组同页约束。
+    assert root.find(f".//{W}pPr/{W}keepNext") is None
 
 
 def test_merged_column_widths_are_summed_from_logical_columns(tmp_path: Path) -> None:

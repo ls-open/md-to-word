@@ -1077,6 +1077,16 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 csl_path=csl_input_path,
                 base_path=base_plan.base if base_plan is not None else None,
             )
+            recorded_vcs = export_info.get("vcs")
+            if isinstance(recorded_vcs, dict):
+                if recorded_vcs.get("commit") is None:
+                    _warn(res, "pipeline.git_no_commit", t(
+                        "pipeline.git_no_commit", res.lang,
+                    ))
+                elif recorded_vcs.get("dirty"):
+                    _warn(res, "pipeline.git_inputs_incomplete", t(
+                        "pipeline.git_inputs_incomplete", res.lang,
+                    ))
             write_docx(
                 model,
                 tpl_for_render,

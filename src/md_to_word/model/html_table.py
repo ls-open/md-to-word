@@ -125,24 +125,45 @@ def ends_html_table(line: str) -> bool:
 def _span_value(attrs: list[tuple[str, Optional[str]]], tag: str, line: int) -> tuple[int, int]:
     seen: set[str] = set()
     values = {"rowspan": 1, "colspan": 1}
+    invalid: list[str] = []
+    duplicates: list[str] = []
+    semantic_error: Optional[HtmlTableError] = None
     for name, raw in attrs:
         name = name.lower()
         if name in seen:
-            raise HtmlTableError(line, "reader.html_table.attr", tag=tag, name=name,
-                                 allowed="rowspan, colspan")
+            if name not in duplicates:
+                duplicates.append(name)
+            continue
         seen.add(name)
         if name not in ALLOWED_CELL_ATTRS:
-            raise HtmlTableError(line, "reader.html_table.attr", tag=tag, name=name,
-                                 allowed="rowspan, colspan")
+            invalid.append(name)
+            continue
         value = "" if raw is None else raw.strip()
         if not _POSITIVE_INT_RE.fullmatch(value) or int(value) < 1:
-            raise HtmlTableError(line, "reader.html_table.span", tag=tag, name=name, value=raw or "")
+            if semantic_error is None:
+                semantic_error = HtmlTableError(
+                    line, "reader.html_table.span", tag=tag, name=name, value=raw or "",
+                )
+            continue
         if int(value) > MAX_HTML_TABLE_SPAN:
-            raise HtmlTableError(
-                line, "reader.html_table.span_limit", tag=tag, name=name,
-                value=value, limit=MAX_HTML_TABLE_SPAN,
-            )
+            if semantic_error is None:
+                semantic_error = HtmlTableError(
+                    line, "reader.html_table.span_limit", tag=tag, name=name,
+                    value=value, limit=MAX_HTML_TABLE_SPAN,
+                )
+            continue
         values[name] = int(value)
+    if invalid:
+        names = ", ".join(f"`{name}`" for name in invalid)
+        allowed = ", ".join(f"`{name}`" for name in ALLOWED_CELL_ATTRS)
+        raise HtmlTableError(
+            line, "reader.html_table.attr", tag=tag, names=names, allowed=allowed,
+        )
+    if duplicates:
+        names = ", ".join(f"`{name}`" for name in duplicates)
+        raise HtmlTableError(line, "reader.html_table.attr_duplicate", tag=tag, names=names)
+    if semantic_error is not None:
+        raise semantic_error
     return values["rowspan"], values["colspan"]
 
 

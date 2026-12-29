@@ -121,6 +121,11 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
                     "span": MAX_HTML_TABLE_SPAN,
                 },
             },
+            "format": {
+                "owner": "format.txt",
+                "example": t("contract.table.format", lang),
+                "header_example": t("contract.table.header_format", lang),
+            },
         },
         "figure_formats": list(FIGURE_FORMATS),
         "exit_codes": {

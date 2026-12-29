@@ -122,3 +122,56 @@ def test_merged_table_repeats_header_and_survives_word_save(tmp_path: Path) -> N
         and style.find(f"{W}name").get(f"{W}val") == "Table Header Cell"
         for style in styles.findall(f"{W}style")
     )
+
+
+def test_vertical_span_groups_stay_on_one_page(tmp_path: Path) -> None:
+    preset = (REPO_ROOT / "src/md_to_word/presets/zh-thesis.txt").read_text(encoding="utf-8")
+    spaced = preset.replace(
+        "紧凑：宋体/Times New Roman 五号 不加粗 不倾斜 居中 行距1.0倍 段前0磅 段后0磅 首行缩进0字符",
+        "紧凑：宋体/Times New Roman 五号 不加粗 不倾斜 居中 行距1.0倍 段前2.10磅 段后2.10磅 首行缩进0字符",
+    )
+    fmt = tmp_path / "format.txt"
+    fmt.write_text(spaced, encoding="utf-8")
+    rows: list[str] = []
+    for group in range(1, 31):
+        rows.append(
+            f'<tr><td rowspan="4">第{group:02d}组</td>'
+            f'<td>记录{group:02d}-1</td><td>{group}.1</td><td>{group}.2</td></tr>'
+        )
+        for offset in (2, 3, 4):
+            rows.append(
+                f'<tr><td>记录{group:02d}-{offset}</td>'
+                f'<td>{group}.{offset}</td><td>{group}.{offset + 2}</td></tr>'
+            )
+    manuscript = tmp_path / "groups.md"
+    manuscript.write_text(
+        "# 中文分页实验\n\n正文。\n\n%% 表格题注 **表 1** 合并组分页\n\n"
+        "<table>\n<thead>\n"
+        '<tr><th rowspan="2">组</th><th rowspan="2">记录</th>'
+        '<th colspan="2">结果</th></tr>\n'
+        "<tr><th>甲</th><th>乙</th></tr>\n"
+        "</thead>\n<tbody>\n" + "\n".join(rows) + "\n</tbody>\n</table>\n\n"
+        "%% 表注 注：每组四行应同页。\n",
+        encoding="utf-8",
+    )
+    original = tmp_path / "groups.docx"
+    pdf = tmp_path / "groups.pdf"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=original, format_path=fmt, lang="zh",
+    ))
+    assert result.returncode == 0, result.errors
+    saved = tmp_path / "groups-saved.docx"
+    proc = subprocess.run(
+        ["bash", str(RENDER_SCRIPT), str(original), str(pdf), str(saved)],
+        capture_output=True, text=True, timeout=240,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+    pages = [re.sub(r"\s+", "", text) for text in _pdf_pages_text(pdf)]
+    for group in range(1, 31):
+        tokens = [f"记录{group:02d}-{offset}" for offset in (1, 2, 3, 4)]
+        page_of = {token: [i for i, page in enumerate(pages) if token in page] for token in tokens}
+        assert all(len(found) == 1 for found in page_of.values()), page_of
+        assert len({found[0] for found in page_of.values()}) == 1, page_of
+    last_page = next(i for i, page in enumerate(pages) if "记录30-4" in page)
+    assert "注：每组四行应同页。" in pages[last_page]
