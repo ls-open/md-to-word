@@ -49,6 +49,8 @@ def test_contract_payload_comes_from_real_files() -> None:
     assert payload["tables"]["pipe"]["merges"] is False
     assert payload["tables"]["html"]["merges"] is True
     assert set(payload["tables"]["html"]["cell_attributes"]) == {"rowspan", "colspan"}
+    assert '<th rowspan="2">' in payload["tables"]["html"]["example"]
+    assert "Metric" in contract_payload("en")["tables"]["html"]["example"]
 
     from md_to_word.spec.constants import STYLE_CANONICAL, STYLE_MAP
 

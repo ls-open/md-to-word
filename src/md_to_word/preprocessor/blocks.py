@@ -92,7 +92,7 @@ def style_line_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
     return issues
 
 
-_BLOCK_STARTERS = ("|", "#", "-", "*", "+", ">", "!", "$", "%", "`", "~", ":")
+_BLOCK_STARTERS = ("|", "<", "#", "-", "*", "+", ">", "!", "$", "%", "`", "~", ":")
 
 
 def _looks_like_continuation(lines: list[str], index: int) -> bool:

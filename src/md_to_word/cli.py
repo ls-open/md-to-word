@@ -64,6 +64,7 @@ def contract_cheatsheet(lang: str = "zh") -> str:
     去哪儿读全部内容、去哪儿拿一份现成的要求文件。路径从安装位置现算，不写死。
     """
     from md_to_word.config import resolve_preset_path
+    from md_to_word.model.html_table import HTML_TABLE_EXAMPLE, HTML_TABLE_EXAMPLE_EN
     from md_to_word.spec.presets import list_available_presets
 
     # 手册按语言各一份：中文版 manual.md，英文版 manual_en.md。两份都随包发布。
@@ -92,9 +93,11 @@ def contract_cheatsheet(lang: str = "zh") -> str:
 3. A numbered equation is `$$formula$$ {{#eq-label}}`, referred to as `@eq-label`.
    Citations are `[@key]`, with `bibliography: refs.bib` and `csl: apa.csl` in the YAML.
 
-Ordinary tables use Markdown pipes. If cells must be merged, replace that whole table with the
-strict HTML table subset documented in the manual (`table/thead/tbody/tr/th/td/br`, with only
-`rowspan` / `colspan` attributes). `--contract --json` lists the closed tag and attribute set.
+Ordinary tables use Markdown pipes. Only when cells must be merged, replace that whole table with
+this strict HTML table form (tags `table/thead/tbody/tr/th/td/br`; attributes only `rowspan` and
+`colspan` on th/td). `--contract --json` exposes the same closed set and limits.
+
+{HTML_TABLE_EXAMPLE_EN}
 
 A break inside one paragraph: end the line with a backslash or two spaces (otherwise every
 line is its own paragraph).
@@ -133,8 +136,11 @@ Machine-readable contract (for agents): md-to-word --contract --json
 3. 带编号公式写 `$$公式$$ {{#eq-标签}}`，正文用 `@eq-标签` 引用。
    文献用 `[@key]`，在 YAML 里写 `bibliography: refs.bib` 与 `csl: apa.csl`。
 
-普通表格用 Markdown 管道表。确有合并单元格需求时，把整张表换成手册里的严格 HTML 表格子集
-（`table/thead/tbody/tr/th/td/br`，属性只认 `rowspan` / `colspan`）；`--contract --json` 列出封闭标签与属性表。
+普通表格用 Markdown 管道表。确有合并单元格需求时，才把整张表换成下面这种严格限定的 HTML
+表格（标签只认 `table/thead/tbody/tr/th/td/br`，属性只认 `th/td` 上的 `rowspan` / `colspan`）。
+`--contract --json` 给出同一份封闭标签、属性与上限。
+
+{HTML_TABLE_EXAMPLE}
 
 同一段落内换行：行尾写一个 `\\` 或两个空格（不写标记时，每一行各自成段）。
 

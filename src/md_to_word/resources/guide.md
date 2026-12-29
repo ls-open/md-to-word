@@ -59,8 +59,9 @@ the manual through `--contract`. The stable shape is:
 - Equations, cross-references, figures, tables, captions, lists, block quotes and block markers
   use the manual's exact syntax.
 - Pipe tables are the normal table form. If a table genuinely needs merged cells, replace that
-  whole table with the manual's strict HTML table subset (`rowspan` / `colspan`); do not invent
-  merge markers or add CSS, styling attributes or other HTML.
+  whole table with the strict HTML table form (`rowspan` / `colspan`; `md-to-word --contract`
+  prints a minimal example); do not invent merge markers or add CSS, styling attributes or other
+  HTML.
 - Citations use `[@key]` or `@key` and require `bibliography:`. `csl:` selects a style; without it,
   the default follows the document language. CSL-JSON is recommended; BibTeX is supported.
   Hand-written reference lists are not supported.
@@ -139,7 +140,7 @@ skipped. Messages follow the manuscript's language.
 
 - Custom graphical covers and declarations cannot be authored in `format.txt` alone. Use an
   existing `.docx` base or finish the cover in Word.
-- Merged cells use the manual's strict HTML table subset and still run through the normal export
+- Merged cells use the manual's strict HTML table syntax and still run through the normal export
   command. Diagonal headers, cell shading, multi-column layouts and floating figures remain out
   of the manuscript syntax and belong in Word or a document template.
 - Inline per-word colour is not supported. Style-level colour is supported in `format.txt`.

@@ -20,7 +20,7 @@ One export combines **three input layers** (the third is optional):
 | **2. Styles & page setup** | Format `*.txt` (without `-f`, only a `format.txt` beside the manuscript is picked up; else a built-in preset) | Page geometry (`Paper`, `Margins`, `Gutter`, `Mirror Margins`), language/punctuation (`Proofing Language`, `Punctuation Compression`), header/footer content (`{page}`, `{total-pages}`, `{style-title:Heading 1}`), and **style-level** typography (fonts, sizes, paragraph `color#RRGGBB`, spacing, indents, tables). |
 | **3. Front-matter base** *(optional)* | `--base-template base.docx` | Preserves an existing institutional/publisher `.docx` cover, logos, and declarations verbatim in leading sections (`--keep-until` / `--cover-sections`). The base supplies front sections, theme and default font; document-wide settings must match the format. |
 
-Rule of thumb: **write span-level tweaks (bolding two words, subscript) in `.md`; write paragraph/page rules (fonts, style-level colour, gutter, mirror margins, punctuation compression) in `format.txt`; preserve complex graphical covers via `--base-template`; use pipe tables by default and the strict HTML table subset below only when cells must be merged; leave inline per-word colour, multi-column layouts and floating wrapped figures to Word or a template.**
+Rule of thumb: **write span-level tweaks (bolding two words, subscript) in `.md`; write paragraph/page rules (fonts, style-level colour, gutter, mirror margins, punctuation compression) in `format.txt`; preserve complex graphical covers via `--base-template`; use pipe tables by default and replace the whole table with the strict HTML table syntax below only when cells must be merged; leave inline per-word colour, multi-column layouts and floating wrapped figures to Word or a template.**
 
 This manual has two layers: the **common path** is five chapters that take you to a finished
 export; the **reference** half is looked up when needed, not read through. Long-tail problems
@@ -249,7 +249,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - Tables need leading and trailing pipes (`| a | b |`); a table without outer borders is not
   recognised.
 
-**Merged cells (rare, opt in when needed)**: keep using pipe tables normally. When a table really needs horizontal or vertical spans, replace the **whole table** with this strict HTML subset. It still runs through the same `md-to-word` command, with no flag and no second file. Captions and table notes stay outside the table.
+**Merged cells (less common, supported directly)**: keep using pipe tables normally. When a table genuinely needs horizontal or vertical spans, replace the **whole table** with this strict HTML table syntax. It still runs through the same `md-to-word` command, with no flag and no second file. Captions and table notes stay outside the table.
 
 ```markdown
 <table>
@@ -268,7 +268,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - Cells keep ordinary inline Markdown (bold, math, links, citations and so on); `<br>` inserts a line break inside a cell. Paragraphs, lists, images and nested tables are not allowed inside a cell.
 - `thead` may contain multiple rows and only `th`; `tbody` contains `td`. Without `thead`, leading all-`th` rows are the header. Header rows must precede data rows, and a vertical span cannot cross the header/data boundary.
 - Every logical grid slot must be covered by exactly one cell. Missing cells, overlap and out-of-range spans fail with a line number. A multi-row header repeats on later pages when the format declares `repeat-header`.
-- Appearance still comes from the format file's `Table:`, `Table Header:` and `Compact:` rows. This subset expresses structure only; diagonal headers, shading, arbitrary column widths and per-cell fonts are outside it.
+- Appearance still comes from the format file's `Table:`, `Table Header:` and `Compact:` rows, and merged anchor cells inherit the `Table:` row's `valign` setting (`center` / `top` / `bottom`). This syntax expresses structure only; diagonal headers, shading, arbitrary column widths and per-cell fonts are outside it.
 
 ### 2.5 Block markers
 
@@ -731,7 +731,7 @@ margins; proofing language and punctuation compression; headers, footers and the
 field; different odd/even pages and a different first page, per-section page numbers; tables
 (three-line, full grid, top-and-bottom rules, borderless, repeating header rows, cell alignment and
 margins, column-width ratios, plus native horizontal/vertical spans and multi-row headers from the
-strict HTML table subset); native OMML equations and cross-references; figures and captions;
+strict HTML table syntax); native OMML equations and cross-references; figures and captions;
 `.bib` + CSL references; inline formatting (`**bold**`, `*italic*`, `~~strike~~`, `[text]{.underline}`,
 `^sup^`, `~sub~`, inline code, links); three-level lists and lists inside block quotes; footnotes;
 and preserving existing `.docx` covers/front matter via `--base-template`.
@@ -755,7 +755,7 @@ covers in Word.
 | Requirement | What happens |
 |:--|:--|
 | Inline per-word text colour (e.g. two red words inside a paragraph) | No `{color=…}` inline syntax; the text **stays verbatim** and does not change colour. Apply it in Word afterwards or use a dedicated paragraph style |
-| Diagonal header cells, cell shading and HTML/CSS table styling | Use the strict HTML table subset above for merged cells; attributes outside that subset fail. Add purely visual diagonal splits and shading in Word |
+| Diagonal header cells, cell shading and HTML/CSS table styling | Use the strict HTML table syntax above for merged cells; attributes outside that syntax fail. Add purely visual diagonal splits and shading in Word |
 | Multi-column layouts, floating figures with text wrapping | Single-column layout and standalone centred figures only; double-sided `Mirror Margins: on` and `Gutter` *are* supported |
 | Arbitrary tab stops | The format file recognises `dot-leader-tab` only (right-aligned with a dot leader); add other tab stops in Word |
 | Fenced code block directly after a list item's text (no blank line) | A list item carries paragraphs only; the export stops and asks you to move the code block out of the list. Put a blank line before the indented fence instead: the block is then written as a standalone paragraph after the list (no longer part of the item) |

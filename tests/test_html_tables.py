@@ -10,6 +10,7 @@ import pytest
 
 from md_to_word.model.document import Table, TableCell, Text
 from md_to_word.model.reader import MarkdownError, read_markdown
+from md_to_word.model.html_table import HTML_TABLE_EXAMPLE, HTML_TABLE_EXAMPLE_EN
 from md_to_word.config import looks_chinese
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
 from md_to_word.template.builder import build_template
@@ -100,6 +101,14 @@ def test_headerless_table_has_no_inferred_header() -> None:
 
 def test_html_table_markup_does_not_change_language_detection() -> None:
     assert looks_chinese("# 标题\n\n" + MERGED)
+
+
+@pytest.mark.parametrize("example", [HTML_TABLE_EXAMPLE, HTML_TABLE_EXAMPLE_EN])
+def test_contract_example_is_a_valid_merged_table(example: str) -> None:
+    table = _table(example)
+    assert len(table.header) == 2 and len(table.header[0]) == 3
+    assert table.header[0][0].rowspan == 2
+    assert table.header[0][1].colspan == 2
 
 
 @pytest.mark.parametrize(
@@ -224,6 +233,18 @@ def test_valid_html_table_keeps_capability_detection_and_cell_language_checks(tm
     assert dialect_issues(bad_cell.read_text(encoding="utf-8"))
 
 
+def test_caption_may_sit_directly_above_html_table(tmp_path: Path) -> None:
+    source = tmp_path / "caption.md"
+    source.write_text(
+        "# 中文标题\n\n正文。\n\n%% 表格题注 **表 1** 示例\n"
+        "<table>\n<tr><th>A</th><th>B</th></tr>\n<tr><td>1</td><td>2</td></tr>\n</table>\n",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(source, lang="zh")
+    assert report.valid, report.errors
+    assert not any(d.code == "gate.style_line.invalid" for d in report.diagnostics)
+
+
 def test_writer_emits_native_word_merges_without_duplicate_cell_content(tmp_path: Path) -> None:
     template = tmp_path / "template.docx"
     build_template(PRESET.read_text(encoding="utf-8"), template)
@@ -255,6 +276,10 @@ def test_writer_emits_native_word_merges_without_duplicate_cell_content(tmp_path
     followup = word_rows[3].findall(f"{W}tc")[0].find(f"{W}tcPr/{W}vMerge")
     assert followup is not None and followup.get(f"{W}val") == "restart"
     assert word_rows[4].findall(f"{W}tc")[0].find(f"{W}tcPr/{W}vMerge") is not None
+
+    # Word 不把 wholeTable 的 vAlign 继承到合并锚点，写出器必须直接写。
+    assert first_row[0].find(f"{W}tcPr/{W}vAlign").get(f"{W}val") == "center"
+    assert word_rows[3].findall(f"{W}tc")[0].find(f"{W}tcPr/{W}vAlign").get(f"{W}val") == "center"
 
     # 合并锚点只写一份；被覆盖格只保留 Word 必需的 vMerge continuation。
     texts = [t.text for t in table.findall(f".//{W}t") if t.text]

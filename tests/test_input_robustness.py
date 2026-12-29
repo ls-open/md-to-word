@@ -122,6 +122,13 @@ def test_contract_points_chinese_readers_to_the_chinese_guide() -> None:
     assert "guide.md" in contract_cheatsheet("en")
 
 
+def test_contract_includes_a_copyable_merged_table_example_in_each_language() -> None:
+    zh = contract_cheatsheet("zh")
+    en = contract_cheatsheet("en")
+    assert '<th rowspan="2">指标</th><th colspan="2">结果</th>' in zh
+    assert '<th rowspan="2">Metric</th><th colspan="2">Result</th>' in en
+
+
 def test_legacy_r_flag_is_gone() -> None:
     with pytest.raises(SystemExit) as exc:
         build_parser().parse_args(["m.md", "-r", "format.txt"])

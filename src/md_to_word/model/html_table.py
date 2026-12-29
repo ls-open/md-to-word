@@ -22,6 +22,29 @@ MAX_HTML_TABLE_SPAN = 256
 ALLOWED_TAGS = ("table", "thead", "tbody", "tr", "th", "td", "br")
 ALLOWED_CELL_ATTRS = ("rowspan", "colspan")
 
+# CLI 契约展示的最小完整示例；与手册示例同构，但短到能直接抄进稿件。
+HTML_TABLE_EXAMPLE = """<table>
+<thead>
+<tr><th rowspan="2">指标</th><th colspan="2">结果</th></tr>
+<tr><th>均值</th><th>标准差</th></tr>
+</thead>
+<tbody>
+<tr><td rowspan="2">随访</td><td>1.0</td><td>0.1</td></tr>
+<tr><td>0.9</td><td>0.1</td></tr>
+</tbody>
+</table>"""
+
+HTML_TABLE_EXAMPLE_EN = """<table>
+<thead>
+<tr><th rowspan="2">Metric</th><th colspan="2">Result</th></tr>
+<tr><th>Mean</th><th>SD</th></tr>
+</thead>
+<tbody>
+<tr><td rowspan="2">Follow-up</td><td>1.0</td><td>0.1</td></tr>
+<tr><td>0.9</td><td>0.1</td></tr>
+</tbody>
+</table>"""
+
 
 class HtmlTableError(ValueError):
     """HTML 表格子集的结构错误；line 是原稿里 1 起的绝对行号。"""

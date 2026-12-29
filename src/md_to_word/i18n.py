@@ -35,10 +35,12 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "cli.epilog": (
         "退出码: 0=成功 / 1=稿件或门禁问题 / 2=参数用法错误 / 3=docx 已生成但 PDF 未渲染\n"
         "快速起步：`md-to-word init` 生成一份格式声明与样例稿件；\n"
+        "表格：普通表用 Markdown 管道表；需要合并单元格时运行 `md-to-word --contract` 查看当前写法；\n"
         "查看导出 Word 的构建信息：`md-to-word info 稿件.docx`；\n"
         "第一次用先过一遍 `md-to-word --guide`（流程、门禁、边界）。",
         "Exit codes: 0=ok / 1=manuscript or gate failure / 2=usage error / 3=docx written, PDF skipped\n"
         "To start quickly: `md-to-word init` writes a format file and a sample manuscript;\n"
+        "Tables: use Markdown pipes normally; for merged cells run `md-to-word --contract`;\n"
         "Inspect an exported DOCX: `md-to-word info paper.docx`;\n"
         "read `md-to-word --guide` once (workflow, gates, boundaries).",
     ),
@@ -402,8 +404,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Line {line}: {name}={value} on `<{tag}>` exceeds the limit of {limit}",
     ),
     "reader.html_table.tag": (
-        "第 {line} 行：HTML 表格子集不支持 `<{tag}>`；只允许 {allowed}",
-        "Line {line}: the HTML table subset does not support `<{tag}>`; allowed tags: {allowed}",
+        "第 {line} 行：严格 HTML 表格语法不支持 `<{tag}>`；只允许 {allowed}",
+        "Line {line}: the strict HTML table syntax does not support `<{tag}>`; allowed tags: {allowed}",
     ),
     "reader.html_table.content_after": (
         "第 {line} 行：`</table>` 后还有非空白内容；表格块必须独立，前后只留空行",
@@ -434,8 +436,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Line {line}: `<thead>` must come before `<tbody>`",
     ),
     "reader.html_table.self_closing": (
-        "第 {line} 行：`<{tag}/>` 这种自闭合写法不在子集里；请写完整的开始和结束标签（`<br>` 除外）",
-        "Line {line}: self-closing `<{tag}/>` is outside the subset; write explicit start and end tags (except `<br>`)",
+        "第 {line} 行：`<{tag}/>` 这种自闭合写法不在严格 HTML 表格语法内；请写完整的开始和结束标签（`<br>` 除外）",
+        "Line {line}: self-closing `<{tag}/>` is outside the strict HTML table syntax; write explicit start and end tags (except `<br>`)",
     ),
     "reader.html_table.br_close": (
         "第 {line} 行：`<br>` 是换行，不需要 `</br>`；写 `<br>` 或 `<br/>` 即可",
@@ -450,8 +452,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Line {line}: text cannot sit directly inside `{parent}`; put content inside `<th>` or `<td>`",
     ),
     "reader.html_table.markup": (
-        "第 {line} 行：HTML 表格子集不接受{markup}；单元格内只写文字、行内 Markdown 或 `<br>`",
-        "Line {line}: the HTML table subset does not accept a {markup}; cells contain text, inline Markdown or `<br>`",
+        "第 {line} 行：严格 HTML 表格语法不接受{markup}；单元格内只写文字、行内 Markdown 或 `<br>`",
+        "Line {line}: the strict HTML table syntax does not accept a {markup}; cells contain text, inline Markdown or `<br>`",
     ),
     "reader.html_table.parse": (
         "第 {line} 行：HTML 表格无法解析（{err}）",

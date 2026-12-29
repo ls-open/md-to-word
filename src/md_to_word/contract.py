@@ -21,8 +21,8 @@ from md_to_word.config import (
 )
 from md_to_word.i18n import t
 from md_to_word.model.html_table import (
-    ALLOWED_CELL_ATTRS, ALLOWED_TAGS, MAX_HTML_TABLE_COLUMNS,
-    MAX_HTML_TABLE_ROWS, MAX_HTML_TABLE_SPAN,
+    ALLOWED_CELL_ATTRS, ALLOWED_TAGS, HTML_TABLE_EXAMPLE, HTML_TABLE_EXAMPLE_EN,
+    MAX_HTML_TABLE_COLUMNS, MAX_HTML_TABLE_ROWS, MAX_HTML_TABLE_SPAN,
 )
 from md_to_word.spec.constants import STYLE_CANONICAL, YAML_KEYS
 from md_to_word.spec.presets import list_available_presets
@@ -114,6 +114,7 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
                 "cell_attributes": list(ALLOWED_CELL_ATTRS),
                 "merges": True,
                 "cell_content": "inline-markdown-plus-br",
+                "example": HTML_TABLE_EXAMPLE_EN if lang == "en" else HTML_TABLE_EXAMPLE,
                 "limits": {
                     "rows": MAX_HTML_TABLE_ROWS,
                     "columns": MAX_HTML_TABLE_COLUMNS,

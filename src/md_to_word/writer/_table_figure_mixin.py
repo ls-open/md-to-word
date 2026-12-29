@@ -19,7 +19,9 @@ from docx.shared import Cm, Emu
 from md_to_word.i18n import t
 from md_to_word.model.document import Block, Figure, Paragraph, Table
 from md_to_word.spec.constants import TWIPS_PER_CM
-from md_to_word.template.core import _PPR_ORDER, _RPR_ORDER, _STYLE_ORDER, ensure_ordered_child
+from md_to_word.template.core import (
+    _PPR_ORDER, _RPR_ORDER, _STYLE_ORDER, _TCPR_ORDER, ensure_ordered_child,
+)
 from md_to_word.utils.pdf_figure import PdfFigureError, is_pdf, rasterize
 from md_to_word.writer._common import UnsupportedFeature, _ALIGN
 
@@ -59,6 +61,7 @@ class TableFigureMixin:
             )
         table.style = table_obj
         table.autofit = block.widths is None
+        merged_vertical_align = self._table_vertical_alignment(table_obj)
         if not block.header:
             # Word 的 firstRow 条件格式来自 tblLook；无表头表格不能把第一行正文
             # 误排成表头，也不能把第一行标成跨页重复。
@@ -91,6 +94,12 @@ class TableFigureMixin:
                     # 锚点内容，避免出现重复文字或看不见的空行。
                     cell._tc.clear_content()
                     paragraph = cell.add_paragraph()
+                    if merged_vertical_align:
+                        # Word 不会把 Table 样式 wholeTable 的垂直对齐带进合并锚点；
+                        # 不直接写 tcPr，跨行文字会贴在第一行顶部。
+                        tc_pr = cell._tc.get_or_add_tcPr()
+                        align_el = ensure_ordered_child(tc_pr, "vAlign", _TCPR_ORDER)
+                        align_el.set(qn("w:val"), merged_vertical_align)
                 else:
                     paragraph = cell.paragraphs[0]
                 wanted_style = header_style if is_header and header_style else cell_style
@@ -202,6 +211,19 @@ class TableFigureMixin:
             if trPr.find(qn("w:tblHeader")) is None:
                 el = trPr.makeelement(qn("w:tblHeader"), {})
                 trPr.append(el)
+
+    @staticmethod
+    def _table_vertical_alignment(table_style) -> str | None:
+        """取 Table 样式 wholeTable 条件区声明的单元格垂直对齐。"""
+        for conditional in table_style.element.findall(qn("w:tblStylePr")):
+            if conditional.get(qn("w:type")) != "wholeTable":
+                continue
+            align_el = conditional.find(
+                f"{qn('w:tcPr')}/{qn('w:vAlign')}"
+            )
+            if align_el is not None:
+                return align_el.get(qn("w:val"))
+        return None
 
     def _ensure_multi_header_style(self) -> str | None:
         """把模板里的 firstRow 条件格式复制为多行表头可用的内部段落样式。
