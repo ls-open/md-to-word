@@ -1,0 +1,288 @@
+"""Structured, privacy-safe information embedded in exported Word files.
+
+The embedded record is a closed allowlist.  It may contain opaque hashes,
+versions, timestamps and Git object ids, but never paths, commit messages,
+branch/tag names, remotes, authors or free-form user labels.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+from lxml import etree
+
+from md_to_word.utils.xml import parse_xml
+
+META_PART = "customXml/mdw_meta.xml"
+EXPORT_INFO_ELEMENT = "export-info"
+EXPORT_INFO_SCHEMA = 1
+
+_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_RAW_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_COMMIT_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+_UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+_PRESET_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$")
+_DOC_LANGS = {"zh", "zh-tw", "en"}
+
+
+class ExportInfoError(ValueError):
+    """A DOCX is unreadable or carries no usable md-to-word export record."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+def canonical_json(value: Any) -> str:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+
+
+def hash_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
+        "+00:00", "Z"
+    )
+
+
+def normalize_exported_at(value: str) -> str:
+    """Validate an override clock used by deterministic tests."""
+
+    if not isinstance(value, str) or not _UTC_RE.fullmatch(value):
+        raise ValueError("exported_at must be UTC RFC3339 seconds, e.g. 2026-01-02T03:04:05Z")
+    try:
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError as exc:
+        raise ValueError("exported_at is not a valid UTC timestamp") from exc
+    return value
+
+
+def make_build_id(components: dict[str, Any]) -> str:
+    """Hash effective inputs into an opaque, stable build identity."""
+
+    return "sha256:" + hash_bytes(canonical_json(components).encode("utf-8"))
+
+
+def _format_block(format_source: str, format_sha256: str) -> dict[str, str]:
+    if format_source.startswith("preset:"):
+        preset = format_source.split(":", 1)[1]
+        if _PRESET_RE.fullmatch(preset):
+            return {"kind": "preset", "id": preset, "sha256": format_sha256}
+    return {"kind": "file", "sha256": format_sha256}
+
+
+def make_export_info(
+    *,
+    tool_version: str,
+    exported_at: str,
+    build_components: dict[str, Any],
+    format_source: str,
+    format_content: str,
+    doc_lang: str,
+    vcs: Optional[dict[str, object]] = None,
+) -> dict[str, Any]:
+    """Build the exact object that will be serialized into ``mdw_meta.xml``."""
+
+    info: dict[str, Any] = {
+        "schema": EXPORT_INFO_SCHEMA,
+        "tool": {"name": "md-to-word", "version": tool_version},
+        "exported_at": normalize_exported_at(exported_at),
+        "build_id": make_build_id(build_components),
+        "format": _format_block(format_source, hash_bytes(format_content.encode("utf-8"))),
+        "doc_lang": doc_lang,
+        "vcs": vcs,
+    }
+    return validate_export_info(info)
+
+
+def validate_export_info(raw: Any) -> dict[str, Any]:
+    """Validate an embedded object and return only allowlisted fields.
+
+    This is used on both write and read.  Malformed or unexpected content is
+    rejected instead of being echoed to a caller.
+    """
+
+    if not isinstance(raw, dict):
+        raise ExportInfoError("info.invalid_metadata")
+    schema = raw.get("schema")
+    if schema != EXPORT_INFO_SCHEMA:
+        raise ExportInfoError("info.unsupported_schema")
+
+    tool = raw.get("tool")
+    if not isinstance(tool, dict) or tool.get("name") != "md-to-word":
+        raise ExportInfoError("info.invalid_metadata")
+    version = tool.get("version")
+    if not isinstance(version, str) or not _VERSION_RE.fullmatch(version):
+        raise ExportInfoError("info.invalid_metadata")
+
+    exported_at = raw.get("exported_at")
+    if not isinstance(exported_at, str):
+        raise ExportInfoError("info.invalid_metadata")
+    exported_at = normalize_exported_at(exported_at)
+
+    build_id = raw.get("build_id")
+    if not isinstance(build_id, str) or not _SHA256_RE.fullmatch(build_id):
+        raise ExportInfoError("info.invalid_metadata")
+
+    fmt = raw.get("format")
+    if not isinstance(fmt, dict):
+        raise ExportInfoError("info.invalid_metadata")
+    kind = fmt.get("kind")
+    fmt_hash = fmt.get("sha256")
+    if not isinstance(fmt_hash, str) or not _RAW_SHA256_RE.fullmatch(fmt_hash):
+        raise ExportInfoError("info.invalid_metadata")
+    if kind == "preset":
+        preset = fmt.get("id")
+        if not isinstance(preset, str) or not _PRESET_RE.fullmatch(preset):
+            raise ExportInfoError("info.invalid_metadata")
+        clean_format = {"kind": "preset", "id": preset, "sha256": fmt_hash}
+    elif kind == "file":
+        clean_format = {"kind": "file", "sha256": fmt_hash}
+    else:
+        raise ExportInfoError("info.invalid_metadata")
+
+    doc_lang = raw.get("doc_lang")
+    if doc_lang not in _DOC_LANGS:
+        raise ExportInfoError("info.invalid_metadata")
+
+    vcs = raw.get("vcs")
+    clean_vcs: Optional[dict[str, Any]] = None
+    if vcs is not None:
+        if not isinstance(vcs, dict) or vcs.get("type") != "git":
+            raise ExportInfoError("info.invalid_metadata")
+        commit = vcs.get("commit")
+        dirty = vcs.get("dirty")
+        if commit is not None and (
+            not isinstance(commit, str) or not _COMMIT_RE.fullmatch(commit)
+        ):
+            raise ExportInfoError("info.invalid_metadata")
+        if not isinstance(dirty, bool):
+            raise ExportInfoError("info.invalid_metadata")
+        clean_vcs = {"type": "git", "commit": commit, "dirty": dirty}
+
+    return {
+        "schema": EXPORT_INFO_SCHEMA,
+        "tool": {"name": "md-to-word", "version": version},
+        "exported_at": exported_at,
+        "build_id": build_id,
+        "format": clean_format,
+        "doc_lang": doc_lang,
+        "vcs": clean_vcs,
+    }
+
+
+def _legacy_tool_and_format(comments: str) -> tuple[Optional[str], Optional[str]]:
+    version = None
+    fmt_hash = None
+    m = re.search(r"\bmd-to-word\s+([0-9A-Za-z][0-9A-Za-z.+_-]{0,63})", comments or "")
+    if m and _VERSION_RE.fullmatch(m.group(1)):
+        version = m.group(1)
+    m = re.search(r"\bsha256:([0-9a-f]{8,64})", comments or "")
+    if m:
+        fmt_hash = m.group(1)
+    return version, fmt_hash
+
+
+def _find_meta_root(archive: zipfile.ZipFile):
+    """Find our metadata part, including after Word renames it to customXml/itemN.xml."""
+
+    names = archive.namelist()
+    candidates: list[str] = []
+    if META_PART in names:
+        candidates.append(META_PART)
+    candidates.extend(
+        name for name in sorted(names)
+        if name.startswith("customXml/")
+        and "/_rels/" not in name
+        and name.endswith(".xml")
+        and not Path(name).name.startswith("itemProps")
+        and name != META_PART
+    )
+    for name in candidates:
+        try:
+            root = parse_xml(archive.read(name))
+        except (KeyError, etree.XMLSyntaxError):
+            if name == META_PART:
+                raise ExportInfoError("info.invalid_metadata") from None
+            continue
+        if root.tag == "mdw-meta":
+            return root
+    raise ExportInfoError("info.not_mdw_product")
+
+
+def read_export_info(docx_path: Path | str) -> dict[str, Any]:
+    """Read an embedded export record from a DOCX, with v6 compatibility."""
+
+    path = Path(docx_path)
+    try:
+        archive = zipfile.ZipFile(path)
+    except zipfile.BadZipFile as exc:
+        raise ExportInfoError("info.not_docx") from exc
+    with archive:
+        meta = _find_meta_root(archive)
+        if meta.get("kind") != "product":
+            raise ExportInfoError("info.not_mdw_product")
+
+        info_el = meta.find(EXPORT_INFO_ELEMENT)
+        if info_el is None or not (info_el.text or "").strip():
+            comments = ""
+            try:
+                if "docProps/core.xml" in archive.namelist():
+                    core = parse_xml(archive.read("docProps/core.xml"))
+                    desc = core.find("{http://purl.org/dc/elements/1.1/}description")
+                    comments = (desc.text or "") if desc is not None else ""
+            except (etree.XMLSyntaxError, KeyError):
+                comments = ""
+            version, fmt_hash = _legacy_tool_and_format(comments)
+            return {
+                "metadata_version": 1,
+                "complete": False,
+                "tool": (
+                    {"name": "md-to-word", "version": version} if version else None
+                ),
+                "exported_at": None,
+                "build_id": None,
+                "format": (
+                    {"kind": "legacy", "short_sha256": fmt_hash} if fmt_hash else None
+                ),
+                "doc_lang": None,
+                "vcs": None,
+            }
+
+        try:
+            payload = json.loads(info_el.text or "")
+            clean = validate_export_info(payload)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            if isinstance(exc, ExportInfoError):
+                raise
+            raise ExportInfoError("info.invalid_metadata") from exc
+        return {"metadata_version": 2, "complete": True, **clean}
+
+
+def format_for_embedding(info: dict[str, Any]) -> str:
+    """Canonical serialization for tests and the XML writer."""
+
+    return canonical_json(validate_export_info(info))
+
+
+def file_sha256(path: Path | str) -> str:
+    return "sha256:" + hash_file(Path(path))

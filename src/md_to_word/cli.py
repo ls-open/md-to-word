@@ -11,6 +11,7 @@ from pathlib import Path
 from md_to_word import __version__
 from md_to_word.contract import contract_payload, style_names
 from md_to_word.diagnostics import Diagnostic
+from md_to_word.export_meta import ExportInfoError, file_sha256, read_export_info
 from md_to_word.i18n import SUPPORTED, resolve_lang, t
 from md_to_word.pipeline import (
     ExportOptions,
@@ -113,6 +114,7 @@ Manual (full vocabulary, YAML keys, equation numbering, CSL inventory, limits,
 and §9 for theses: cover, front matter, sections, `--base-template`): {manual}
 Built-in presets:
 {presets}
+Inspect an exported Word file: md-to-word info manuscript.docx [--json]
 Machine-readable contract (for agents): md-to-word --contract --json
 """
     return f"""稿件 = 普通 Markdown + 三条约定
@@ -144,6 +146,7 @@ Machine-readable contract (for agents): md-to-word --contract --json
 手册（完整词表、YAML、公式编号、CSL 清单、能力边界；前置封面/多节页码与 `--base-template` 看 §9）：{manual}
 内置预设：
 {presets}
+读取成品的导出时间、格式与 Git 信息：md-to-word info 稿件.docx [--json]
 机器可读契约（给 Agent）：md-to-word --contract --json
 """
 
@@ -251,6 +254,122 @@ def _run_init(args: list[str], lang: str) -> int:
     return run_init(Path(parsed.directory), preset=parsed.preset, force=parsed.force, lang=effective)
 
 
+def _info_message(code: str, lang: str) -> str:
+    key = code if code.startswith("info.") else "info.invalid_metadata"
+    if key not in {
+        "info.not_docx", "info.not_mdw_product", "info.invalid_metadata",
+        "info.unsupported_schema",
+    }:
+        key = "info.invalid_metadata"
+    return t(key, lang)
+
+
+def build_info_parser(lang: str = "zh") -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="md-to-word info",
+        description=t("info.desc", lang),
+    )
+    parser.add_argument("file", help=t("info.file_arg", lang))
+    parser.add_argument("--json", dest="as_json", action="store_true", help=t("cli.json", lang))
+    parser.add_argument("--lang", choices=["auto", *SUPPORTED], default="auto")
+    return parser
+
+
+def _run_info(args: list[str], lang: str) -> int:
+    """Read an embedded export record.  Read-only: it never opens or mutates Git."""
+
+    parser = build_info_parser(lang)
+    parsed = parser.parse_args(args)
+    path = Path(parsed.file).expanduser()
+    error_lang = lang if parsed.lang == "auto" else parsed.lang
+    if not path.is_file():
+        message = t("info.file_missing", error_lang, path=path)
+        if parsed.as_json:
+            print(json.dumps({
+                "ok": False,
+                "error": {"code": "info.file_missing", "message": message},
+            }, ensure_ascii=False))
+        else:
+            print(f"❌ {message}", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        record = read_export_info(path)
+        digest = file_sha256(path)
+    except ExportInfoError as exc:
+        message = _info_message(exc.code, error_lang)
+        if parsed.as_json:
+            print(json.dumps({
+                "ok": False,
+                "error": {"code": exc.code, "message": message},
+            }, ensure_ascii=False))
+        else:
+            print(f"❌ {message}", file=sys.stderr)
+        return EXIT_ERROR
+    except OSError as exc:
+        message = str(exc)
+        if parsed.as_json:
+            print(json.dumps({
+                "ok": False,
+                "error": {"code": "info.read_failed", "message": message},
+            }, ensure_ascii=False))
+        else:
+            print(f"❌ {message}", file=sys.stderr)
+        return EXIT_ERROR
+
+    if parsed.lang == "en":
+        show_lang = "en"
+    elif parsed.lang in ("zh", "zh-tw"):
+        show_lang = "zh"
+    else:
+        show_lang = "en" if record.get("doc_lang") == "en" else "zh"
+
+    if parsed.as_json:
+        print(json.dumps({
+            "ok": True,
+            "file": str(path.resolve()),
+            "file_sha256": digest,
+            **record,
+        }, ensure_ascii=False))
+        return EXIT_OK
+
+    def line(label_key: str, value: str) -> None:
+        print(f"{t(label_key, show_lang)}: {value}")
+
+    line("info.file", str(path.resolve()))
+    line("info.file_hash", digest)
+    if record.get("complete") is False:
+        print(t("info.legacy", show_lang))
+    tool = record.get("tool")
+    if tool:
+        line("info.tool", f"{tool['name']} {tool['version']}")
+    line("info.exported_at", record.get("exported_at") or t("info.not_recorded", show_lang))
+    line("info.build_id", record.get("build_id") or t("info.not_recorded", show_lang))
+    fmt = record.get("format")
+    if fmt:
+        if fmt.get("kind") == "preset":
+            line("info.format", f"{t('info.format_preset', show_lang)} ({fmt['id']})")
+        elif fmt.get("kind") == "file":
+            line("info.format", t("info.format_file", show_lang))
+        else:
+            line("info.format", t("info.not_recorded", show_lang))
+        if fmt.get("sha256"):
+            line("info.format_hash", "sha256:" + fmt["sha256"])
+        elif fmt.get("short_sha256"):
+            line("info.format_hash", "sha256:" + fmt["short_sha256"] + "…")
+    else:
+        line("info.format", t("info.not_recorded", show_lang))
+    line("info.doc_lang", record.get("doc_lang") or t("info.not_recorded", show_lang))
+    vcs = record.get("vcs")
+    if vcs is None:
+        line("info.vcs", t("info.not_recorded", show_lang))
+    elif vcs.get("commit") is None:
+        line("info.vcs", t("info.git_no_commit", show_lang))
+    else:
+        key = "info.git_dirty" if vcs.get("dirty") else "info.git_clean"
+        line("info.vcs", t(key, show_lang, commit=vcs["commit"]))
+    return EXIT_OK
+
+
 def _make_output_never_crash() -> None:
     """让中文输出在任何 Windows 终端上都不会把命令打成 traceback。
 
@@ -280,6 +399,8 @@ def main(args: list[str] | None = None) -> int:
     _make_output_never_crash()
     argv = list(sys.argv[1:] if args is None else args)
     lang = _message_lang(argv)
+    if argv and argv[0] == "info":
+        return _run_info(argv[1:], lang)
     if argv and argv[0] == "init":
         return _run_init(argv[1:], lang)
     parser = build_parser(lang)

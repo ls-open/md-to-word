@@ -19,7 +19,7 @@
 
 `--pdf` 走本机 Microsoft Word 渲染（macOS）。没装 Word 时 docx 照样生成，PDF 与首页图跳过；
 默认退出码仍为 0（只报告哪些没出），发版时加 `--strict`，任何 PDF/首页图缺失都返回 1。
-PDF 不进测试的逐字节比对——它是 Word 的产物，不是我们的。
+PDF 不参与内容一致性比对——它是 Word 的产物。
 """
 
 from __future__ import annotations
@@ -73,9 +73,8 @@ def _export(
 ) -> tuple[bool, bool]:
     """导出一套；返回 `(docx 是否成功, pdf 是否出得来)`。
 
-    临时文件名固定为 `manuscript.md` / `format.txt`：格式文件的**名字**会写进 docx 的
-    `docProps/core.xml`（`… · format.txt · sha256:…`），换名字就换字节。测试拿这个函数
-    重导一遍再逐字节比对，所以两边必须走同一条路径、用同一批文件名。
+    临时文件名固定为 `manuscript.md` / `format.txt`，让现场重导走与网页发布一致的路径。
+    导出时间与构建记录属于可变元数据，样张同步检查比较包内正文、样式、图片和关系。
 
     `pdf=False` 供测试用：docx 的字节与带 `--pdf` 时完全一样，只是不渲染 PDF。
     """

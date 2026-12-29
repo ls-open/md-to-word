@@ -217,6 +217,7 @@ def write_docx(
     repeat_header: bool = False,
     table_space_after: float = 0.0,
     provenance: str = "",
+    export_info: Optional[dict] = None,
     header_styles: Optional[set[str]] = None,
     lang: Optional[str] = None,
     doc_lang: Optional[str] = None,
@@ -264,10 +265,12 @@ def write_docx(
     writer.write()
     # 这是成品写出口，不是模板生成器：无论调用方是否显式传 `header_styles`，产物都得
     # 自称 product。否则默认库调用会保留模板的 kind="template"，反推器照样接受成品。
-    write_header_styles_meta(docx, effective_header_styles, kind="product")
+    write_header_styles_meta(
+        docx, effective_header_styles, kind="product", export_info=export_info
+    )
     if provenance:
-        # 产物要能自证出处：版本与用的是哪份格式文件。只写固定字符串，不写时间戳，
-        # 否则同一份稿件重复导出就不再逐字节一致了。
+        # 旧读取器与盲审清理认识这条固定标记。结构化导出信息放在 mdw_meta.xml；
+        # 这里不写外部格式文件名，避免把学校或项目名称带进文档属性。
         docx.core_properties.comments = provenance
     out = Path(output)
     # 先写同目录临时文件，成功后再原子替换：写一半失败时，目标位置上一版成品仍然完好。

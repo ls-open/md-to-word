@@ -5,7 +5,8 @@
 English: `manual_en.md`
 
 Markdown → 规范 Word（`.docx`）。内容与排版分离：Markdown 是源，格式全部声明在格式文件里；
-导出是确定性的：同一平台上，同一份源任何时候重跑，产物逐字节一致；跨平台时压缩流字节可能不同。
+正文、样式与对象确定性生成。每次导出还会写入导出时间、构建标识、格式哈希和可用的 Git 摘要，
+这些信息本身会让不同时间的导出字节不同。
 
 `md-to-word --contract` 打印契约速查、入门文档与本文件的绝对路径、内置预设路径。
 
@@ -52,6 +53,7 @@ Markdown → 规范 Word（`.docx`）。内容与排版分离：Markdown 是源�
 | 从参考 `.docx` 反推要求草稿 | `md-to-word-template 参考.docx -o format.txt` |
 | 入门文档 | 包内 `guide.md`（中文环境打印 `guide_zh.md`）：按什么顺序做、门禁怎么读、边界在哪。只装了包时先读它：`md-to-word --guide` 直接打印 |
 | 从零起步 | `md-to-word init [目录]`：生成 `format.txt` 与一份能直接导出的 `hello.md` |
+| 读取导出信息 | `md-to-word info 稿件.docx [--json]`：读取导出时间、构建标识、格式哈希与可用的 Git 摘要；只读，不访问 Git |
 
 ```bash
 md-to-word 稿件.md -o 输出.docx                      # 内置中文预设 zh-academic
@@ -62,6 +64,8 @@ md-to-word 稿件.md --preset zh-gb9704 -o out.docx    # 党政机关公文正�
 md-to-word 稿件.md --preset en-apa-student -o out.docx # APA 7 学生论文
 md-to-word 稿件.md -f format.txt -o out.docx        # 显式指定格式文件
 md-to-word init                                     # 生成 format.txt 与可直接导出的 hello.md
+md-to-word info 稿件.docx                           # 查看成品中嵌入的导出信息
+md-to-word info 稿件.docx --json                    # 机器可读版本
 md-to-word 稿件.md --validate-only                  # 预检 + 临时试导出，不写目标 .docx
 md-to-word --guide                                  # 入门文档（代办流程、门禁、边界）
 md-to-word --contract                               # 契约速查 + 手册与预设路径
@@ -500,6 +504,7 @@ id 为历史命名，并非 Nature 期刊模板）、
 
 - 只查不写：`md-to-word 稿件.md --validate-only` 走同一套格式选择、预检和完整试导出，退出码 `0` / `1`；试导出写到临时目录，不碰目标 `.docx`。
 - 导出失败不留半成品：先写同目录临时文件，全部通过才替换目标。目标位置原有旧成品时不会被改动，`warnings` 会给出 `pipeline.stale_output`。
+- 每次正常导出都把固定白名单写入 `customXml/mdw_meta.xml`：工具版本、导出时间、内容构建标识、格式哈希（内置预设另记公开预设 id）、文档语言，以及可用的 Git 提交号和相关输入是否干净。提交说明、分支、标签、远程地址、作者、路径、文件名和未提交文件列表都不写入。`--blind-review` 进一步省略整个 Git 信息块。
 
 防丢检查比对原稿的每个数字串、汉字、英文/拉丁词，只查少不查多，不负责顺序、位置、排版、`.bib` 库与页眉页脚；目录、题注编号、文献表等引擎生成内容不参与。
 
@@ -632,9 +637,9 @@ CSL-JSON 的 `literal` 作者按机构名或整体名称读音处理，不套用
 （中文条目的「佚名」「卷/期/页」与《》，西文条目的 Anon、vol./no./pp. 与 `“ ”`）；样式里直接写出的
 固定标点（如括号、分隔符）不受语言影响。
 
-**「逐字节一致」的口径**：同一平台上，同一份源重复导出逐字节相同——时间戳、权限、条目顺序、
-zip 的平台标识都已钉死。换平台不算：deflate 压缩流的字节取决于 zlib 的实现与版本，macOS 的系统
-zlib 与 Windows 上 CPython 自带那份打出来内容一致、字节不同。跨机器核对请看解包后的内容。
+**确定性口径**：同一份源与声明生成相同的正文、样式、公式、引文和对象关系。普通导出会嵌入
+导出时间与 Git 状态，因此字节不保证跨时间相同。压缩包内部的权限、条目顺序和平台标识仍会固定，
+避免额外随机差异；跨机器核对请看解包后的内容。
 
 ---
 

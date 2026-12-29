@@ -80,7 +80,8 @@ md-to-word hello.md -f format.txt -o hello.docx
 - **Content and layout separation**: prose lives in Markdown; typography rules live in plain-text `format.txt` (or a built-in preset). When switching journals or templates, update the rules and re-export.
 - **Native Word objects**: editable OMML equations (centered with right-aligned numbers), three-line tables with opt-in repeated headers across page breaks, per-section Roman/Arabic page numbering, dynamic TOC fields, and chapter running headers.
 - **30 CSL citation styles**: ships with GB/T 7714, APA, Nature, IEEE, *Sociological Studies* (`shxyj.csl`), and more; prefers `CSL-JSON` (direct Zotero/Mendeley/Crossref export) and supports `.bib`; Simplified Chinese author-date styles sort by Hanyu Pinyin.
-- **Deterministic compilation & quality gates**: pre-flight validation, post-export content-loss checks, and XML reconciliation when using a base template; syntax and format violations stop with line numbers for closed-loop fixes; byte-identical output on repeated runs on the same platform.
+- **Deterministic compilation & quality gates**: pre-flight validation, post-export content-loss checks, and XML reconciliation when using a base template; syntax and format violations stop with line numbers for closed-loop fixes; the same inputs produce the same text, styles and objects, while each export embeds privacy-safe build information without paths or commit messages.
+- **Self-describing Word output**: `md-to-word info paper.docx` reads the export time, build identity, format hash and optional Git commit/input-clean state. Commit messages, authors, paths and branch names are never embedded.
 
 ---
 

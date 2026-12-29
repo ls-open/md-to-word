@@ -13,6 +13,7 @@ from lxml import etree
 from md_to_word.utils.xml import parse_xml
 
 from md_to_word.i18n import t
+from md_to_word.export_meta import EXPORT_INFO_ELEMENT, format_for_embedding
 from md_to_word.spec.constants import STYLE_MAP, W
 from md_to_word.template.checks import collect_styleref_names, ensure_style_alias
 from md_to_word.template.core import (
@@ -108,18 +109,30 @@ def apply_page_decorations(doc, spec, lang: str = "zh"):
 _MDW_META_PART = "customXml/mdw_meta.xml"
 
 
-def write_header_styles_meta(doc, header_styles: set[str], kind: str = "template") -> None:
+def write_header_styles_meta(
+    doc,
+    header_styles: set[str],
+    kind: str = "template",
+    export_info: dict | None = None,
+) -> None:
     """将声明加入页眉（join-header）的样式名集合以确定性 XML 写入 /customXml/mdw_meta.xml。
 
     `kind` 区分这份文件是模板（`template`）还是导出的成品（`product`）。反推器靠它
     拒绝成品：成品里的样式是我们自己写的，再反推只会把底模里同名的样式读错。
     """
+    # version=2 只在成品带结构化导出信息时使用。模板和直接调用写出器的旧路径
+    # 继续产出 version=1，读取方可以据此区分完整记录与旧版产物。
+    version = "2" if export_info is not None else "1"
+    root = etree.Element("mdw-meta", version=version, kind=kind)
+    hs = etree.SubElement(root, "header-styles")
+    hs.text = json.dumps(sorted(header_styles), ensure_ascii=False)
+    if export_info is not None:
+        info_el = etree.SubElement(root, EXPORT_INFO_ELEMENT)
+        info_el.text = format_for_embedding(export_info)
     payload = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-        f'<mdw-meta version="1" kind="{kind}">'
-        f'<header-styles>{json.dumps(sorted(header_styles), ensure_ascii=False)}'
-        "</header-styles></mdw-meta>\n"
-    ).encode("utf-8")
+        etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        + b"\n"
+    )
     for rel in doc.part.rels.values():
         if rel.reltype == RT.CUSTOM_XML and str(rel.target_part.partname).lstrip("/") == _MDW_META_PART:
             rel.target_part._blob = payload
@@ -128,28 +141,51 @@ def write_header_styles_meta(doc, header_styles: set[str], kind: str = "template
     doc.part.relate_to(part, RT.CUSTOM_XML)
 
 
+def _meta_candidates(names) -> list[str]:
+    """Own part first, then Word-renamed customXml/itemN.xml candidates."""
+
+    ordered = list(names)
+    return ([_MDW_META_PART] if _MDW_META_PART in ordered else []) + [
+        name for name in sorted(ordered)
+        if name != _MDW_META_PART
+        and name.startswith("customXml/")
+        and "/_rels/" not in name
+        and name.endswith(".xml")
+        and not name.rsplit("/", 1)[-1].startswith("itemProps")
+    ]
+
+
 def _read_meta_root(source):
-    """读 /customXml/mdw_meta.xml 的根节点；没有或坏了返回 None。"""
-    raw: bytes | None = None
+    """读 mdw-meta 根节点，兼容 Word 另存后把部件改名为 customXml/itemN.xml。"""
+    blobs: list[bytes] = []
     if isinstance(source, dict):
-        raw = source.get(_MDW_META_PART)
+        for name in _meta_candidates(source):
+            value = source.get(name)
+            if isinstance(value, (bytes, bytearray)):
+                blobs.append(bytes(value))
     elif isinstance(source, zipfile.ZipFile):
-        try:
-            raw = source.read(_MDW_META_PART)
-        except KeyError:
-            return None
+        for name in _meta_candidates(source.namelist()):
+            try:
+                blobs.append(source.read(name))
+            except KeyError:
+                continue
     else:
         try:
             with zipfile.ZipFile(str(source), "r") as zf:
-                raw = zf.read(_MDW_META_PART)
+                for name in _meta_candidates(zf.namelist()):
+                    blobs.append(zf.read(name))
         except (OSError, KeyError, zipfile.BadZipFile):
             return None
-    if not raw:
-        return None
-    try:
-        return parse_xml(raw)
-    except etree.XMLSyntaxError:
-        return None
+    for raw in blobs:
+        if not raw:
+            continue
+        try:
+            root = parse_xml(raw)
+        except etree.XMLSyntaxError:
+            continue
+        if root.tag == "mdw-meta":
+            return root
+    return None
 
 
 def read_header_styles_meta(source) -> set[str] | None:

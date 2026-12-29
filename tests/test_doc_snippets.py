@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from md_to_word.cli import build_parser
+from md_to_word.cli import build_info_parser, build_parser
 from md_to_word.model.reader import read_markdown
 from md_to_word.spec.parser import parse_format
 from md_to_word.template.extractor import build_parser as build_template_parser
@@ -87,10 +87,9 @@ def test_every_documented_command_still_parses() -> None:
 
     只检查参数名，不执行命令：示例里的文件名本来就不存在。
     """
-    parsers = {
-        False: build_parser("zh"),
-        True: build_template_parser("zh"),
-    }
+    main_parser = build_parser("zh")
+    info_parser = build_info_parser("zh")
+    template_parser = build_template_parser("zh")
     checked = 0
     for path, text in _docs():
         for _lang, body, line in _fences(text):
@@ -99,9 +98,15 @@ def test_every_documented_command_still_parses() -> None:
                 if not cmd.startswith(COMMAND_HEADS):
                     continue
                 argv = shlex.split(cmd)
-                is_template = argv[0].endswith("-template")
+                if argv[0].endswith("-template"):
+                    parser = template_parser
+                elif len(argv) > 1 and argv[1] == "info":
+                    parser = info_parser
+                    argv = [argv[0], *argv[2:]]
+                else:
+                    parser = main_parser
                 try:
-                    parsers[is_template].parse_args(argv[1:])
+                    parser.parse_args(argv[1:])
                 except SystemExit:
                     pytest.fail(f"{path.name}:{line} 的示例命令参数表不认：{cmd}")
                 checked += 1

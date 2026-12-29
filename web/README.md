@@ -47,8 +47,9 @@ GitHub Pages 的源是 **`main` 分支的 `/docs` 目录**（仓库 Settings →
 
 `tests/test_web_templates.py` 锁住这些事实，其中两条覆盖这一层最容易出错的环节：
 
-- **提交的 `.docx` 与现场以同一条命令重新导出的逐字节一致**——页面上写着「这不是效果图」，
-  那就得能复核；改了样张却忘了重建产物，这条测试会失败。只重导出 docx，不渲染 PDF，所以不需要 Word。
+- **提交的 `.docx` 与现场以同一条命令重新导出的正文、样式与对象一致**——页面上写着
+  「这不是效果图」，那就得能复核；改了样张却忘了重建产物，这条测试会失败。导出时间和
+  构建记录属于每次生成的可变元数据，不参与样张同步比较。只重导出 docx，不渲染 PDF，所以不需要 Word。
 - **`docs/index.html` 与重新渲染的结果一致**——页面是生成物：改了 `catalog.py` 或
   `page.html` 却没有重建，用户看到的就是旧页面。
 
@@ -59,7 +60,7 @@ GitHub Pages 的源是 **`main` 分支的 `/docs` 目录**（仓库 Settings →
   装了本技能的 Agent。
 - PDF 是 Word 在 macOS 上渲染的，Windows 下的分页没有验证过；`docs/index.html` 的措辞不要写成
   「任何机器上都长这样」。
-- **「逐字节一致」只在同一平台上成立。** 时间戳、权限、条目顺序都已经钉死，但 deflate
-  压缩流的字节取决于 zlib 的实现与版本——macOS 的系统 zlib 与 Windows 的 CPython 自带
-  那份打出来的字节不同，内容一样。所以 `test_committed_docx_matches_a_fresh_export`
-  在 Windows 上跳过：它检查的是「源码改了有没有忘记重建产物」，在生成产物的平台上跑就够了。
+- **包的布局仍然固定，但普通导出不是跨时间逐字节一致。** 每次导出都会嵌入真实导出时间与
+  可用的 Git 摘要。ZIP 权限、条目顺序与平台标识仍会钉死，deflate 压缩流则取决于 zlib 的
+  实现与版本；跨平台请核对解包后的内容。`test_committed_docx_matches_a_fresh_export`
+  在 Windows 上跳过，因为它检查的是「源码改了有没有忘记重建产物」，在生成产物的平台上跑就够了。

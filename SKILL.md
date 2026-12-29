@@ -6,9 +6,10 @@ description: Turn a Markdown manuscript into a compliant Word (.docx) with decla
 # Markdown → compliant Word
 
 Turns a Markdown manuscript into a `.docx` whose typography comes from a declared format file. The
-engine is deterministic: on the same platform, the same manuscript and the same declarations
-produce a byte-identical file on every run. Run this pipeline instead of substituting a hand-written
-python-docx script.
+document body is deterministic: the same manuscript and declarations produce the same text, styles,
+objects and layout rules. Exports also carry a privacy-safe record of when and from which build
+inputs they were produced. Run this pipeline instead of substituting a hand-written python-docx
+script.
 
 **Read this before the first run.** Check the engine with `md-to-word --version`; if it is missing,
 install it with `pip install md-to-word-docx`. This file gives the order of work. The facts live in
@@ -30,6 +31,12 @@ Three inputs combine to produce the final `.docx`:
 
 Workflow:
 
+0. **Offer version history when it helps.** Check whether the manuscript directory is already in a
+   Git work tree. If it is, use that context without explanation. If it is not and the manuscript
+   is likely to be revised, mention that saving versions would make later revisions and different
+   deliveries easier to recover, and offer to set it up. Create the repository only after the user
+   agrees. Commit only files belonging to this manuscript; never configure Git identity, commit
+   unrelated files, or make Git a prerequisite for export.
 1. **Confirm requirements and choose a format**: use the user's `format.txt`, a built-in preset, or
    a copy of one. Check for an existing format file before writing a new one.
 2. **Normalize the manuscript**: map the user's content to the closed manuscript contract. Write a
@@ -86,6 +93,8 @@ or default CSL. The manual covers preset names, reverse-engineering limits and l
 md-to-word manuscript.md -o manuscript.docx
 md-to-word manuscript.md -f format.txt -o manuscript.docx
 md-to-word manuscript.md --validate-only
+md-to-word info manuscript.docx
+md-to-word info manuscript.docx --json
 md-to-word --contract --json
 ```
 
@@ -96,6 +105,13 @@ result must be read programmatically: branch on stable keys and diagnostic codes
 `--validate-only` runs the same pre-flight and a full trial export in a temporary directory without
 writing the target `.docx`. `--blind-review` strips identifying document metadata, not names in the
 body, cover or headers. The manual gives the full flag and output contract.
+
+Every normal export embeds a fixed allowlist of export information: tool version, export time,
+build identity, format hash (and preset id when applicable), document language, and — when the
+inputs are in a Git work tree — the source commit id and whether relevant inputs were clean.
+Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never
+embedded. `info` is read-only and does not inspect Git, so the same file gives the same answer on
+any machine. `--blind-review` omits the Git block entirely.
 
 Two gate levels:
 
@@ -111,6 +127,8 @@ skipped. Messages follow the manuscript's language.
 
 - Confirm the `.docx` exists and the command exited `0`. Report the format source, citation style
   and every warning.
+- When the caller asks where an exported file came from, run `md-to-word info FILE
+  --json` instead of guessing from the filename or the current Git checkout.
 - Say plainly that layout still needs a check in Word: row heights, column widths, and where
   equations and captions settle are only visible in a real renderer.
 - With a TOC, style-title headers or per-section page numbers, run once with `--pdf` and check the
@@ -124,6 +142,9 @@ skipped. Messages follow the manuscript's language.
   supported in Markdown. Complete them in Word after export.
 - Inline per-word colour is not supported. Style-level colour is supported in `format.txt`.
 - Only equation cross-references are automatic. Figure and table numbers are typed into captions.
+- Export metadata is technical provenance, not a security boundary. Commit ids are opaque without
+  the repository, but a public repository can still be looked up by its commit id. Use
+  `--blind-review` when repository linkage itself must not travel.
 - A `.docx` records font names, not font files. Microsoft Word is the acceptance target. Check the
   delivered file in the software the recipient will use.
 
@@ -138,7 +159,7 @@ directions is a Markdown file plus a `format.txt`.
 
 ## 8. What this file may rely on
 
-Command and flag names (`init`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`,
+Command and flag names (`init`, `info`, `--preset`, `--json`, `--pdf`, `--lang`, `--validate-only`,
 `--blind-review`, `--base-template`, `--keep-until`, `--cover-sections`, `-f`, `-o`, `--contract`,
 `--guide`), exit codes `0`–`3`, the `--json` keys, diagnostic `code` values (`gate.*`, `pipeline.*`,
 `textio.*`), the manuscript contract, the format vocabulary, the preset names `zh-academic` and

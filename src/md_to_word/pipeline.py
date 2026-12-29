@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import re
@@ -30,6 +29,13 @@ from md_to_word.config import (
     lang_from_proofing, looks_traditional, resolve_preset_path,
 )
 from md_to_word.diagnostics import Diagnostic
+from md_to_word.export_meta import (
+    hash_bytes,
+    hash_file,
+    make_export_info,
+    normalize_exported_at,
+    utc_now_iso,
+)
 from md_to_word.i18n import join_terms, resolve_lang, t
 from md_to_word.preprocessor.cleaner import strip_html_comments
 from md_to_word.spec.models import TemplateSpec
@@ -42,6 +48,7 @@ from md_to_word.visual_qa.word_pdf import render_pdf_via_word
 from md_to_word.utils.metadata import identifying_metadata, scrub_metadata
 from md_to_word.utils.skill_utils import split_frontmatter, resolve_manuscript_path
 from md_to_word.utils.textio import TextDecodeError, read_text_file
+from md_to_word.vcs import detect_git_context
 
 logger = logging.getLogger("md2word")
 
@@ -63,6 +70,8 @@ class ExportOptions:
     cover_sections: int = 0  # 底模的前几节是前置件（封面、声明等），原样保留
     keep_until: str = ""  # 按内容说：这段文字所在的段落是最后一行
     blind_review: bool = False  # 清理文档属性：作者、单位、自定义属性、缩略图、批注作者
+    # 仅用于测试/嵌入调用的固定导出时钟；CLI 不暴露这个参数。
+    exported_at: Optional[str] = None
 
 
 @dataclass
@@ -610,15 +619,107 @@ def _normalized_csl(path: Path, temp_dir: Path, res: ExportResult) -> Path:
     return target
 
 
-def _provenance(fmt_file) -> str:
-    """产物自证的出处：哪个版本、照哪份格式文件。内容哈希而不是路径——路径换了、
-    机器换了，同一份格式文件还是同一个身份，而产物要能逐字节复现。"""
+def _provenance(_fmt_file=None) -> str:
+    """Keep a short, path-free marker for old readers and metadata blacklists.
+
+    Structured details now live in ``customXml/mdw_meta.xml``.  A custom format
+    file name can identify an institution or project, so it must not be copied
+    into document properties.
+    """
     from md_to_word import __version__   # 延迟导入：包初始化时本模块已经在导入途中
 
-    if fmt_file is None:
-        return f"md-to-word {__version__}"
-    digest = hashlib.sha256(Path(fmt_file).read_bytes()).hexdigest()[:8]
-    return f"md-to-word {__version__} · {Path(fmt_file).name} · sha256:{digest}"
+    return f"md-to-word {__version__}"
+
+
+def _model_asset_paths(model, base_dir: Path) -> list[Path]:
+    """Figure files in document order, including blocks nested in lists/quotes."""
+
+    from md_to_word.model.document import Figure, ListBlock, Quote
+
+    found: list[Path] = []
+
+    def walk(blocks) -> None:
+        for block in blocks:
+            if isinstance(block, Figure):
+                found.append((base_dir / block.path).resolve())
+            elif isinstance(block, ListBlock):
+                for item in block.items:
+                    walk(item.blocks)
+            elif isinstance(block, Quote):
+                walk(block.blocks)
+
+    walk(model.blocks)
+    return found
+
+
+def _optional_file_hash(path: Optional[Path]) -> Optional[str]:
+    if path is None:
+        return None
+    try:
+        return hash_file(path)
+    except OSError:
+        return None
+
+
+def _build_export_info(
+    *,
+    options: ExportOptions,
+    manuscript_path: Path,
+    manuscript_text: str,
+    fmt_file: Path,
+    fmt_content: str,
+    format_source: str,
+    doc_lang: str,
+    model,
+    bib_path: Optional[Path],
+    csl_path: Optional[Path],
+    base_path: Optional[Path],
+) -> dict:
+    """Assemble the allowlisted export record after every effective input is known."""
+
+    from md_to_word import __version__
+
+    assets = _model_asset_paths(model, manuscript_path.parent)
+    exported_at = (
+        normalize_exported_at(options.exported_at)
+        if options.exported_at is not None else utc_now_iso()
+    )
+    components = {
+        "schema": 1,
+        "tool": {"name": "md-to-word", "version": __version__},
+        "manuscript_sha256": hash_bytes(manuscript_text.encode("utf-8")),
+        "format_sha256": hash_bytes(fmt_content.encode("utf-8")),
+        "bibliography_sha256": _optional_file_hash(bib_path),
+        "csl_sha256": _optional_file_hash(csl_path),
+        "assets_sha256": [_optional_file_hash(p) for p in assets],
+        "base_template_sha256": _optional_file_hash(base_path),
+        "doc_lang": doc_lang,
+        "options": {
+            "blind_review": bool(options.blind_review),
+            "cover_sections": int(options.cover_sections) if base_path else 0,
+            "keep_until_sha256": (
+                hash_bytes(options.keep_until.encode("utf-8"))
+                if options.keep_until and base_path else None
+            ),
+        },
+    }
+
+    inputs = [manuscript_path, fmt_file]
+    inputs.extend(p for p in (bib_path, csl_path, base_path) if p is not None)
+    inputs.extend(assets)
+    vcs = None
+    if not options.blind_review:
+        vcs = detect_git_context(manuscript_path, inputs)
+
+    return make_export_info(
+        tool_version=__version__,
+        exported_at=exported_at,
+        build_components=components,
+        format_source=format_source,
+        format_content=fmt_content,
+        doc_lang=doc_lang,
+        vcs=vcs,
+    )
 
 
 def _postflight_failure(
@@ -888,6 +989,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
 
         citation_keys: set[str] = set()
         bib_text = ""
+        bib_path: Optional[Path] = None
+        csl_path: Optional[Path] = None
+        csl_input_path: Optional[Path] = None
         if isinstance(fm_data, dict) and fm_data.get("bibliography"):
             bib_path, how = resolve_manuscript_path(str(fm_data["bibliography"]), in_p)
             if how:
@@ -910,7 +1014,6 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         if citation_keys:
             from md_to_word.transform.citations import CitationEngine, CitationError
 
-            csl_path = None
             if fm_data.get("csl"):
                 resolved, how = resolve_manuscript_path(
                     str(fm_data["csl"]), in_p, skill_csl_dir=get_csl_dir()
@@ -925,6 +1028,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 csl_path = resolved
             if csl_path is None:
                 csl_path = default_csl_path_for_lang(doc_lang)
+            # 先记住稿件实际引用的源文件。CSL 规范化会另写临时副本；Git 是否干净
+            # 必须检查仓库里的原文件，构建标识也应指向原始输入。
+            csl_input_path = csl_path
             # 用户自带的 CSL：现场剥掉会覆盖模板的 direct formatting（内置样式发布前已规范化）。
             # 不这么做的话，同一份要求文件换个 CSL，悬挂缩进与行距就跟着变。
             csl_path = _normalized_csl(csl_path, Path(temp_dir), res)
@@ -964,6 +1070,19 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                         reason=join_terms(missing_keys[:5], res.lang),
                     ), file=in_p)
                     return res
+            export_info = _build_export_info(
+                options=options,
+                manuscript_path=in_p,
+                manuscript_text=manuscript_text,
+                fmt_file=fmt_file,
+                fmt_content=fmt_content,
+                format_source=res.format_source,
+                doc_lang=doc_lang,
+                model=model,
+                bib_path=bib_path,
+                csl_path=csl_input_path,
+                base_path=base_plan.base if base_plan is not None else None,
+            )
             write_docx(
                 model,
                 tpl_for_render,
@@ -981,7 +1100,8 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                                   and spec.table_header.get("repeat_header")),
                 # 「表后间距」写在「表格：」那一行：表格没有段前段后，留白由垫片撑
                 table_space_after=float(spec.table.get("space_after_pt") or 0) if spec else 0.0,
-                provenance=_provenance(fmt_file),
+                provenance=_provenance(),
+                export_info=export_info,
                 header_styles=(
                     {r["style_name"] for r in spec.styles if r.get("join_header")}
                     if spec

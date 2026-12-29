@@ -5,9 +5,9 @@ Journal papers, course reports, technical notes and theses — all in this one f
 Chinese edition: `manual.md`
 
 Markdown → compliant Word (`.docx`). Content and layout are separate: Markdown is the source,
-every format decision is declared in the format file; export is deterministic — on the same
-platform, rerun the same source at any time and the output is byte-for-byte identical; across
-platforms the compressed bytes may differ.
+every format decision is declared in the format file. Text, styles and objects are generated
+deterministically. Each export also embeds its export time, build identity, format hash and
+available Git summary, so two exports at different times intentionally have different bytes.
 
 `md-to-word --contract` prints the contract cheatsheet, the absolute paths of the getting-started
 guide and of this file, and the built-in preset paths.
@@ -57,6 +57,7 @@ manual does not list them one by one.
 | Reverse-engineer a format-file draft from a reference `.docx` | `md-to-word-template reference.docx -o format.txt` |
 | Getting-started guide | `guide.md` inside the package (in a Chinese environment, `guide_zh.md`): order of work, how to read the gates, boundaries. Read it first when only the package is installed: `md-to-word --guide` prints it |
 | Starting from nothing | `md-to-word init [dir]`: writes a `format.txt` and a `hello.md` that exports as-is |
+| Read export information | `md-to-word info paper.docx [--json]`: read export time, build identity, format hash and available Git summary; read-only and does not inspect Git |
 
 ```bash
 md-to-word manuscript.md -o out.docx                     # auto preset: zh-academic (zh) / en-nature (other)
@@ -68,6 +69,8 @@ md-to-word gongwen.md --preset zh-gb9704 -o out.docx          # GB/T 9704 offici
 md-to-word manuscript.md -f format.txt -o out.docx            # explicit format file
 md-to-word manuscript.md --validate-only                      # pre-flight + trial export; no target .docx
 md-to-word init                                               # format.txt + a hello.md that exports as-is
+md-to-word info paper.docx                                    # read embedded export information
+md-to-word info paper.docx --json                             # machine-readable version
 md-to-word --guide                                            # getting-started guide (pipeline entry)
 md-to-word --contract                                         # cheatsheet + guide, manual and preset paths
 md-to-word --contract --lang en                               # same, in English (style names as written in the format file)
@@ -632,6 +635,7 @@ The style template is generated fresh on every export; styles come from the form
 
 - Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` with line-numbered errors. Add `--json` for CI or agents.
 - A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
+- Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, content build identity, format hash (plus the public preset id when applicable), document language, and — when available — the Git commit id and whether relevant inputs were clean. Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never written. `--blind-review` omits the entire Git block.
 
 A `.docx` supplied by an institution, university or journal has two ways:
 
@@ -783,11 +787,11 @@ The same language selects the terms a style uses (Chinese 佚名, 卷/期/页 an
 vol./no./pp. and `“ ”`); fixed punctuation written directly in a style (brackets, delimiters) does
 not depend on it.
 
-**What "byte-identical" means**: on the same platform, re-exporting the same source gives the same
-bytes — timestamps, permissions, entry order and the zip platform identifier are all pinned. Across
-platforms it does not hold: the deflate stream depends on the zlib implementation and version, so
-macOS's system zlib and the one bundled with CPython on Windows produce the same content with
-different bytes. Compare unpacked content when checking across machines.
+**What determinism means**: the same source and declarations produce the same text, styles,
+equations, citations and object relationships. Normal exports embed an export time and Git state,
+so byte identity across time is not promised. Zip permissions, entry order and platform marker are
+still pinned to avoid incidental differences. Compare unpacked content when checking across
+machines.
 
 ---
 

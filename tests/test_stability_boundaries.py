@@ -128,10 +128,10 @@ def test_pdf_is_staged_then_replaced(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_exports_are_byte_identical_across_processes(tmp_path: Path) -> None:
-    """README 承诺同平台同输入的字节一致；同进程两次导出看不出哈希序差异。
+    """固定导出时钟后，同平台同输入的字节一致；同进程看不出哈希序差异。
 
     子进程各给一个不同的 `PYTHONHASHSEED`：书签编号、zip 顺序或任何 set
-    遍历一旦漏出随机性，这里会红。
+    遍历一旦漏出随机性，这里会红。普通导出含真实时间，不参与跨进程字节比较。
     """
     (tmp_path / "refs.bib").write_text(
         "@article{a, author={Adams, Ann and Brown, Bob}, title={A study}, "
@@ -152,9 +152,15 @@ def test_exports_are_byte_identical_across_processes(tmp_path: Path) -> None:
         out = tmp_path / f"out-{seed}.docx"
         env = dict(os.environ)
         env["PYTHONHASHSEED"] = seed
+        script = (
+            "from md_to_word.pipeline import ExportOptions, run_export_pipeline\n"
+            f"r = run_export_pipeline(ExportOptions(input_path={str(manuscript)!r}, "
+            f"output_path={str(out)!r}, preset='en-nature', "
+            "exported_at='2026-01-02T03:04:05Z'))\n"
+            "assert r.ok, r.errors\n"
+        )
         proc = subprocess.run(
-            [sys.executable, "-m", "md_to_word", str(manuscript),
-             "-o", str(out), "--preset", "en-nature"],
+            [sys.executable, "-c", script],
             cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=180,
         )
         assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -176,7 +182,10 @@ def test_bookmarks_are_deterministic_across_exports_in_one_process(tmp_path: Pat
     for index in range(2):
         out = tmp_path / f"o{index}.docx"
         result = run_export_pipeline(
-            ExportOptions(input_path=manuscript, output_path=out, preset="zh-academic")
+            ExportOptions(
+                input_path=manuscript, output_path=out, preset="zh-academic",
+                exported_at="2026-01-02T03:04:05Z",
+            )
         )
         assert result.ok, result.errors
         blobs.append(out.read_bytes())

@@ -500,23 +500,21 @@ def test_the_success_line_does_not_claim_a_page_check_that_never_ran(
 
 
 def test_the_output_says_which_version_and_format_made_it(tmp_path: Path) -> None:
-    """产物要能自证出处：哪个版本、照哪份格式文件。写进 docProps，且不能带时间戳——
-    带了的话同一份稿件重复导出就不再逐字节一致。"""
-    import hashlib
-    import zipfile
+    """产物要能自证出处：版本、预设和格式哈希进入结构化导出信息。"""
+    from md_to_word.export_meta import read_export_info
 
     (tmp_path / "m.md").write_text("---\n---\n\n# 一\n\n正文。\n", encoding="utf-8")
     out = tmp_path / "o.docx"
     result = run_export_pipeline(ExportOptions(input_path=tmp_path / "m.md", output_path=out,
-                                               preset="zh-academic"))
+                                               preset="zh-academic",
+                                               exported_at="2026-01-02T03:04:05Z"))
     assert result.returncode == 0, result.errors
 
-    core = zipfile.ZipFile(out).read("docProps/core.xml").decode("utf-8")
-    from md_to_word.config import get_presets_dir
-
-    preset = get_presets_dir() / "zh-academic.txt"
-    digest = hashlib.sha256(preset.read_bytes()).hexdigest()[:8]
-    assert "md-to-word" in core and "zh-academic.txt" in core and digest in core, core
+    info = read_export_info(out)
+    assert info["tool"]["name"] == "md-to-word"
+    assert info["exported_at"] == "2026-01-02T03:04:05Z"
+    assert info["format"]["id"] == "zh-academic"
+    assert len(info["format"]["sha256"]) == 64
 
 
 def test_a_skipped_pdf_says_why_and_what_to_do(tmp_path: Path, capsys, monkeypatch) -> None:
