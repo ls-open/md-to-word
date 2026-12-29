@@ -3,6 +3,7 @@
 import pytest
 from pathlib import Path
 import asyncio
+import json
 import re
 import subprocess
 
@@ -746,6 +747,41 @@ def test_all_three_entrances_offer_the_same_options() -> None:
         assert name in validation_schema["properties"], (
             f"MCP validate_manuscript 缺 {name}"
         )
+
+
+def test_cli_python_and_mcp_produce_the_same_build_identity(tmp_path, capsys):
+    import md_to_word
+    from md_to_word.cli import main as cli_main
+    from md_to_word.export_meta import read_export_info
+
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text("# 一\n\n同一份正文。\n", encoding="utf-8")
+    py_out = tmp_path / "python.docx"
+    cli_out = tmp_path / "cli.docx"
+    mcp_out = tmp_path / "mcp.docx"
+
+    python_result = md_to_word.export(manuscript, py_out, preset="zh-academic")
+    assert python_result.returncode == 0, python_result.errors
+    assert cli_main([
+        str(manuscript), "-o", str(cli_out), "--preset", "zh-academic", "--json",
+    ]) == 0
+    cli_payload = json.loads(capsys.readouterr().out)
+
+    async def export_via_mcp() -> dict:
+        server = create_mcp_server()
+        result = await server.call_tool("compile_markdown", {
+            "markdown": str(manuscript),
+            "output_path": str(mcp_out),
+            "preset": "zh-academic",
+        })
+        assert result.structured_content["success"] is True
+        return result.structured_content
+
+    mcp_payload = asyncio.run(export_via_mcp())
+    records = [read_export_info(path) for path in (py_out, cli_out, mcp_out)]
+    assert len({record["build_id"] for record in records}) == 1
+    assert len({record["doc_lang"] for record in records}) == 1
+    assert {python_result.returncode, cli_payload["returncode"], mcp_payload["returncode"]} == {0}
 
 
 def test_python_and_mcp_reject_an_unknown_message_language(tmp_path: Path):

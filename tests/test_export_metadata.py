@@ -123,13 +123,63 @@ def test_git_context_records_commit_without_message_or_identity(git_repo: Path) 
     info = read_export_info(out)
     assert info["vcs"] == {"type": "git", "commit": commit, "dirty": False}
     with zipfile.ZipFile(out) as archive:
-        meta = archive.read("customXml/mdw_meta.xml").decode("utf-8")
-    assert commit in meta
-    for secret in (
-        "TOP SECRET REVIEWER SUBJECT", "Secret Author", "secret@example.invalid",
-        "private-project-name", "paper.md", str(git_repo),
-    ):
-        assert secret not in meta
+        assert commit in archive.read("customXml/mdw_meta.xml").decode("utf-8")
+        for name in archive.namelist():
+            if not name.endswith((".xml", ".rels")):
+                continue
+            xml = archive.read(name).decode("utf-8")
+            for secret in (
+                "TOP SECRET REVIEWER SUBJECT", "Secret Author", "secret@example.invalid",
+                "private-project-name", "paper.md", str(git_repo),
+            ):
+                assert secret not in xml, (name, secret)
+
+
+def test_repeated_deliveries_keep_commit_history_and_stable_content_identity(
+    git_repo: Path,
+) -> None:
+    manuscript = _manuscript(git_repo, "paper.md")
+    _git(git_repo, "add", "paper.md")
+    _git(git_repo, "commit", "-q", "-m", "round 1")
+    commit_a = _git(git_repo, "rev-parse", "HEAD")
+    first = git_repo / "v1.docx"
+
+    result_a = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=first, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert result_a.ok, result_a.errors
+    first_bytes = first.read_bytes()
+
+    manuscript.write_text(
+        manuscript.read_text(encoding="utf-8") + "\n第二轮修订。\n", encoding="utf-8",
+    )
+    dirty = git_repo / "v2-dirty.docx"
+    result_dirty = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=dirty, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert result_dirty.ok, result_dirty.errors
+
+    _git(git_repo, "add", "paper.md")
+    _git(git_repo, "commit", "-q", "-m", "round 2")
+    commit_b = _git(git_repo, "rev-parse", "HEAD")
+    second = git_repo / "v2.docx"
+    result_b = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=second, preset="zh-academic",
+        exported_at=FIXED_TIME,
+    ))
+    assert result_b.ok, result_b.errors
+
+    info_a = md_to_word.read_export_info(first)
+    info_dirty = md_to_word.read_export_info(dirty)
+    info_b = md_to_word.read_export_info(second)
+    assert info_a["vcs"] == {"type": "git", "commit": commit_a, "dirty": False, "inputs_captured": True}
+    assert info_dirty["vcs"] == {"type": "git", "commit": commit_a, "dirty": True, "inputs_captured": False}
+    assert info_b["vcs"] == {"type": "git", "commit": commit_b, "dirty": False, "inputs_captured": True}
+    assert info_a["build_id"] != info_b["build_id"]
+    assert info_dirty["build_id"] == info_b["build_id"]
+    assert first.read_bytes() == first_bytes
 
 
 def test_git_context_uses_one_root_probe_and_one_status_probe(
