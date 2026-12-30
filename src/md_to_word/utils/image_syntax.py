@@ -30,6 +30,31 @@ IMAGE_WIDTH_RE = re.compile(
 # 只用来发现“写了 width= 但值不合法”；匹配不到值本身。
 IMAGE_WIDTH_HINT_RE = re.compile(r"\bwidth\s*=", re.IGNORECASE)
 
+# 单张图片最多占正文可用高度的 80%。版心内还要容纳篇内标题、题注和段距；
+# 实测到 90% 时，标题链上的 keepNext 仍会把题注和图片拆到两页。
+FIGURE_MAX_HEIGHT_FRACTION = 0.8
+
+
+def resolve_figure_width_cm(
+    width_cm: float | None,
+    width_percent: float | None,
+    content_cm: float | None,
+) -> float | None:
+    """图片最终传入 Word 的宽度（cm）；None 表示沿用图片自身尺寸。
+
+    百分比按实际版心换算；未声明宽度或超出版心时默认铺满版心。写出器与预检
+    共用这一条规则，预检估算高度时才不会和实际落版不一致。
+    """
+    if width_percent is not None:
+        if content_cm is None or width_percent <= 0:
+            return None
+        return min(content_cm, content_cm * width_percent / 100.0)
+    if content_cm is None:
+        return width_cm
+    if width_cm is None or width_cm > content_cm:
+        return content_cm
+    return width_cm
+
 
 def parse_image_width(attrs: str) -> tuple[float, str] | None:
     """从图片属性串里取 `(数值, 单位)`；没写或写坏都返回 None。

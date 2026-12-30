@@ -16,6 +16,7 @@ from md_to_word.utils.pdf_figure import (
     PdfFigureError,
     is_pdf,
     page_count,
+    page_size_pt,
     rasterize,
     render_pages,
 )
@@ -108,6 +109,11 @@ def test_counts_pages(tmp_path: Path) -> None:
     assert page_count(_make_pdf(tmp_path / "two.pdf", pages=2)) == 2
 
 
+def test_reads_the_first_page_size(tmp_path: Path) -> None:
+    pdf = _make_pdf(tmp_path / "tall.pdf", width=200, height=900)
+    assert page_size_pt(pdf) == pytest.approx((200, 900))
+
+
 def test_render_pages_writes_every_page_deterministically(tmp_path: Path) -> None:
     """Release page images use the same pypdfium2 path, not an external pdftoppm."""
     pdf = _make_pdf(tmp_path / "two.pdf", pages=2, width=200, height=100)
@@ -134,6 +140,8 @@ def test_a_broken_pdf_says_why(tmp_path: Path) -> None:
     broken.write_bytes(b"not a pdf at all")
     with pytest.raises(PdfFigureError, match="Failed to load|Data format"):
         page_count(broken)
+    with pytest.raises(PdfFigureError, match="Failed to load|Data format"):
+        page_size_pt(broken)
     with pytest.raises(PdfFigureError, match="Failed to load|Data format"):
         rasterize(broken)
 
@@ -170,7 +178,8 @@ def test_percentage_over_100_is_clamped_and_reported(template: Path, tmp_path: P
     from docx.shared import Emu
 
     png = tmp_path / "pic.png"
-    shutil.copyfile(REPO_ROOT / "demo" / "00_quickstart" / "page-1.png", png)
+    # 正方形小图只验证宽度上限，不触发高度约束。
+    shutil.copyfile(REPO_ROOT / "tests" / "fixtures" / "images" / "tiny.png", png)
     (tmp_path / "m.md").write_text(
         "# 一\n\n![](pic.png){width=150%}\n", encoding="utf-8"
     )

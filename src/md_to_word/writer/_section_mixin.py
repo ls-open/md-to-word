@@ -54,6 +54,19 @@ class SectionMixin:
         except (AttributeError, TypeError, ValueError) as exc:
             raise ValueError("正文 w:sectPr 缺少纸张或页边距，无法计算版心宽度") from exc
 
+    def _content_height_twips(self) -> int:
+        """正文可用高度：纸张高减上下页边距。"""
+        sect = self._body_sectpr()
+        if sect is None:
+            raise ValueError("正文缺少 w:sectPr，无法计算版心高度")
+        size = sect.find(qn("w:pgSz"))
+        margins = sect.find(qn("w:pgMar"))
+        try:
+            height = int(size.get(qn("w:h")))
+            return height - int(margins.get(qn("w:top"))) - int(margins.get(qn("w:bottom")))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("正文 w:sectPr 缺少纸张或页边距，无法计算版心高度") from exc
+
     def _body_sectpr(self):
         body = self.docx.element.body
         # body 的 sectPr 固定在末尾，先看末位可免遍历

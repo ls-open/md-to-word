@@ -211,7 +211,9 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
   alternative text, and `{width=…}` is clamped to the text block (an over-wide value is clamped to
   the text-block width and reported as a reminder). Width may be absolute (`cm` / `mm` / `in` /
   `pt`) or a percentage of the text block (`{width=50%}`); over 100% is clamped to full width and
-  reported.
+  reported. Image height is bounded by the text block as well: if the image at its final width
+  would exceed 80% of the available height, the export scales it proportionally and reports a
+  reminder, leaving room for a heading, caption, and spacing on the same page.
 - **An image may point straight at a PDF** — the default export of matplotlib, MATLAB, Origin,
   Visio and TikZ. The export renders page 1 at 300 dpi for the declared width; a multi-page PDF
   uses page 1 with a reminder. Rasters may be `.png`, `.jpg/.jpeg/.jpe/.jfif`, `.gif`, `.bmp`,
@@ -740,9 +742,10 @@ stop the export instead of dropping content.
 | Table column widths | Proportional to the dashes in the separator row | More columns mean narrower columns; pre-flight warns about narrow ones. Reduce columns or add padding |
 | List depth | Three levels; the fourth level and beyond merge into the third | Split into a new three-level list, or demote to body paragraphs |
 | Image wider than the text block | Clamped to the text block (15.92 cm on A4 with 2.54 cm margins, less any gutter) | Reduce `width=` or widen the text block before export |
+| Image taller than the text block | Scaled proportionally to at most 80% of the available text-block height | Reduce the image width, use a less tall image, or narrow the top/bottom margins |
 
-Pre-flight computes the real text block from the format file and warns when an absolute width or a
-percentage above 100% will overflow (a warning, not a stop).
+Pre-flight computes the real text block from the format file and warns when an absolute width, a
+percentage above 100%, or an image's height will overflow (a warning, not a stop).
 
 **Known CSL differences (not hard boundaries)**:
 

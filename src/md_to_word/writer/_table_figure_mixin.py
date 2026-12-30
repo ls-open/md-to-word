@@ -22,7 +22,11 @@ from md_to_word.spec.constants import TWIPS_PER_CM
 from md_to_word.template.core import (
     _PPR_ORDER, _RPR_ORDER, _STYLE_ORDER, _TCPR_ORDER, ensure_ordered_child,
 )
-from md_to_word.utils.pdf_figure import PdfFigureError, is_pdf, rasterize
+from md_to_word.utils.image_syntax import (
+    FIGURE_MAX_HEIGHT_FRACTION,
+    resolve_figure_width_cm,
+)
+from md_to_word.utils.pdf_figure import PdfFigureError, is_pdf, page_size_pt, rasterize
 from md_to_word.writer._common import UnsupportedFeature, _ALIGN
 
 _MAX_KEEP_SPAN_GROUP_ROWS = 12
@@ -332,11 +336,12 @@ class TableFigureMixin:
     def _keep_caption_with_figure(self, blocks: list[Block], index: int) -> None:
         """题注与图表必须同页。
 
-        Word 只有「与下段同页」一个方向，所以只给这一对里的前一件补。表格在上、题注在下
-        做不到——keepNext 挂不到表格最后一行，工具不假装做到了。
+        Word 只有「与下段同页」一个方向，所以给这一对里的前一件补。图片样式自带
+        keepNext；题注在图片上方时要关掉它，免得把后续正文也串进约束链。表格在上、
+        题注在下做不到——keepNext 挂不到表格最后一行，工具不假装做到了。
         """
         here = self._last_paragraph
-        if here is None or index + 1 >= len(blocks):
+        if here is None:
             return
 
         def is_figure(node: Block) -> bool:
@@ -348,15 +353,28 @@ class TableFigureMixin:
         def is_caption(node: Block) -> bool:
             return isinstance(node, Paragraph) and node.style in ("Image Caption", "Table Caption")
 
-        this, nxt = blocks[index], blocks[index + 1]
-        is_pair = (
-            (is_figure(this) and is_caption(nxt))
-            or (is_caption(this) and (is_figure(nxt) or is_table(nxt)))
+        this = blocks[index]
+        preceded_by_caption = (
+            index > 0 and is_figure(this) and is_caption(blocks[index - 1])
         )
-        if not is_pair:
+        if preceded_by_caption:
+            # 题注在图片上方时，图片样式自带的 keepNext 会把它继续连到下一段正文。
+            # 图高接近版心时，这条超长约束链会让 Word 把题注和图片拆到两页。
+            ppr = here._p.get_or_add_pPr()
+            ensure_ordered_child(ppr, "keepNext", _PPR_ORDER).set(qn("w:val"), "0")
+        if index + 1 >= len(blocks):
+            return
+
+        nxt = blocks[index + 1]
+        figure_above_caption = is_figure(this) and is_caption(nxt)
+        caption_above_object = is_caption(this) and (is_figure(nxt) or is_table(nxt))
+        if not (figure_above_caption or caption_above_object):
             return
         ppr = here._p.get_or_add_pPr()
-        if ppr.find(qn("w:keepNext")) is None:
+        if figure_above_caption:
+            # 图在题注上方：图必须与下段同页；若题注上下各有一条，则覆盖上一步的 val=0。
+            ensure_ordered_child(ppr, "keepNext", _PPR_ORDER).attrib.pop(qn("w:val"), None)
+        elif ppr.find(qn("w:keepNext")) is None:
             # pPr 的子元素顺序是 schema 强制的：keepNext 必须紧跟 pStyle，
             # 追加到末尾 Word 会整项忽略，题注照样能和图分页。
             ensure_ordered_child(ppr, "keepNext", _PPR_ORDER)
@@ -370,18 +388,21 @@ class TableFigureMixin:
             path = self.base_dir / path
         width = self._figure_width(block.width_cm, block.width_percent)
         if not is_pdf(path):
-            self._embed(paragraph.add_run(), path, width, block.alt)
+            shape = self._embed(paragraph.add_run(), path, width, block.alt)
+            self._limit_figure_height(shape)
             return
         # Word 只放得下位图，PDF 里的矢量得先渲染成像素。渲染的临时文件
         # 用完即删：python-docx 在这一步已经把字节读进包里了。
         try:
+            width = self._fit_pdf_width(path, width)
             png = rasterize(path, width)
         except PdfFigureError as exc:
             raise UnsupportedFeature(t("writer.figure_pdf_failed", self.lang, path=path.name, err=exc)) from exc
         try:
-            self._embed(paragraph.add_run(), png, width, block.alt)
+            shape = self._embed(paragraph.add_run(), png, width, block.alt)
         finally:
             png.unlink(missing_ok=True)
+        self._limit_figure_height(shape)
 
     def _figure_width(
         self, width_cm: Optional[float], width_percent: Optional[float],
@@ -390,12 +411,7 @@ class TableFigureMixin:
 
         百分比不能在读取稿件时换算：版心由格式文件的纸张、页边距与装订线决定。
         """
-        limit = self._content_width_cm()
-        if width_percent is not None:
-            if limit is None or width_percent <= 0:
-                return None
-            return min(limit, limit * width_percent / 100.0)
-        return self._clamp(width_cm, limit)
+        return resolve_figure_width_cm(width_cm, width_percent, self._content_width_cm())
 
     def _content_width_cm(self) -> Optional[float]:
         # 图片与表格必须用同一个版心：以前图片取 `sections[0]`（可能是封面），
@@ -403,17 +419,31 @@ class TableFigureMixin:
         limit_cm = self._content_width_twips() / TWIPS_PER_CM
         return limit_cm if limit_cm > 0 else None
 
-    def _clamp(
-        self, width_cm: Optional[float], limit: Optional[float] = None,
-    ) -> Optional[float]:
-        """超出版心的宽度钳到版心：手册承诺过这一条，不钳就是图和正文对不齐、右侧被裁。"""
-        if limit is None:
-            limit = self._content_width_cm()
-        if limit is None:
-            return width_cm
-        return limit if width_cm is None or width_cm > limit else width_cm
+    def _fit_pdf_width(self, path: Path, width_cm: Optional[float]) -> float:
+        """渲染前先按页面纵横比收窄超高 PDF，避免先产出巨幅位图再缩小。"""
+        page_w, page_h = page_size_pt(path)
+        aspect = page_h / page_w
+        target = width_cm if width_cm is not None else page_w * 2.54 / 72.0
+        available = self._content_height_twips() / TWIPS_PER_CM
+        if available > 0:
+            limit = available * FIGURE_MAX_HEIGHT_FRACTION
+            if target * aspect > limit:
+                target = limit / aspect
+        return target
 
-    def _embed(self, run, path: Path, width_cm: Optional[float], alt: str = "") -> None:
+    def _limit_figure_height(self, shape) -> None:
+        """位图高于可用版心时等比缩小；PDF 已在栅格化前按同一边界收窄。"""
+        available = self._content_height_twips() / TWIPS_PER_CM
+        if available <= 0:
+            return
+        limit = Cm(available * FIGURE_MAX_HEIGHT_FRACTION)
+        if shape.height <= limit:
+            return
+        aspect = shape.width / shape.height
+        shape.height = limit
+        shape.width = Emu(round(limit * aspect))
+
+    def _embed(self, run, path: Path, width_cm: Optional[float], alt: str = ""):
         try:
             shape = (
                 run.add_picture(str(path), width=Cm(width_cm))
@@ -430,3 +460,4 @@ class TableFigureMixin:
             )) from exc
         if alt:
             shape._inline.docPr.set("descr", alt)
+        return shape

@@ -1639,6 +1639,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "gate.tag.equation_number": ("公式编号", "equation number"),
     "gate.tag.image_width": ("图片宽度超过版心", "image wider than text block"),
+    "gate.tag.image_height": ("图片高度超过版心", "image taller than text block"),
     "gate.tag.style_missing": ("结构样式缺失", "missing structural style"),
     "gate.tag.style_line": ("段落样式", "paragraph style"),
     "gate.tag.caption_image": ("图片题注", "image caption"),
@@ -2241,6 +2242,15 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "第 {line} 行：图片宽度「{attrs}」写法不对；应写 {{width=12cm}}、{{width=50%}} 这类完整值",
         "Line {line}: the image width in \"{attrs}\" is malformed; write a complete value such "
         "as {{width=12cm}} or {{width=50%}}",
+    ),
+    "gate.image_height.over": (
+        "图片按最终排版宽度会排到 {height:.2f}cm 高，超过版心可用高度的 {percent}%（{limit:.2f}cm）"
+        "——导出时会等比缩小到约 {limit:.2f}cm 高、{width:.2f}cm 宽。若需更大，请缩小宽度、"
+        "换更扁的图，或调小上下页边距",
+        "At its final layout width the image would be {height:.2f} cm tall, above the {percent}% "
+        "limit of the text block ({limit:.2f} cm) — the export scales it proportionally to "
+        "about {limit:.2f} cm high and {width:.2f} cm wide. For a larger figure, reduce the width, "
+        "use a less tall image, or narrow the top/bottom margins",
     ),
     "gate.table.column_narrow": (
         "表格有 {count} 列，按分隔行比例最窄的一列约 {width:.2f}cm（建议至少 {min:g}cm）；"

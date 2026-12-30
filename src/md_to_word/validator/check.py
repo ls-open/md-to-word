@@ -22,6 +22,7 @@ from docx.image.exceptions import (
     UnrecognizedImageError,
 )
 from docx.image.image import Image as DocxImage
+from docx.shared import Emu
 
 from md_to_word.config import get_csl_dir
 from md_to_word.diagnostics import Diagnostic
@@ -46,7 +47,17 @@ from md_to_word.preprocessor.blocks import split_style_line, style_line_issues, 
 from md_to_word.preprocessor.blocks import resolve_style_name
 from md_to_word.template.checks import TOC_CN_BY_LEVEL, _has_heading_styleref, missing_styles_for_body
 from md_to_word.template.core import content_width, max_doc_grid_lines
-from md_to_word.utils.pdf_figure import PDF_SUFFIX, RASTER_SUFFIXES, PdfFigureError, page_count
+from md_to_word.utils.image_syntax import (
+    FIGURE_MAX_HEIGHT_FRACTION,
+    IMAGE_HINT_RE,
+    IMAGE_LINE_RE,
+    image_target,
+    parse_image_width,
+    resolve_figure_width_cm,
+)
+from md_to_word.utils.pdf_figure import (
+    PDF_SUFFIX, RASTER_SUFFIXES, PdfFigureError, page_count, page_size_pt,
+)
 from md_to_word.utils.textio import TextDecodeError, read_text_file
 
 # 复用 utils 中的基础文本解析工具
@@ -286,6 +297,47 @@ def content_width_cm(spec: TemplateSpec) -> Optional[float]:
         return None
     width = page_size_cm(spec.page_size)[0]
     return content_width(width, spec.margins["left"], spec.margins["right"], spec.gutter_cm)
+
+
+def content_height_cm(spec: TemplateSpec) -> Optional[float]:
+    """版心可用高度（cm）= 纸张高 − 上页边距 − 下页边距。"""
+    if not spec.margins:
+        return None
+    height = page_size_cm(spec.page_size)[1] - spec.margins["top"] - spec.margins["bottom"]
+    return height if height > 0 else None
+
+
+def _image_height_issue(
+    line_no: int,
+    attrs: str,
+    natural_width_cm: float,
+    aspect: float,
+    content_w_cm: float,
+    content_h_cm: float,
+    lang: str,
+) -> Optional[tuple[int, str]]:
+    """估算图片按目标宽度落版后的高度；超过上界时给出缩放结果。"""
+    parsed = parse_image_width(attrs)
+    width_cm = width_percent = None
+    if parsed is not None:
+        value, unit = parsed
+        if unit == "%":
+            width_percent = value
+        else:
+            width_cm = value * {"cm": 1.0, "mm": 0.1, "in": 2.54, "pt": 2.54 / 72}[unit]
+    target_width = resolve_figure_width_cm(width_cm, width_percent, content_w_cm)
+    if target_width is None:
+        target_width = natural_width_cm
+    target_height = target_width * aspect
+    limit = content_h_cm * FIGURE_MAX_HEIGHT_FRACTION
+    if target_height <= limit + 1e-6:
+        return None
+    fitted_width = target_width * limit / target_height
+    return (line_no, t(
+        "gate.image_height.over", lang,
+        height=target_height, limit=limit, width=fitted_width,
+        percent=round(FIGURE_MAX_HEIGHT_FRACTION * 100),
+    ))
 
 
 def required_style_issues(
@@ -937,8 +989,9 @@ def validate_manuscript(
             )
 
     # 2. 图片路径与存在性（与读取器共用同一套目标语法）
-    from md_to_word.utils.image_syntax import IMAGE_HINT_RE, IMAGE_LINE_RE, image_target
-
+    height_issues: list[tuple[int, str]] = []
+    content_w_cm = content_width_cm(spec) if spec is not None else None
+    content_h_cm = content_height_cm(spec) if spec is not None else None
     for i, line in enumerate(visible.split("\n"), 1):
         m = IMAGE_LINE_RE.match(line.strip())
         if m is None:
@@ -982,6 +1035,19 @@ def validate_manuscript(
                         t("gate.image.pdf_multipage", lang, line=i, path=clean_path, pages=pages),
                         line=i,
                     )
+                if content_w_cm and content_h_cm:
+                    try:
+                        page_w, page_h = page_size_pt(img_file)
+                    except PdfFigureError:
+                        pass
+                    else:
+                        issue = _image_height_issue(
+                            i, m.group("attrs") or "",
+                            page_w * 2.54 / 72.0, page_h / page_w,
+                            content_w_cm, content_h_cm, lang,
+                        )
+                        if issue is not None:
+                            height_issues.append(issue)
         elif suffix not in RASTER_SUFFIXES:
             report.error(
                 "gate.image.unsupported",
@@ -992,7 +1058,7 @@ def validate_manuscript(
             # 扩展名对不代表文件能解码：把 txt 改名成 .png 很常见，python-docx
             # 会在写出阶段抛 UnrecognizedImageError，最后被误报成“工具缺陷”。
             try:
-                DocxImage.from_file(str(img_file))
+                image = DocxImage.from_file(str(img_file))
             except (
                 UnrecognizedImageError, InvalidImageStreamError,
                 UnexpectedEndOfFileError, OSError, ValueError,
@@ -1005,6 +1071,20 @@ def validate_manuscript(
                     ),
                     line=i,
                 )
+            else:
+                if content_w_cm and content_h_cm and image.width > 0 and image.height > 0:
+                    issue = _image_height_issue(
+                        i, m.group("attrs") or "",
+                        Emu(image.width).cm, image.height / image.width,
+                        content_w_cm, content_h_cm, lang,
+                    )
+                    if issue is not None:
+                        height_issues.append(issue)
+
+    _group_warn(
+        report, "gate.image.height", t("gate.tag.image_height", lang),
+        height_issues, lang,
+    )
 
     # 2b. 图片必须独立成行：行内图片不会落成图段，只会印出一个 `!`
     for i, line in enumerate(visible.split("\n"), 1):

@@ -60,6 +60,20 @@ def page_count(path: Path | str) -> int:
         pdf.close()
 
 
+def page_size_pt(path: Path | str) -> tuple[float, float]:
+    """第一页的 `(宽, 高)`，单位 pt；打不开或没有页面时抛 `PdfFigureError`。"""
+    pdf = _open(path)
+    try:
+        if len(pdf) == 0:
+            raise PdfFigureError("the document has no pages")
+        width, height = pdf[0].get_size()
+        if width <= 0 or height <= 0:
+            raise PdfFigureError("page size is not positive")
+        return float(width), float(height)
+    finally:
+        pdf.close()
+
+
 def render_pages(
     path: Path | str, out_dir: Path | str, prefix: str = "page",
     dpi: int = DEFAULT_DPI, max_pages: int | None = None,
