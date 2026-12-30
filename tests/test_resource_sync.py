@@ -114,10 +114,9 @@ def test_skill_frozen_surface_exists_in_the_code() -> None:
 
 
 def test_the_chinese_quickstart_is_chinese_and_actionable() -> None:
-    """中文读者拿到的 `--guide` 是中文速览，不是英文那份的结尾加一行提示。
+    """中文人读速览通过 README 与 `--contract` 路径分发，必须保持中文且可操作。
 
-    中文手册里写着「顺序见 `--guide`」——把它指到一份英文文档，等于告诉他「自己想办法」。
-    这里只锁两件事：它真的是中文，且最短路径里的三条命令都在。
+    它不再占用默认 `--guide`（那是 Agent 指南）；这里锁两件事：它真的是中文，且最短路径里的命令都在。
     """
     import re
 

@@ -1,7 +1,7 @@
 # 从零到一份合规的 Word
 
 这是给人看的最短路径。完整细则在手册里（路径见 `md-to-word --contract` 里的「手册」一行）；
-给 AI Agent 的逐步顺序是英文的，用 `md-to-word --guide --lang en` 取。
+AI Agent 的逐步操作指南用 `md-to-word --guide` 取。
 
 ## 1. 装
 

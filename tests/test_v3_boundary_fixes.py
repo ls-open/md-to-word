@@ -254,16 +254,13 @@ def test_each_ordered_list_restarts_numbering(tmp_path: Path) -> None:
     assert len(set(ids)) == 2, f"两个列表应各用一份编号：{ids}"
 
 
-def test_an_over_wide_image_is_clamped_to_the_text_block(tmp_path: Path) -> None:
-    """手册承诺「超宽会被钳成版心宽」；不钳的话图会溢出页面被裁。"""
+def test_an_over_wide_image_is_rejected_instead_of_clamped(tmp_path: Path) -> None:
+    """超宽图片不静默改尺寸：直接拒绝，并指出超过版心。"""
     import shutil
-
-    from docx import Document
-    from docx.shared import Emu
 
     from md_to_word.model.reader import read_markdown
     from md_to_word.template.builder import build_template
-    from md_to_word.writer import write_docx
+    from md_to_word.writer import UnsupportedFeature, write_docx
 
     repo = Path(__file__).resolve().parents[1]
     shutil.copy(repo / "demo/01_chinese_thesis/figures/qa_pipeline.png", tmp_path / "pic.png")
@@ -271,12 +268,10 @@ def test_an_over_wide_image_is_clamped_to_the_text_block(tmp_path: Path) -> None
         (repo / "src" / "md_to_word" / "presets" / "zh-academic.txt").read_text(encoding="utf-8"), tmp_path / "tpl.docx"
     )
     md = "# 一\n\n![](pic.png){width=25cm}\n\n%% 图片题注 图 1 宽图\n"
-    write_docx(read_markdown(md), tmp_path / "tpl.docx", tmp_path / "o.docx", base_dir=tmp_path)
-
-    document = Document(tmp_path / "o.docx")
-    section = document.sections[0]
-    limit = Emu(section.page_width - section.left_margin - section.right_margin).cm
-    assert document.inline_shapes[0].width.cm == pytest.approx(limit, abs=0.02)
+    with pytest.raises(UnsupportedFeature) as caught:
+        write_docx(read_markdown(md), tmp_path / "tpl.docx", tmp_path / "o.docx", base_dir=tmp_path)
+    assert "14.64" in str(caught.value)
+    assert not (tmp_path / "o.docx").exists()
 
 
 def test_footnotes_keep_inline_formatting_and_links(tmp_path: Path) -> None:

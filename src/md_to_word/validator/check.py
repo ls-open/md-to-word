@@ -40,6 +40,7 @@ from md_to_word.spec.constants import (
     ROW_NAME_EN, STYLE_EN, YAML_KEYS, page_size_cm,
 )
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
+from md_to_word.utils.citation_syntax import CitationSyntaxError
 from md_to_word.utils.text_syntax import UNLISTED_ATTR_RE, strip_heading_closing_hashes
 from md_to_word.spec.models import TemplateSpec
 from md_to_word.spec.parser import parse_format
@@ -48,7 +49,6 @@ from md_to_word.preprocessor.blocks import resolve_style_name
 from md_to_word.template.checks import TOC_CN_BY_LEVEL, _has_heading_styleref, missing_styles_for_body
 from md_to_word.template.core import content_width, max_doc_grid_lines
 from md_to_word.utils.image_syntax import (
-    FIGURE_MAX_HEIGHT_FRACTION,
     IMAGE_HINT_RE,
     IMAGE_LINE_RE,
     image_target,
@@ -70,12 +70,13 @@ from md_to_word.utils.skill_utils import (
     soft_wrap_issues,
     bracketed_crossref_issues,
     citation_key_issues,
+    citation_syntax_issues,
     citations_without_bibliography,
     dialect_issues,
     has_declared_image_width,
     heading_issues,
-    image_width_issues,
     image_width_syntax_issues,
+    list_depth_issues,
     table_column_width_issues,
     malformed_table_issues,
     resolve_manuscript_path,
@@ -307,16 +308,15 @@ def content_height_cm(spec: TemplateSpec) -> Optional[float]:
     return height if height > 0 else None
 
 
-def _image_height_issue(
-    line_no: int,
+def _image_size_issue(
     attrs: str,
     natural_width_cm: float,
     aspect: float,
     content_w_cm: float,
     content_h_cm: float,
     lang: str,
-) -> Optional[tuple[int, str]]:
-    """估算图片按目标宽度落版后的高度；超过上界时给出缩放结果。"""
+) -> Optional[tuple[str, str]]:
+    """按最终排版尺寸检查整张图是否落在版心内；返回 (code, 原因与改法)。"""
     parsed = parse_image_width(attrs)
     width_cm = width_percent = None
     if parsed is not None:
@@ -328,16 +328,24 @@ def _image_height_issue(
     target_width = resolve_figure_width_cm(width_cm, width_percent, content_w_cm)
     if target_width is None:
         target_width = natural_width_cm
-    target_height = target_width * aspect
-    limit = content_h_cm * FIGURE_MAX_HEIGHT_FRACTION
-    if target_height <= limit + 1e-6:
+    if target_width <= 0:
         return None
-    fitted_width = target_width * limit / target_height
-    return (line_no, t(
-        "gate.image_height.over", lang,
-        height=target_height, limit=limit, width=fitted_width,
-        percent=round(FIGURE_MAX_HEIGHT_FRACTION * 100),
-    ))
+    target_height = target_width * aspect
+    if target_height > content_h_cm + 0.001:
+        max_width = min(
+            content_w_cm,
+            target_width * content_h_cm / target_height,
+        )
+        return ("gate.image.height", t(
+            "gate.image_height.over", lang,
+            height=target_height, limit=content_h_cm, width=max_width,
+        ))
+    if target_width > content_w_cm + 0.001:
+        return ("gate.image.width", t(
+            "gate.image_width.over", lang,
+            width=target_width, content=content_w_cm,
+        ))
+    return None
 
 
 def required_style_issues(
@@ -661,7 +669,7 @@ def validate_manuscript(
     fm_data = {}
     if fm_raw:
         # PyYAML 对重复键是「后者胜」，不报错。YAML 层面的重复键通常是合并两份配置
-        # 留下的残渣，采用哪一条用户看不出来；至少要说一声。
+        # 留下的残渣，采用哪一条用户看不出来；直接阻断，不猜。
         seen_keys: dict[str, int] = {}
         for offset, raw_line in enumerate(fm_raw.splitlines()):
             m = re.match(r"^([A-Za-z_][\w-]*)\s*:", raw_line)
@@ -669,7 +677,7 @@ def validate_manuscript(
                 continue
             key, line_no = m.group(1), 2 + offset
             if key in seen_keys:
-                report.warning(
+                report.error(
                     "gate.yaml.duplicate_key",
                     t("gate.yaml.duplicate_key", lang, key=key,
                       line=line_no, first=seen_keys[key]),
@@ -989,7 +997,6 @@ def validate_manuscript(
             )
 
     # 2. 图片路径与存在性（与读取器共用同一套目标语法）
-    height_issues: list[tuple[int, str]] = []
     content_w_cm = content_width_cm(spec) if spec is not None else None
     content_h_cm = content_height_cm(spec) if spec is not None else None
     for i, line in enumerate(visible.split("\n"), 1):
@@ -1041,13 +1048,13 @@ def validate_manuscript(
                     except PdfFigureError:
                         pass
                     else:
-                        issue = _image_height_issue(
-                            i, m.group("attrs") or "",
+                        issue = _image_size_issue(
+                            m.group("attrs") or "",
                             page_w * 2.54 / 72.0, page_h / page_w,
                             content_w_cm, content_h_cm, lang,
                         )
-                        if issue is not None:
-                            height_issues.append(issue)
+                        if issue:
+                            report.error(issue[0], issue[1], line=i)
         elif suffix not in RASTER_SUFFIXES:
             report.error(
                 "gate.image.unsupported",
@@ -1073,18 +1080,13 @@ def validate_manuscript(
                 )
             else:
                 if content_w_cm and content_h_cm and image.width > 0 and image.height > 0:
-                    issue = _image_height_issue(
-                        i, m.group("attrs") or "",
+                    issue = _image_size_issue(
+                        m.group("attrs") or "",
                         Emu(image.width).cm, image.height / image.width,
                         content_w_cm, content_h_cm, lang,
                     )
-                    if issue is not None:
-                        height_issues.append(issue)
-
-    _group_warn(
-        report, "gate.image.height", t("gate.tag.image_height", lang),
-        height_issues, lang,
-    )
+                    if issue:
+                        report.error(issue[0], issue[1], line=i)
 
     # 2b. 图片必须独立成行：行内图片不会落成图段，只会印出一个 `!`
     for i, line in enumerate(visible.split("\n"), 1):
@@ -1213,6 +1215,16 @@ def validate_manuscript(
             line=line_no,
         )
 
+    # 4d. 括号引文里有多余或漏逗号的文字：读取器拒绝它，不能静默丢字
+    for line_no, snippet in citation_syntax_issues(md_text):
+        report.error(
+            "gate.citation.syntax",
+            t("gate.line", lang, line=line_no,
+              tag=t("gate.tag.citation_syntax", lang),
+              why=t("gate.citation.syntax", lang, snippet=snippet)),
+            line=line_no,
+        )
+
     # 5. 块级标记空行分隔
     for line_no, why in block_marker_issues(md_text, lang):
         report.error(
@@ -1237,6 +1249,15 @@ def validate_manuscript(
 
     # 8. 标题层级：跳级会让大纲级别错位，但内容与样式都还在，提醒即可
     _group_warn(report, "gate.heading.level", t("gate.tag.heading", lang), heading_issues(md_text, lang), lang)
+
+    # 8b. 列表层级：超过三级的结构无法落成可读缩进，直接阻断而非静默压平
+    for line_no, why in list_depth_issues(md_text, lang):
+        report.error(
+            "gate.list.depth",
+            t("gate.line", lang, line=line_no,
+              tag=t("gate.tag.list_depth", lang), why=why),
+            line=line_no,
+        )
 
     # 9. 未定义交叉引用标签
     for line_no, why in undefined_crossref_issues(md_text, lang=lang):
@@ -1393,8 +1414,8 @@ def validate_manuscript(
         )
 
     # 12b. 图片宽度写法：与版心无关，畸形值不能留到读取器里抛 ValueError
-    for line_no, why in image_width_syntax_issues(md_text, lang):
-        report.error("gate.image_width.malformed", why, line=line_no)
+    for line_no, code, why in image_width_syntax_issues(md_text, lang):
+        report.error(code, why, line=line_no)
 
     # 13/14. 依赖格式要求文件的两道门禁
     if spec is not None:
@@ -1403,11 +1424,8 @@ def validate_manuscript(
         _group_warn(report, "gate.table.column_narrow", t("gate.tag.table", lang),
                     table_column_width_issues(md_text, width_cm, lang), lang)
 
-        # 13. 图片声明宽度超过版心：会被钳到版心宽，但图还在页内，提醒即可
-        if width_cm:
-            _group_warn(report, "gate.image.width", t("gate.tag.image_width", lang),
-                        image_width_issues(md_text, width_cm, lang), lang)
-        elif has_declared_image_width(md_text):
+        # 13. 没有页边距就算不出版心；声明过 width 时要说清未校验。
+        if not width_cm and has_declared_image_width(md_text):
             report.warning(
                 "gate.image_width.no_margins",
                 t("gate.image_width.no_margins", lang),
@@ -1483,8 +1501,8 @@ def validate_manuscript(
 
             try:
                 cited = bool(cited_keys(read_markdown(body_text, citation_keys=known_keys)))
-            except MarkdownError:
-                # 稿子读不成模型时，流水线会按结构错误报；这里不抢答。
+            except (MarkdownError, CitationSyntaxError):
+                # 稿子读不成模型时已有具体门禁报错；这里不抢答，更不能冒成内部错误。
                 cited = False
             if cited:
                 # 没有引文时条目本来就是空的，标题写不写都不影响产物，不必提醒。

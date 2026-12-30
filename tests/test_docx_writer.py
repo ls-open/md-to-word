@@ -676,6 +676,27 @@ def test_table_caption_stays_with_its_table_without_the_declaration(tmp_path: Pa
     assert style.find("w:pPr/w:keepNext", ns) is None, "样式里本来就没有，别把结论说反了"
 
 
+def test_table_caption_below_keeps_the_last_row_with_caption(tmp_path: Path) -> None:
+    from lxml import etree
+
+    template = tmp_path / "t.docx"
+    build_template(PRESET.read_text(encoding="utf-8"), template)
+    out = write_docx(
+        read_markdown(
+            "---\n---\n\n| 列一 | 列二 |\n| --- | --- |\n| 甲 | 乙 |\n\n"
+            "%% 表格题注 **表 1** 下置题注\n"
+        ),
+        template,
+        tmp_path / "o.docx",
+    )
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    with zipfile.ZipFile(out) as archive:
+        root = etree.fromstring(archive.read("word/document.xml"))
+    last_row = root.findall(".//w:tbl/w:tr", ns)[-1]
+    keeps = last_row.findall(".//w:pPr/w:keepNext", ns)
+    assert keeps and all(k.get(f"{{{ns['w']}}}val") in (None, "1", "true") for k in keeps)
+
+
 def test_english_toc_placeholder_has_no_chinese(tmp_path: Path) -> None:
     """英文稿件的 `{{< toc >}}` 占位符应使用英文，不应硬编码中文。"""
     en_tpl = tmp_path / "en_tpl.docx"

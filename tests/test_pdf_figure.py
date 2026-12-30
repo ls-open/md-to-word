@@ -171,33 +171,22 @@ def test_percentage_width_is_relative_to_the_text_block(template: Path, tmp_path
     assert shape.width.cm == pytest.approx(content / 2, rel=1e-3)
 
 
-def test_percentage_over_100_is_clamped_and_reported(template: Path, tmp_path: Path) -> None:
+def test_percentage_over_100_is_rejected_instead_of_clamped(template: Path, tmp_path: Path) -> None:
     import shutil
 
-    from docx import Document
-    from docx.shared import Emu
-
     png = tmp_path / "pic.png"
-    # 正方形小图只验证宽度上限，不触发高度约束。
     shutil.copyfile(REPO_ROOT / "tests" / "fixtures" / "images" / "tiny.png", png)
     (tmp_path / "m.md").write_text(
         "# 一\n\n![](pic.png){width=150%}\n", encoding="utf-8"
     )
     report = validate_manuscript(tmp_path / "m.md", spec_path=PRESET)
-    assert report.valid, report.errors
-    assert any("100%" in warning for warning in report.warnings), report.warnings
+    assert not report.valid
+    assert any(d.code == "gate.image.width" for d in report.diagnostics), report.errors
 
     model = read_markdown((tmp_path / "m.md").read_text(encoding="utf-8"))
     out = tmp_path / "out.docx"
-    write_docx(model, template, out, base_dir=tmp_path)
-    doc = Document(out)
-    shape = doc.inline_shapes[0]
-    section = doc.sections[0]
-    content = Emu(
-        section.page_width - section.left_margin - section.right_margin
-        - (section.gutter or 0)
-    ).cm
-    assert shape.width.cm == pytest.approx(content, rel=1e-3)
+    with pytest.raises(UnsupportedFeature):
+        write_docx(model, template, out, base_dir=tmp_path)
 
 
 def test_writer_embeds_the_rendered_png(template: Path, tmp_path: Path) -> None:

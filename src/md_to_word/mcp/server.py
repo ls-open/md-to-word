@@ -89,6 +89,7 @@ class ValidateResult(TypedDict):
     """`validate_manuscript` 的返回结构。"""
 
     valid: bool
+    returncode: int
     errors: list[str]
     warnings: list[str]
     diagnostics: list[DiagnosticItem]
@@ -513,9 +514,12 @@ def create_mcp_server() -> Any:
                 if success and result.output_pdf and result.output_pdf.exists()
                 else None
             )
-            format_source = result.format_source or (
-                "format" if fmt_path
-                else ("preset:%s" % preset if preset else "none")
+            format_source = (
+                "inline:format" if fmt_is_tmp
+                else (result.format_source or (
+                    "format" if fmt_path
+                    else ("preset:%s" % preset if preset else "none")
+                ))
             )
             notice = ""
             if success and format_source.startswith("preset:"):
@@ -552,7 +556,7 @@ def create_mcp_server() -> Any:
                 "output_pdf": None,
                 "pdf_skip_reason": None,
                 "file_size_bytes": None,
-                "format_source": "format" if fmt_path else "none",
+                "format_source": "inline:format" if fmt_is_tmp else ("format" if fmt_path else "none"),
                 "notice": "",
                 "messages": [],
                 "warnings": [],
@@ -575,7 +579,7 @@ def create_mcp_server() -> Any:
                 "output_pdf": None,
                 "pdf_skip_reason": None,
                 "file_size_bytes": None,
-                "format_source": "format" if fmt_path else "none",
+                "format_source": "inline:format" if fmt_is_tmp else ("format" if fmt_path else "none"),
                 "notice": "",
                 "messages": [],
                 "warnings": [],
@@ -664,11 +668,13 @@ def create_mcp_server() -> Any:
             )
             return {
                 "valid": result.returncode == 0 and not result.errors,
+                "returncode": result.returncode,
                 "errors": result.errors,
                 "warnings": result.warnings,
                 "diagnostics": [d.as_dict() for d in result.diagnostics],
-                "format_source": result.format_source or (
-                    "format" if fmt_path else "none"
+                "format_source": (
+                    "inline:format" if fmt_is_tmp
+                    else (result.format_source or ("format" if fmt_path else "none"))
                 ),
                 # 与 compile / CLI `--json` 同一语义：`lang` 是消息语言，
                 # `doc_lang` 是文档语言。
@@ -681,12 +687,13 @@ def create_mcp_server() -> Any:
             message = str(exc)
             return {
                 "valid": False,
+                "returncode": EXIT_USAGE,
                 "errors": [message],
                 "warnings": [],
                 "diagnostics": [
                     Diagnostic("error", "mcp.invalid_argument", message).as_dict()
                 ],
-                "format_source": "format" if fmt_path else "none",
+                "format_source": "inline:format" if fmt_is_tmp else ("format" if fmt_path else "none"),
                 "lang": lang or "zh",
                 "doc_lang": "",
             }
@@ -697,12 +704,13 @@ def create_mcp_server() -> Any:
             message = str(exc)
             return {
                 "valid": False,
+                "returncode": 1,
                 "errors": [message],
                 "warnings": [],
                 "diagnostics": [
                     Diagnostic("error", "mcp.internal_error", message).as_dict()
                 ],
-                "format_source": "format" if fmt_path else "none",
+                "format_source": "inline:format" if fmt_is_tmp else ("format" if fmt_path else "none"),
                 "lang": lang or "zh",
                 "doc_lang": "",
             }
@@ -1067,32 +1075,6 @@ def create_mcp_server() -> Any:
     def get_manual_resource(lang: str) -> str:
         """Access the manual: `manual://zh` or `manual://en`."""
         return _read_manual(lang)
-
-    # ------------------------------------------------------------------
-    # Prompts
-    # ------------------------------------------------------------------
-
-    @server.prompt()
-    def draft_academic_manuscript(
-        topic: str,
-        preset: str = "zh-academic",
-        lang: str = "zh",
-    ) -> list[dict[str, Any]]:
-        """Guide the LLM to draft a structured Markdown manuscript compatible with md-to-word.
-
-        Args:
-            topic: The subject or title of the paper/report to write.
-            preset: Target style preset; see `list_presets` for the current names.
-            lang: Language for the manuscript ('zh' or 'en').
-        """
-        prompt_content = f"""Please draft a manuscript on the topic: "{topic}".
-Target style: {preset}. Target language: {lang}.
-
-Workflow:
-1. Confirm export requirements: Use the user's custom format if specified; otherwise use the built-in preset '{preset}'.
-2. Draft content following the manuscript contract for elements beyond standard Markdown (captions, TOC, abstract, math blocks; call get_guide for syntax).
-"""
-        return [{"role": "user", "content": prompt_content}]
 
     return server
 

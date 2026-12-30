@@ -125,8 +125,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "  The directory may be read-only, the disk full, or a same-name directory may occupy the path.",
     ),
     "cli.guide": (
-        "打印入门文档后退出：按什么顺序做、门禁怎么读、边界在哪（第一次用先读它）",
-        "Print the getting-started guide, then exit: order of work, how to read the gates, boundaries",
+        "打印 Agent 操作指南后退出：执行顺序、状态字段与恢复、门禁和边界（第一次用先读它）",
+        "Print the Agent workflow guide, then exit: order of work, status and recovery, gates and boundaries",
     ),
     "cli.json": (
         "把结果写成一行 JSON 到 stdout（给程序与 Agent 解析，键名不随版本变）",
@@ -545,6 +545,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Line {line}: the table-of-contents marker takes a numeric depth, e.g. {{{{< toc 2 >}}}}; "
         "{arg!r} cannot be read",
     ),
+    "reader.list_depth": (
+        "第 {line} 行：列表最多 {limit} 级；第四级及更深会让层级读不清，请拆成多个列表或降为正文",
+        "Line {line}: lists support at most {limit} levels; deepen no further or the hierarchy "
+        "becomes unreadable — split the list or use body paragraphs",
+    ),
     "writer.quote_children": (
         "引用块里目前只支持段落、列表与代码块",
         "a blockquote currently supports only paragraphs, lists and code blocks",
@@ -560,7 +565,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "the footnote text contains the literal {token}, indistinguishable from a link "
         "placeholder; rewrite those characters and export again",
     ),
-    "writer.footnote_node": ("脚注里的 {type} 尚未支持", "{type} inside a footnote is not supported yet"),
+    "writer.footnote_node": (
+        "脚注里的 {type} 尚未支持；请把它移到正文，脚注只保留普通文字、行内格式、链接与引文",
+        "{type} inside a footnote is not supported; move it into the body and keep footnotes to "
+        "plain text, inline formatting, links and citations",
+    ),
     # 写出器用 `t(key, lang)` 调用、不带 kwargs；`{c}` 是编号格式里的语法字面量，
     # 按原样写即可（写成 `{{c}}` 会连同双花括号一起印给用户）
     "writer.appendix_label_missing": (
@@ -1612,12 +1621,14 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "gate.list_sep": ("、", ", "),
     # 方括号里的标签
     "gate.tag.citation_key": ("引文 key 缺失", "citation key missing"),
+    "gate.tag.citation_syntax": ("引文写法", "citation syntax"),
     "gate.tag.crossref_syntax": ("交叉引用写法", "cross-reference syntax"),
     "gate.tag.unsupported_syntax": ("写法不支持", "unsupported syntax"),
     "gate.tag.block_marker": ("块级标记写法", "block marker syntax"),
     "gate.tag.unknown_shortcode": ("未知短代码", "unknown shortcode"),
     "gate.tag.section_marker": ("分节标记", "section marker"),
     "gate.tag.heading": ("标题/分级", "heading level"),
+    "gate.tag.list_depth": ("列表层级", "list depth"),
     "gate.tag.crossref": ("交叉引用缺失目标", "cross-reference target missing"),
     "gate.tag.table": ("表格格式异常", "malformed table"),
     "gate.tag.caption_adjacency": ("图表题注邻近性", "caption adjacency"),
@@ -1638,8 +1649,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "and silently drops content (e.g. `\\frac{{a}}{{b` renders as `ab`). Add the missing `}}`.",
     ),
     "gate.tag.equation_number": ("公式编号", "equation number"),
-    "gate.tag.image_width": ("图片宽度超过版心", "image wider than text block"),
-    "gate.tag.image_height": ("图片高度超过版心", "image taller than text block"),
     "gate.tag.style_missing": ("结构样式缺失", "missing structural style"),
     "gate.tag.style_line": ("段落样式", "paragraph style"),
     "gate.tag.caption_image": ("图片题注", "image caption"),
@@ -1662,8 +1671,8 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "gate.yaml.parse_failed": ("YAML frontmatter 解析失败: {err}", "Could not parse the YAML frontmatter: {err}"),
     "gate.yaml.duplicate_key": (
-        "行 {line}: YAML 键 `{key}` 重复（前一次在第 {first} 行）；解析只保留后一条。",
-        "Line {line}: YAML key `{key}` is duplicated (first at line {first}); only the last one survives.",
+        "行 {line}: YAML 键 `{key}` 重复（前一次在第 {first} 行）；请只保留一条配置，工具不会猜用哪一条。",
+        "Line {line}: YAML key `{key}` is duplicated (first at line {first}); keep one declaration — the tool will not guess which to use.",
     ),
     "gate.yaml.bool_type": (
         "`{key}` 只接受 YAML 真布尔 true/false，这里写的是 {value!r}",
@@ -1753,6 +1762,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "gate.citation.bracketed_crossref": (
         "「[@{key}]」是引文写法，交叉引用不加方括号：改成「@{key}」，否则会被当成一条文献去查",
         "`[@{key}]` is citation syntax; cross-references take no brackets — write `@{key}`",
+    ),
+    "gate.citation.syntax": (
+        "括号引文「{snippet}」写法不受支持：分号分隔的每一项只能有一个 @key，"
+        "可带前缀和逗号后的定位符（如 [see @a]、[@a, p. 33]）；多写的文字不会被自动猜测",
+        "Unsupported bracketed citation `{snippet}`: each semicolon-separated item must contain "
+        "exactly one @key, with an optional prefix and comma locator (e.g. [see @a], "
+        "[@a, p. 33]); unparsed text is rejected instead of guessed",
     ),
     "pipeline.citation_failed": (
         "引用没能渲染：{reason}\n"
@@ -2221,17 +2237,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "one figure per file",
     ),
     "gate.image_width.over": (
-        "图片声明宽 {width:g}cm，超过版心 {content:.2f}cm——导出时会被钳成版心宽，"
-        "画面上仍是一张满宽的图，但拿到的不是 {width:g}cm。改成 {content:.2f}cm 以内，或调小页边距",
-        "The image is declared {width:g}cm wide, beyond the {content:.2f}cm text block — the export "
-        "clamps it to the text block width, so the picture still fills the column but is not "
-        "{width:g}cm. Use {content:.2f}cm or less, or narrow the page margins",
-    ),
-    "gate.image_width.percent_over": (
-        "图片声明宽 {width:g}%，超过版心 100%（版心 {content:.2f}cm）——导出时会被钳成满宽。"
-        "请改成 100% 以内",
-        "The image is declared {width:g}% wide, beyond the 100% text block ({content:.2f}cm) — "
-        "the export clamps it to full width. Use 100% or less",
+        "图片按当前尺寸排版宽 {width:.2f}cm，超过版心可用宽度 {content:.2f}cm，不能按当前尺寸导出。"
+        "请把该图 width 改到 {content:.2f}cm 以内，或把格式文件的左右页边距或装订线调小",
+        "At its current size the image would be {width:.2f} cm wide, exceeding the {content:.2f} cm "
+        "text-block width, so it cannot be exported as declared. Set its width to {content:.2f} cm "
+        "or less, or reduce the left/right margins or gutter in the format file",
     ),
     "gate.image_width.no_margins": (
         "要求文件没写页边距，算不出版心，图片宽度未校验",
@@ -2243,14 +2253,17 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Line {line}: the image width in \"{attrs}\" is malformed; write a complete value such "
         "as {{width=12cm}} or {{width=50%}}",
     ),
+    "gate.image_width.non_positive": (
+        "第 {line} 行：图片宽度必须大于 0；请写正的 width，或删掉 width 使用图片原始尺寸",
+        "Line {line}: image width must be greater than 0; write a positive width or omit width "
+        "to use the image's original physical size",
+    ),
     "gate.image_height.over": (
-        "图片按最终排版宽度会排到 {height:.2f}cm 高，超过版心可用高度的 {percent}%（{limit:.2f}cm）"
-        "——导出时会等比缩小到约 {limit:.2f}cm 高、{width:.2f}cm 宽。若需更大，请缩小宽度、"
-        "换更扁的图，或调小上下页边距",
-        "At its final layout width the image would be {height:.2f} cm tall, above the {percent}% "
-        "limit of the text block ({limit:.2f} cm) — the export scales it proportionally to "
-        "about {limit:.2f} cm high and {width:.2f} cm wide. For a larger figure, reduce the width, "
-        "use a less tall image, or narrow the top/bottom margins",
+        "图片按最终排版宽度会排到 {height:.2f}cm 高，超过整块版心可用高度 {limit:.2f}cm，"
+        "单页放不下。请把该图 width 改到不超过 {width:.2f}cm，或调整格式文件的上下页边距或纸张",
+        "At its final layout width the image would be {height:.2f} cm tall, exceeding the "
+        "{limit:.2f} cm available text-block height, so it cannot fit on one page. Set its width "
+        "to {width:.2f} cm or less, or change the top/bottom margins or page size in the format file",
     ),
     "gate.table.column_narrow": (
         "表格有 {count} 列，按分隔行比例最窄的一列约 {width:.2f}cm（建议至少 {min:g}cm）；"
@@ -2281,6 +2294,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "the section number depth does not match the number of `#`: `{hashes} {title}` has {level} `#`, "
         "but the number `{number}` is {depth} level(s) deep (common cause: the paper title was written as "
         "`# Title`; write the title as a body line `%% Title Your title`, and top-level sections use `# 1. ...`)",
+    ),
+    "gate.list.depth": (
+        "列表超过 {max} 级；第四级及更深会让层级读不清，请拆成新的三级列表或改成正文段落",
+        "the list nests beyond {max} levels; split it into new three-level lists or use body paragraphs",
     ),
     "gate.heading.chapter_mismatch": (
         "一级标题「{title}」写的是第 {written} 章，但它是正文第 {actual} 个一级标题；"

@@ -40,17 +40,24 @@ def smart_quotes(text: str, state: QuoteState | None = None) -> str:
     open_single = state.open_single if state is not None else True
     for i, ch in enumerate(text):
         prev = out[-1] if out else (state.prev if state is not None else "")
+        nxt = text[i + 1] if i + 1 < len(text) else ""
         boundary = not prev or prev.isspace() or prev in _OPENERS
         if ch == '"':
-            if boundary or open_double:
+            if prev.isdigit() and open_double and not nxt.isalnum():
+                out.append('"')  # 10" = 10 英寸，不是开引号
+            elif boundary or open_double:
                 out.append("“")
                 open_double = False
             else:
                 out.append("”")
                 open_double = True
         elif ch == "'":
-            if prev.isalnum():
+            if prev.isdigit() and open_single and not nxt.isalnum():
+                out.append("'")  # 3' = 3 英尺
+            elif prev.isalnum():
                 out.append("’")  # 撇号：don't / O'Brien / consumers'（前面是字母就是撇号）
+            elif boundary and open_single and nxt.isdigit():
+                out.append("’")  # '90s：省字符号，不开启单引号
             elif boundary or open_single:
                 out.append("‘")
                 open_single = False

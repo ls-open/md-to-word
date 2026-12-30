@@ -31,7 +31,11 @@ from md_to_word.utils.masking import (
     unclosed_code_fence_line,
 )
 from md_to_word.preprocessor.blocks import hard_break
-from md_to_word.utils.citation_syntax import CITE_KEY_RE as _CITE_KEY_RE
+from md_to_word.utils.citation_syntax import (
+    CITE_KEY_RE as _CITE_KEY_RE,
+    CitationSyntaxError,
+    parse_citation_body,
+)
 from md_to_word.utils.image_syntax import IMAGE_LINE_RE, IMAGE_WIDTH_HINT_RE, IMAGE_WIDTH_RE
 from md_to_word.utils.text_syntax import (
     CJK_RE, INLINE_CODE_RE, LABEL_CHARS, UNLISTED_ATTR_RE,
@@ -268,8 +272,8 @@ def _image_width_match(line: str):
     return IMAGE_WIDTH_RE.search(image.group("attrs") or "")
 
 
-def image_width_syntax_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
-    """图片写了 `width=` 但值不合法 → [(行号, 说明)]。
+def image_width_syntax_issues(text: str, lang: str = "zh") -> list[tuple[int, str, str]]:
+    """图片写了 `width=` 但值畸形或不大于零 → [(行号, code, 说明)]。
 
     这条与页边距无关：即使算不出版心，畸形宽度也该在导出前说清楚，而不是让读取器的
     `float()` 抛出“工具内部错误”。
@@ -284,42 +288,17 @@ def image_width_syntax_issues(text: str, lang: str = "zh") -> list[tuple[int, st
         if image is None:
             continue
         attrs = image.group("attrs") or ""
-        if IMAGE_WIDTH_HINT_RE.search(attrs) and not IMAGE_WIDTH_RE.search(attrs):
-            issues.append((i + 1, t("gate.image_width.malformed", lang, line=i + 1, attrs=attrs.strip("{} "))))
-    return issues
-
-
-def image_width_issues(text: str, content_cm: float, lang: str = "zh") -> list[tuple[int, str]]:
-    """图片声明宽度超过版心 → [(行号, 说明)]。`content_cm` 是版心宽度（cm）。
-
-    **写超了不会报错，会被静默改小**：实测 A4 + 2.54cm 边距下写 `{width=25cm}`，
-    产物里是 15.90cm——算式是 `pgSz − pgMar`，与计算版心用的是同一条公式。
-    作者以为排的是 25cm，拿到的是别的数；因此写超出一律提醒，并给出真实版心宽度。
-    """
-    if not text:
-        return []
-    issues = []
-    for i, line in enumerate(mask_code_fences(text).split("\n")):
-        if line.lstrip().startswith("|"):        # 表格行里的 `|` 不是图片语法
-            continue
-        m = _image_width_match(line)
-        if m:
-            value, unit = float(m.group(1)), m.group(2) or "cm"
-            if unit == "%":
-                if value > 100.01:
-                    issues.append((
-                        i + 1,
-                        t("gate.image_width.percent_over", lang,
-                          width=value, content=content_cm),
-                    ))
-                continue
-            factor = {"cm": 1.0, "mm": 0.1, "in": 2.54, "pt": 2.54 / 72}[unit]
-            w = value * factor
-            if w > content_cm + 0.01:
-                issues.append((
-                    i + 1,
-                    t("gate.image_width.over", lang, width=w, content=content_cm),
-                ))
+        if IMAGE_WIDTH_HINT_RE.search(attrs):
+            found = IMAGE_WIDTH_RE.search(attrs)
+            if found is None:
+                issues.append((i + 1, "gate.image_width.malformed", t(
+                    "gate.image_width.malformed", lang,
+                    line=i + 1, attrs=attrs.strip("{} "),
+                )))
+            elif float(found.group("value")) <= 0:
+                issues.append((i + 1, "gate.image_width.non_positive", t(
+                    "gate.image_width.non_positive", lang, line=i + 1,
+                )))
     return issues
 
 
@@ -452,6 +431,32 @@ _DEFINED_LABEL_RE = re.compile(rf'\{{#({LABEL_CHARS})\}}')
 _CROSSREF_PREFIX_RE = re.compile(r'^(?:eq|fig|tbl|sec|lst)-')
 # `[@eq-x]` / `[@fig-x; @eq-y]`：方括号里的交叉引用（应为 `@eq-x`，不加方括号）
 _BRACKETED_CITE_RE = re.compile(r'\[[^\]\n]*@([\w:.\-]+)[^\]\n]*\]')
+_CITATION_CANDIDATE_RE = re.compile(r'\[[^\]\n]*@[^\]\n]*\]')
+
+
+def citation_syntax_issues(
+    text: str, line_offset: int = 0, lang: str = "zh",
+) -> list[tuple[int, str]]:
+    """括号引文里未被解析器消费的文字 → [(行号, 说明)]。
+
+    读取器只接受手册里的封闭写法：每个分号块一个 `@key`，可选前缀和 `, locator`。
+    多写 `and @b`、漏逗号 `[@a p. 3]`、分号后没有 key 都会被拒绝，而不是静默丢掉。
+    """
+    if not text:
+        return []
+    masked = mask_inline_math(mask_display_math(mask_code(text)))
+    issues: list[tuple[int, str]] = []
+    for i, line in enumerate(masked.split("\n"), 1):
+        for found in _CITATION_CANDIDATE_RE.finditer(line):
+            trailing = line[found.end():]
+            if trailing.startswith("(") or trailing.startswith("{.underline}"):
+                continue  # Markdown 链接或下划线语法，不是括号引文
+            try:
+                parse_citation_body(found.group(0))
+            except CitationSyntaxError as exc:
+                no = i + line_offset
+                issues.append((no, exc.snippet[:80]))
+    return issues
 
 
 def cited_keys(text: str, line_offset: int = 0):
@@ -699,6 +704,36 @@ def heading_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
 
         prev_level = level
 
+    return issues
+
+
+_LIST_BULLET_RE = re.compile(r"^(?P<indent>[ \t]*)[-*+]\s+")
+_LIST_ORDERED_RE = re.compile(r"^(?P<indent>[ \t]*)\d+[.)]\s+")
+
+
+def list_depth_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
+    """列表超过三级的行号；第四级及以下不再静默并入第三级。"""
+    masked = mask_code(mask_display_math(text or ""))
+    issues: list[tuple[int, str]] = []
+    levels: list[int] = []
+    reported = False
+    for i, line in enumerate(masked.split("\n"), 1):
+        match = _LIST_ORDERED_RE.match(line) or _LIST_BULLET_RE.match(line)
+        if match is None:
+            levels = []
+            reported = False
+            continue
+        indent = len(match.group("indent").expandtabs(4))
+        if not levels:
+            levels = [indent]
+            continue
+        while len(levels) > 1 and indent < levels[-1]:
+            levels.pop()
+        if indent > levels[-1]:
+            levels.append(indent)
+        if len(levels) - 1 > 2 and not reported:
+            issues.append((i, t("gate.list.depth", lang, max=3)))
+            reported = True
     return issues
 
 

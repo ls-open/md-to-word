@@ -110,7 +110,7 @@
 **装订线改为原生 `w:gutter`**：`section.gutter = Cm(spec.gutter_cm or 0)`，不再把装订线折进
 `pgMar/@w:left`。这样两边对齐直观、双面镜像时内侧装订线能由 Word 自动翻边。相应地，以下四处全部
 统一扣减 `gutter`：`generator._content_width_twips`（含目录 `dot_leader_pos`）、`writer/_section_mixin.py::_content_width_twips`、
-`writer/_table_figure_mixin.py::_clamp`、`validator.check._content_width_cm`；`audit/inspector.py` 独立核对 `pgMar/@w:left` 与
+`writer/_table_figure_mixin.py::_guard_figure_size`、`validator.check._content_width_cm`；`audit/inspector.py` 独立核对 `pgMar/@w:left` 与
 `pgMar/@w:gutter`；`template/extractor.py` 读取原生 `w:gutter` 与 `settings.xml` 的 `w:mirrorMargins`。
 当格式文件写 `对称页边距：开`（`Mirror Margins: on`）时，在 `word/settings.xml` 按 schema 顺序
 （`_SETTINGS_ORDER`：`zoom` 之后、`bordersDoNotSurroundHeader` 之前，即 ECMA-376 `CT_Settings`
@@ -119,6 +119,10 @@
 ### 1.6 原生图语法居中
 
 图片行 `![](path){width=Xcm}` 落成 Captioned Figure 段落，模板中已设为居中。
+
+图片尺寸只按作者声明或图片原始物理尺寸落版，不自动拉伸、钳宽或缩小；未写 `width` 时保留图片
+原始物理尺寸。预检与写出器共用同一套宽高几何：整张图超过版心宽或高即阻断导出，并给出允许的
+最大宽度，由作者修改 Markdown 或格式文件后重新导出。
 
 ### 1.6.1 PDF 图为什么在导出时栅格化
 

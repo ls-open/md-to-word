@@ -465,6 +465,30 @@ def test_html_comment_inside_a_quoted_fence_is_code(tmp_path: Path) -> None:
     assert "code line" in out, out
 
 
+def test_html_comment_markers_inside_inline_code_and_math_are_literal() -> None:
+    """行内代码与公式里的 `<!-- ... -->` 不能被当成注释删掉。"""
+    from md_to_word.model.document import inline_plain_text
+    from md_to_word.model.reader import read_markdown
+    from md_to_word.preprocessor.cleaner import strip_html_comments
+    from md_to_word.utils.masking import mask_html_comments
+
+    text = (
+        "说明 `<!-- keep code -->` 与 $<!-- keep math -->$。\n"
+        "<!-- drop me -->\n"
+        "正文保留。\n"
+    )
+    for cleaned in (strip_html_comments(text), mask_html_comments(text)):
+        assert "`<!-- keep code -->`" in cleaned
+        assert "$<!-- keep math -->$" in cleaned
+        assert "drop me" not in cleaned
+        assert cleaned.count("\n") == text.count("\n")
+
+    doc = read_markdown("说明 `<!-- keep code -->` 正常。\n")
+    assert "<!-- keep code -->" in inline_plain_text(
+        doc.blocks[0].inlines, include_code=True,
+    )
+
+
 def test_quoted_fence_contents_are_masked_for_preflight() -> None:
     """围栏判定要把引用前缀算进去：引用块代码里的示例不能参与预检。"""
     from md_to_word.utils.masking import mask_code_fences, unclosed_code_fence_line

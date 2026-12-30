@@ -32,8 +32,13 @@ _FRONTMATTER_RE = re.compile(
 
 
 def mask_html_comments(text: str) -> str:
-    """把 HTML 注释换成等量换行：内容不算数，行号不变。"""
-    return HTML_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    """剔除 HTML 注释并保留行号；围栏代码、行内代码和公式里的内容是字面量。"""
+    def remove(text_part: str) -> str:
+        return HTML_COMMENT_RE.sub(
+            lambda m: "\n" * m.group(0).count("\n"), text_part,
+        )
+
+    return _transform_outside_code(text, remove)
 
 
 def unclosed_code_fence_line(content: str) -> int | None:
@@ -110,6 +115,49 @@ class FenceTracker:
             self.marker, self.depth = None, 0
             return False, True
         return True, False
+
+
+def _transform_outside_code(text: str, transform) -> str:
+    """只对代码与公式之外的正文运行 transform，字面量原样还原。
+
+    围栏块、`` `行内代码` ``、`$$公式$$` 与 `$行内公式$` 都先换成原文中不存在的
+    占位符；否则 HTML 注释清理会把代码示例里的 `<!-- ... -->` 当成真注释删掉。
+    """
+    prefix = "__MD2WORD_LITERAL_"
+    while prefix in text:
+        prefix += "_"
+    saved: list[str] = []
+
+    def stash(value: str) -> str:
+        saved.append(value)
+        return f"{prefix}{len(saved) - 1}__"
+
+    out: list[str] = []
+    tracker = FenceTracker()
+    block: list[str] | None = None
+    for line in text.split("\n"):
+        in_fence, is_fence = tracker.feed(line)
+        if block is None:
+            if is_fence:
+                block = [line]
+            else:
+                out.append(line)
+        else:
+            block.append(line)
+            if not in_fence:
+                out.append(stash("\n".join(block)))
+                block = None
+    if block is not None:
+        out.append(stash("\n".join(block)))
+
+    protected = "\n".join(out)
+    protected = _MATH_BLOCK_RE.sub(lambda m: stash(m.group(0)), protected)
+    protected = _INLINE_CODE_RE.sub(lambda m: stash(m.group(0)), protected)
+    protected = INLINE_MATH_RE.sub(lambda m: stash(m.group(0)), protected)
+    transformed = transform(protected)
+    for index, value in enumerate(saved):
+        transformed = transformed.replace(f"{prefix}{index}__", value)
+    return transformed
 
 
 def mask_code_fences(content: str) -> str:

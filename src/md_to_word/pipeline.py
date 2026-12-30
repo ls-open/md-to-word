@@ -45,6 +45,7 @@ from md_to_word.template.core import TemplateError, join_reasons as _join
 from md_to_word.validator.check import validate_manuscript
 from md_to_word.visual_qa.word_pdf import render_pdf_via_word
 from md_to_word.utils.metadata import identifying_metadata, scrub_metadata
+from md_to_word.utils.citation_syntax import CitationSyntaxError
 from md_to_word.utils.skill_utils import split_frontmatter, resolve_manuscript_path
 from md_to_word.utils.textio import TextDecodeError, read_text_file
 from md_to_word.vcs import detect_git_context
@@ -1124,6 +1125,11 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 doc_lang=doc_lang,
                 section_roles=spec.section_roles if spec else None,
             )
+        except CitationSyntaxError as exc:
+            _fail(res, "pipeline.citation_syntax", t(
+                "gate.citation.syntax", res.lang, snippet=exc.snippet[:80],
+            ), file=in_p)
+            return res
         except MarkdownError as exc:
             _fail(res, "pipeline.markdown_error", t(
                 "pipeline.markdown_error", res.lang,

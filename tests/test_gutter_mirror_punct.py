@@ -19,6 +19,7 @@ from md_to_word.spec.parser import parse_format
 from md_to_word.template.builder import build_template
 from md_to_word.template.extractor import _auto_lang, extract_spec_from_docx
 from md_to_word.validator.check import content_width_cm
+from md_to_word.writer import UnsupportedFeature
 from md_to_word.writer.docx_writer import write_docx
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -26,9 +27,9 @@ PRESETS = REPO_ROOT / "src" / "md_to_word" / "presets"
 W = f"{{{NS_W}}}"
 
 
-def test_native_gutter_and_mirror_margins_xml_and_clamping(tmp_path: Path) -> None:
+def test_native_gutter_and_mirror_margins_xml_and_width_limit(tmp_path: Path) -> None:
     """原生装订线写入 pgMar/@w:gutter、左边距保持原值、settings.xml 中 mirrorMargins 位于 defaultTabStop 之前；
-    点线制表位、图片钳宽与校验器版心计算均减去装订线。
+    点线制表位、图片宽度上限与校验器版心计算均减去装订线。
     """
     base = (PRESETS / "zh-tw-academic.txt").read_text(encoding="utf-8")
     fmt_text = (
@@ -78,16 +79,20 @@ def test_native_gutter_and_mirror_margins_xml_and_clamping(tmp_path: Path) -> No
     expected_twips = int(round((21.0 - 3.18 - 3.18 - 1.5) * TWIPS_PER_CM))
     assert tab is not None and abs(int(tab.get(f"{W}pos")) - expected_twips) <= 2
 
-    # 写出器钳宽：超宽图片必须钳在减去装订线之后的版心内
+    # 写出器宽度上限同样要减去装订线，超版心直接拒绝而非静默改宽
     pic = REPO_ROOT / "demo" / "01_chinese_thesis" / "figures" / "qa_pipeline.png"
     shutil.copy(pic, tmp_path / "pic.png")
-    md_text = "# 緒論\n\n測試正文。\n\n![](pic.png){width=20cm}\n\n%% 图片题注 圖 1 測試\n"
-    out_docx = write_docx(read_markdown(md_text), tpl_path, tmp_path / "out.docx", base_dir=tmp_path)
-    out_doc = open_docx(out_docx)
-    sect = out_doc.sections[0]
+    sect = open_docx(tpl_path).sections[0]
     limit_cm = Emu(sect.page_width - sect.left_margin - sect.right_margin - sect.gutter).cm
     assert limit_cm == pytest.approx(21.0 - 3.18 - 3.18 - 1.5, abs=0.02)
-    assert out_doc.inline_shapes[0].width.cm == pytest.approx(limit_cm, abs=0.02)
+    md_text = (
+        "# 緒論\n\n測試正文。\n\n"
+        f"![](pic.png){{width={limit_cm + 1:.2f}cm}}\n\n"
+        "%% 图片题注 圖 1 測試\n"
+    )
+    with pytest.raises(UnsupportedFeature) as caught:
+        write_docx(read_markdown(md_text), tpl_path, tmp_path / "out.docx", base_dir=tmp_path)
+    assert f"{limit_cm:.2f}" in str(caught.value)
 
 
 def test_extractor_round_trips_tc_settings_and_detects_tc_auto_lang(tmp_path: Path) -> None:

@@ -30,7 +30,7 @@ from md_to_word.model.html_table import (
 from md_to_word.i18n import resolve_lang
 from md_to_word.model.numbering import appendix_label
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
-from md_to_word.utils.citation_syntax import CITE_KEY_PATTERN
+from md_to_word.utils.citation_syntax import parse_citation_body, parse_locator
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
 from md_to_word.utils.text_syntax import (
     LABEL_CHARS, UNLISTED_ATTR_RE, strip_heading_closing_hashes,
@@ -214,13 +214,6 @@ def unparsed_stars(line: str) -> str:
     """只取残符串（见 `inline_residue`）。"""
     return inline_residue(line)[0]
 
-# 定位符：`,` 之后写 `p. 33`、`chap. 3`、`3, 7` 都认。标签换成 CSL 的变量名，
-# 单复数由 CSL 自己生成，所以 `p.` / `pp.` 一律按 page 传。
-_CITE_TOKEN_RE = re.compile(
-    rf"(?<![A-Za-z0-9_@])@(?P<key>{CITE_KEY_PATTERN})"
-    r"(?P<rest>(?:,\s*[^;\[\]]+)?)"
-)
-
 # 叙述式引用的定位符：`@a [p. 33]`、`@a [chap. 3]`、`@a [33]`。
 # 只认定位符形态，`@key[^1]` 的脚注与 `@key[@b]` 的引文不能被当成页码吞掉。
 _LOCATOR_LABEL = (
@@ -232,51 +225,18 @@ _NARRATIVE_LOCATOR_RE = re.compile(
     rf"\s*\[(?P<loc>(?:{_LOCATOR_LABEL}\s+)?(?:第\s*)?{_LOCATOR_VALUE}\s*页?)\]"
 )
 
-_LABELS = {
-    "p": "page", "pp": "page", "page": "page", "pages": "page",
-    "chap": "chapter", "chapter": "chapter", "sec": "section", "section": "section",
-    "para": "paragraph", "paragraph": "paragraph", "fig": "figure", "figure": "figure",
-    "tbl": "table", "table": "table", "n": "note", "note": "note",
-    "vol": "volume", "volume": "volume", "no": "issue", "issue": "issue",
-}
-
-
-def _locator(raw: str) -> tuple[str, str]:
-    """`p. 33` → ("page", "33")，`chap. 3` → ("chapter", "3")；不认识的标签按 page。"""
-    text = raw.strip().lstrip(", ").strip()
-    m = re.match(r"^(?P<label>[A-Za-z]{1,11})\.?\s+(?P<value>.+)$", text)
-    if m and m.group("label").lower() in _LABELS:
-        return _LABELS[m.group("label").lower()], m.group("value").strip()
-    return "page", text
-
-
 def _parse_citation_body(body: str, narrative: bool) -> Citation:
-    inner = body.strip()
-    if inner.startswith("[") and inner.endswith("]"):
-        inner = inner[1:-1]
-    items: list[CitationItem] = []
-    for chunk in re.split(r";", inner):
-        chunk = chunk.strip()
-        m = _CITE_TOKEN_RE.search(chunk)
-        if not m:
-            continue
-        prefix = chunk[: m.start()].strip()
-        # Pandoc 的 `-@key`：减号不是前缀，而是「只出年份」的标记。
-        # 前缀可以写在同一组里：`[see -@a]` → 前缀 `see`，作者省掉。
-        suppress_author = prefix == "-" or prefix.endswith(" -")
-        if suppress_author:
-            prefix = prefix[:-1].rstrip()
-        label, locator = _locator(m.group("rest") or "")
-        items.append(
-            CitationItem(
-                key=m.group("key"),
-                prefix=prefix,
-                locator=locator,
-                label=label,
-                suppress_author=suppress_author,
-            )
+    items = tuple(
+        CitationItem(
+            key=part.key,
+            prefix=part.prefix,
+            locator=part.locator,
+            label=part.label,
+            suppress_author=part.suppress_author,
         )
-    return Citation(items=tuple(items), narrative=narrative)
+        for part in parse_citation_body(body)
+    )
+    return Citation(items=items, narrative=narrative)
 
 
 def parse_inlines(
@@ -344,7 +304,9 @@ def parse_inlines(
             if citation_keys and key in citation_keys:
                 # 叙述式引用的页码跟在标签后面：`正如 @a [p. 33] 指出`
                 hit = _NARRATIVE_LOCATOR_RE.match(guarded[end:])
-                label, locator = _locator(hit.group("loc")) if hit else ("page", "")
+                label, locator = (
+                    parse_locator(hit.group("loc"), snippet=raw) if hit else ("page", "")
+                )
                 if hit:
                     end += hit.end()
                 nodes.append(
@@ -914,7 +876,9 @@ class _Reader:
                 levels.pop()
             if indent > levels[-1]:
                 levels.append(indent)
-            level = min(len(levels) - 1, MAX_LIST_LEVEL)
+            if len(levels) - 1 > MAX_LIST_LEVEL:
+                raise MarkdownError(i + 1, "reader.list_depth", limit=MAX_LIST_LEVEL + 1)
+            level = len(levels) - 1
             is_ordered = number is not None
             if level == 0 and is_ordered != ordered:
                 break  # 顶层换了编号形式 → 这是另一个列表

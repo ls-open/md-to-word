@@ -295,6 +295,14 @@ def test_smart_quotes_close_after_non_text_inlines() -> None:
         assert nodes[-1] == Text("”"), raw
 
 
+def test_smart_quotes_do_not_turn_measurement_marks_into_curly_quotes() -> None:
+    from md_to_word.utils.typography import smart_quotes
+
+    assert smart_quotes('Screen 10" and 3\' pipe') == 'Screen 10" and 3\' pipe'
+    assert smart_quotes("'90s music") == "’90s music"
+    assert smart_quotes('"2024"') == "“2024”"
+
+
 def test_yaml_boolean_does_not_coerce_strings() -> None:
     """字符串 "true" 不是 YAML 真布尔；直接读模型时也不能被当成 True。"""
     model = read_markdown('---\ncrossref:\n  chapters: "true"\n---\n\n正文\n')

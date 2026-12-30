@@ -263,7 +263,7 @@ def test_empty_manuscripts_are_rejected(tmp_path: Path, text: str) -> None:
 def test_image_paths_with_parentheses_and_spaces_work(tmp_path: Path) -> None:
     image = tmp_path / "Screen Shot (2).png"
     image.write_bytes(PNG.read_bytes())
-    manuscript = _md(tmp_path, "# 一\n\n![](Screen Shot (2).png)\n")
+    manuscript = _md(tmp_path, "# 一\n\n![](Screen Shot (2).png){width=5cm}\n")
     report = validate_manuscript(manuscript, lang="zh")
     assert report.valid, report.errors
 
@@ -469,14 +469,15 @@ def test_traditional_manuscript_gets_a_preset_hint(tmp_path: Path) -> None:
     assert any(d.code == "pipeline.traditional_preset" for d in result.diagnostics)
 
 
-def test_yaml_duplicate_keys_warn_with_both_lines(tmp_path: Path) -> None:
+def test_yaml_duplicate_keys_block_with_both_lines(tmp_path: Path) -> None:
     manuscript = _md(
         tmp_path,
         "---\nbibliography: a.bib\nbibliography: b.bib\n---\n\n# 一\n\n正文。\n",
     )
     report = validate_manuscript(manuscript, lang="zh")
+    assert not report.valid
     hits = [d for d in report.diagnostics if d.code == "gate.yaml.duplicate_key"]
-    assert hits and hits[0].line
+    assert hits and hits[0].line and hits[0].severity == "error"
     assert "bibliography" in hits[0].message
 
 

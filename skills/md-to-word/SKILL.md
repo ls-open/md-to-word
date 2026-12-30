@@ -16,8 +16,8 @@ install it with `pip install md-to-word-docx`. This file gives the order of work
 `md-to-word --contract --json` to get the installed guide and manual paths, preset paths and closed
 names. Read `manuals[lang]` when syntax or behaviour is uncertain; a spelling outside the closed
 vocabulary is a hard error with a line number, so do not guess. `md-to-word --contract` prints a
-short human summary and the same paths. `md-to-word --guide --lang en` prints this guide; without
-`--lang en`, `--guide` prints the shorter Chinese quickstart.
+short human summary and the same paths. `md-to-word --guide` prints this Agent guide regardless of
+`--lang`; the separate Chinese human quickstart is linked from README and `--contract`.
 
 ## Execution channels
 
@@ -25,12 +25,26 @@ short human summary and the same paths. `md-to-word --guide --lang en` prints th
 |:--|:--|:--|
 | CLI | `md-to-word …` | Complete terminal interface with exit codes and `--json`; includes CLI-only `init`, plus `--verbose`, `info` and the format extractor |
 | MCP | `compile_markdown`, `validate_manuscript`, `read_export_info`, `extract_format_from_docx` and supporting tools | Accepts paths or raw Markdown/format text where documented, returns structured objects and never exits a process |
-| Python | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | Path-based in-process wrappers returning `ExportResult` or the embedded export record; use `ExportOptions` only when field-level control is needed |
+| Python | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | Supported Agent-facing in-process calls; they run the same pipeline and return `ExportResult` or the embedded export record |
 | This skill | `SKILL.md` / `--guide` | No engine of its own; choose CLI or MCP and apply the policy below |
 
 All channels share the same format resolution, pre-flight, trial export, writer and diagnostics.
 Explicit output paths replace atomically. An omitted output path leaves an existing same-name
 `.docx` untouched and chooses `.out.docx`, `.out-2.docx`, and so on. The parent directory must exist.
+
+Read status by channel, never by prose:
+
+| Channel | Success field | Status | Failure data |
+|:--|:--|:--|:--|
+| CLI `--json` | `ok` | `returncode` `0`/`1`/`3` | `errors` + `diagnostics`; usage error `2` is stderr only |
+| Python | `result.ok` | `result.returncode` | `result.errors` + `result.diagnostics` |
+| MCP `compile_markdown` | `success` | `returncode` | `errors` + `diagnostics` |
+| MCP `validate_manuscript` | `valid` | `returncode` | `errors` + `diagnostics` |
+
+Recovery order: fix call arguments for `2`; fix the reported source or format line for
+diagnostics with `line`; fix the path or configuration for file-level `pipeline.*`/`textio.*`
+findings; inspect every warning and either resolve it or report why it is acceptable. A success
+flag does not mean the warning list is empty.
 
 ## 1. The work, in order
 
@@ -54,27 +68,28 @@ Workflow:
    channel's validation tool, after structural edits or to diagnose a failure. Fix every blocking
    diagnostic by line number. Once validation passes and nothing changed, export directly: the
    formal export runs the same pre-flight and trial write again.
-4. **Export**: run the pipeline. Add `--base-template` only when required, together with exactly
-   one of `--keep-until` or `--cover-sections`. For a delivery that should remain traceable,
-   finish edits and commit the actual inputs before exporting. Parse structured results by keys
-   and diagnostic `code` values, never by prose.
-5. **Read the result**: return code `0` means the gates passed, possibly with warnings. Return
-   code `3` means the `.docx` exists and only the optional PDF was skipped. `1` or `2` is failure.
-   CLI exits with this code; Python and MCP return it as `returncode`. A success flag does not mean
-   the warning list is empty. Validation cannot predict the final output path's writability,
-   final post-flight/audit findings or Git provenance; handle warnings from the real export,
-   especially `pipeline.git_inputs_incomplete`.
-6. **Offer version history when it helps**: this is a side task and never blocks export. If the
-   manuscript is already in Git, use that context without explanation. If it is not and repeated
-   revisions are likely, explain that versioning makes later deliveries easier to recover and
-   offer to initialize a repository; create it only after the user agrees. Never configure Git
-   identity, commit unrelated files, or make Git a prerequisite. When a repository exists and
-   commits are allowed, commit the manuscript, format, images, bibliography, CSL and base template
-   before a traceable export. Keep generated deliveries out of Git and use an explicit delivery
-   path such as `dist/paper-r23.docx`; omitted output only avoids overwriting and its `.out-N`
-   suffix is not a version name. If inputs remain external or uncommitted, continue and report
-   that provenance is incomplete; for a traceable delivery, commit or move them and re-export.
-7. **Report**: state the format source, citation style, return state and every warning. Say that
+4. **Prepare version history before the first traceable export (Git optional)**: finish edits first.
+   If the manuscript is already in Git, use that context without explanation. If it is not and
+   repeated revisions are likely, explain that versioning makes later deliveries easier to recover
+   and offer once to initialize a repository; create it only after the user agrees. Never configure
+   Git identity, commit unrelated files, or make Git a prerequisite. When a repository exists and
+   commits are allowed, commit the manuscript, format, images, bibliography, CSL and base template.
+   Keep generated deliveries out of Git and use an explicit delivery path such as
+   `dist/paper-r23.docx`; omitted output only avoids overwriting and its `.out-N` suffix is not a
+   version name. If inputs remain external or uncommitted, continue and report that provenance is
+   incomplete; for a traceable delivery, commit or move them and re-export.
+5. **Export**: run the pipeline. Add `--base-template` only when required, together with exactly
+   one of `--keep-until` or `--cover-sections`. Parse structured results by keys and diagnostic
+   `code` values, never by prose.
+6. **Read the result**: use the channel status fields above. Return code `0` means the gates
+   passed, possibly with warnings. Return code `3` means the `.docx` exists and only the optional
+   PDF was skipped. `1` or `2` is failure. Validation cannot predict the final output path's
+   writability, final post-flight/audit findings or Git provenance; handle warnings from the real
+   export, especially `pipeline.git_inputs_incomplete`.
+7. **Continue version history on later deliveries**: when the repository already exists, commit
+   the changed inputs before each traceable re-export. Omit further Git explanations when the user
+   already accepted the workflow, and never let versioning block a non-traceable export.
+8. **Report**: state the format source, citation style, return state and every warning. Say that
    visual layout still needs a check in Word.
 
 Nothing here accepts arbitrary Markdown and returns a finished document. A preset supplies
@@ -128,17 +143,18 @@ language defaults.
 ## 4. Export, then the gates
 
 ```bash
-md-to-word manuscript.md -o manuscript.docx
-md-to-word manuscript.md -f format.txt -o manuscript.docx
-md-to-word manuscript.md --validate-only
-md-to-word info manuscript.docx
+md-to-word manuscript.md -o manuscript.docx --json
+md-to-word manuscript.md -f format.txt -o manuscript.docx --json
+md-to-word manuscript.md --validate-only --json
 md-to-word info manuscript.docx --json
 md-to-word --contract --json
 ```
 
-Run commands from the manuscript's directory: relative image and bibliography paths resolve against
-it. Add `--pdf` on macOS with Word to expand fields and spot-check the result. Add `--json` when the
-result must be read programmatically: branch on stable keys and diagnostic codes, never on prose.
+Paths written inside the manuscript (images, bibliography, CSL) resolve against the manuscript's
+directory. CLI argument paths and explicit `-o` resolve against the current process directory;
+an omitted output is placed beside the manuscript. Prefer absolute paths and do not `chdir` for
+parallel jobs. Add `--pdf` on macOS with Word to expand fields and spot-check the result. Use
+`--json` for programmatic results and branch on stable keys and diagnostic codes, never on prose.
 
 `--validate-only` runs the same pre-flight and a full trial export in a temporary directory without
 writing the target `.docx`; MCP `validate_manuscript` and Python `validate()` call the same path.
@@ -154,7 +170,8 @@ Blocking diagnostics prevent export and must be fixed by line number. Warnings a
 
 Exit codes: `0` gates passed; `1` manuscript, gate or dependency error; `2` usage error; `3`
 `.docx` written but the optional PDF was skipped. CLI exits with the code; Python and MCP return
-it as `returncode`. Messages follow `--lang` (`auto` uses the manuscript language).
+it as `returncode`. A CLI usage error (`2`) writes only stderr and no JSON. Messages follow `--lang`
+(`auto` uses the manuscript language).
 
 ## 5. Verify before delivery
 
@@ -176,6 +193,11 @@ it as `returncode`. Messages follow `--lang` (`auto` uses the manuscript languag
   command; diagonal headers, shading, multi-column layouts and floating figures belong in Word or
   a template. Inline per-word colour and automatic figure/table numbers are outside the syntax;
   only equation cross-references are automatic.
+- Images are never stretched, clamped or shrunk silently. Without `width`, the original physical
+  size is used. An image wider or taller than the text block blocks export with its allowed maximum
+  width; edit `width` in the manuscript or adjust the format and re-export.
+- A reference `.docx` is reverse-engineered into a draft format only. Hand-tuned direct formatting
+  is outside styles; compare the draft with the original instead of treating extraction as exact.
 - Exported `.docx` files are build artifacts. When requirements change, edit the Markdown or
   format and re-export. Do not treat a previous export or its embedded record as a compatibility
   input. `info` accepts only the current export record and returns a generic re-export error

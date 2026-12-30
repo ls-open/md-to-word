@@ -231,39 +231,3 @@ def test_diverse_equations_alignment_and_same_line_numbering_in_word(tmp_path: P
             tp.close()
     finally:
         doc.close()
-
-
-def test_tall_png_and_pdf_stay_on_the_page_with_heading_caption_and_body(
-    tmp_path: Path, make_solid_png,
-) -> None:
-    """超高图不能越出版心被截断，也不能把题注留在上一页。"""
-    import pypdfium2 as pdfium
-
-    make_solid_png(tmp_path / "tall.png", 200, 1000)
-    pdf = pdfium.PdfDocument.new()
-    pdf.new_page(200, 1000)
-    pdf.save(str(tmp_path / "tall.pdf"))
-    pdf.close()
-
-    for kind in ("png", "pdf"):
-        manuscript = tmp_path / f"tall-{kind}.md"
-        manuscript.write_text(
-            "# 一 高图\n\n"
-            "%% 图片题注 **图 1** 超高图\n\n"
-            f"![](tall.{kind}){{width=10cm}}\n\n"
-            "后续正文结束标记。\n",
-            encoding="utf-8",
-        )
-        out = tmp_path / f"tall-{kind}.docx"
-        result = run_export_pipeline(ExportOptions(
-            input_path=manuscript,
-            output_path=out,
-            format_path=PRESET,
-            make_pdf=True,
-        ))
-        assert result.returncode == 0, result.errors
-        pages = [re.sub(r"\s+", "", text) for text in _pdf_pages_text(out.with_suffix(".pdf"))]
-        assert len(pages) == 1, f"{kind} 超高图仍被排成多页：{pages}"
-        assert "一高图" in pages[0]
-        assert "图1超高图" in pages[0]
-        assert "后续正文结束标记。" in pages[0]

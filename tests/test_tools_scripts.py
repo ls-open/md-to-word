@@ -39,10 +39,11 @@ def test_long_acceptance_rejects_invalid_counts(args: list[str]) -> None:
 
 
 def test_acceptance_guide_check_is_not_silently_skipped() -> None:
-    """`&&` 左边的失败会被 set -e 放过；--guide 检查必须是显式失败，且覆盖中英文。"""
+    """`&&` 左边的失败会被 set -e 放过；--guide 必须始终验 Agent 指南。"""
     script = (ROOT / "scripts" / "acceptance.sh").read_text(encoding="utf-8")
     assert '--lang en --guide' in script
-    assert '--guide（中文）输出不对' in script
+    assert '--lang zh --guide' in script
+    assert '--guide（默认）不是 Agent 指南' in script
     assert 'resources/guide_zh.md' in script
     assert '| grep -q "Markdown" && echo' not in script
 

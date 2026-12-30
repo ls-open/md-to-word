@@ -50,7 +50,7 @@ TABLES = {
 CASES = [
     ("exact-cases-8col-numeric", "行距20磅", "cases", "8col", "numeric", "width=50%", "A4", None, None),
     ("single-matrix-narrow-author", "行距1.0倍", "matrix", "narrow", "author-date", None, "Letter", "1cm", "on"),
-    ("1.3-long-2col-numeric-overwide", "行距1.3倍", "long", "2col", "numeric", "width=25cm", "A4", None, None),
+    ("1.3-long-2col-numeric-wide", "行距1.3倍", "long", "2col", "numeric", "width=14cm", "A4", None, None),
     ("min20-cases-8col-author", "行距最小值20磅", "cases", "8col", "author-date", "width=8cm", "A4", "1cm", None),
     ("1.5-single-narrow-numeric", "行距1.5倍", "single", "narrow", "numeric", "width=50%", "Letter", None, "on"),
     ("exact-matrix-2col-author", "行距20磅", "matrix", "2col", "author-date", None, "A4", "1cm", "on"),

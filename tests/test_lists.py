@@ -52,9 +52,24 @@ def test_top_level_type_change_starts_a_new_list() -> None:
     assert doc.blocks[0].ordered is False and doc.blocks[1].ordered is True
 
 
-def test_levels_stop_at_three() -> None:
-    doc = read_markdown("- 甲\n  - 乙\n    - 丙\n      - 丁\n")
-    assert _levels(doc.blocks[0]) == [0, 1, 2, 2], "第四层及以下并到第三层，不造出读不清的缩进"
+def test_fourth_list_level_is_rejected_instead_of_flattened(tmp_path: Path) -> None:
+    from md_to_word.model.reader import MarkdownError
+    from md_to_word.validator.check import validate_manuscript
+
+    deep = "- 甲\n  - 乙\n    - 丙\n      - 丁\n"
+    with pytest.raises(MarkdownError) as caught:
+        read_markdown(deep)
+    assert caught.value.code == "reader.list_depth" and caught.value.line == 4
+
+    manuscript = tmp_path / "deep.md"
+    manuscript.write_text(deep, encoding="utf-8")
+    report = validate_manuscript(manuscript)
+    assert not report.valid
+    assert any(d.code == "gate.list.depth" and d.line == 4 for d in report.diagnostics)
+
+    example = tmp_path / "example.md"
+    example.write_text("```markdown\n" + deep + "```\n", encoding="utf-8")
+    assert validate_manuscript(example).valid
 
 
 def test_quote_parses_block_level_content() -> None:

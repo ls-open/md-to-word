@@ -42,11 +42,11 @@ CASES = {
         True,
     ),
     "latex_tag": (BASE_YAML + "\n$$E = mc^2 \\tag{1}$$\n", None, True),
-    # 图片宽度超版心只提醒：图还在页内，看得见，不阻断
+    # 图片宽度超版心阻断：不替作者静默钳宽
     "image_wider_than_text_block": (
         BASE_YAML + "\n![](figures/qa_pipeline.png){width=30cm}\n",
         (),  # 版心要从要求文件算，故必须给文件，但不删任何行
-        False,
+        True,
     ),
     "citation_without_bibliography": (BASE_YAML + "\n见 [@smith2024]。\n", None, True),
     "crossref_without_bibliography": (

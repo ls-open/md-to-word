@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path
 
 from lxml import etree
+import pytest
 
 from md_to_word.config import get_csl_dir
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
@@ -139,6 +140,56 @@ def test_bare_page_number_is_a_locator(tmp_path: Path) -> None:
             if type(n).__name__ == "Citation" for i in n.items
         )
         assert item.locator == expect, body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "[see @a and @b]",
+        "[@a p. 3]",
+        "[@a; 见上]",
+        "[@a; ]",
+        "[@a, foo 3]",
+    ],
+)
+def test_malformed_citation_is_rejected_instead_of_dropping_text(
+    tmp_path: Path, body: str,
+) -> None:
+    from md_to_word.model.reader import read_markdown
+    from md_to_word.utils.citation_syntax import CitationSyntaxError
+    from md_to_word.validator.check import validate_manuscript
+
+    with pytest.raises(CitationSyntaxError):
+        read_markdown("# 一\n\n见 " + body + "。\n", citation_keys={"a", "b"})
+
+    (tmp_path / "refs.json").write_text(json.dumps([
+        {"id": "a", "type": "article-journal", "title": "A"},
+        {"id": "b", "type": "article-journal", "title": "B"},
+    ]), encoding="utf-8")
+    manuscript = tmp_path / "m.md"
+    manuscript.write_text(
+        "---\nbibliography: refs.json\n---\n\n# 一\n\n见 " + body + "。\n",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(manuscript)
+    assert not report.valid
+    assert any(d.code == "gate.citation.syntax" for d in report.diagnostics), report.errors
+    assert not any(d.code.endswith("internal_error") for d in report.diagnostics)
+
+
+def test_malformed_citation_still_fails_cleanly_when_preflight_is_skipped(
+    tmp_path: Path,
+) -> None:
+    manuscript = tmp_path / "m.md"
+    manuscript.write_text("# 一\n\n见 [see @a and @b]。\n", encoding="utf-8")
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "out.docx",
+        check_md=False,
+    ))
+    assert result.returncode == 1
+    assert any(d.code == "pipeline.citation_syntax" for d in result.diagnostics)
+    assert not (tmp_path / "out.docx").exists()
 
 
 def test_narrative_locator_is_attached() -> None:

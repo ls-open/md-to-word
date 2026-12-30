@@ -108,7 +108,7 @@ def test_mcp_tools_publish_concrete_output_schemas():
             "messages", "warnings", "errors", "diagnostics", "lang", "doc_lang",
         },
         "validate_manuscript": {
-            "valid", "errors", "warnings", "diagnostics",
+            "valid", "returncode", "errors", "warnings", "diagnostics",
             "format_source", "lang", "doc_lang",
         },
         "get_contract": {
@@ -656,6 +656,45 @@ def test_mcp_notice_uses_the_actual_preset_not_message_language(tmp_path: Path) 
         assert data["format_source"] == "preset:zh-academic"
         assert "zh-academic" in data["notice"]
         assert "en-nature" not in data["notice"]
+    asyncio.run(_run())
+
+
+def test_mcp_raw_format_reports_a_stable_inline_source(tmp_path: Path) -> None:
+    """原始格式文本用临时文件试导出，但返回给调用方的来源不能是已删除的 /tmp 路径。"""
+    preset_text = (
+        Path(__file__).resolve().parents[1]
+        / "src" / "md_to_word" / "presets" / "zh-academic.txt"
+    ).read_text(encoding="utf-8")
+
+    async def _run():
+        server = create_mcp_server()
+        for tool_name, params in (
+            ("compile_markdown", {
+                "markdown": "# 引言\n\n正文。\n",
+                "format": preset_text,
+                "output_path": str(tmp_path / "out.docx"),
+            }),
+            ("validate_manuscript", {
+                "markdown": "# 引言\n\n正文。\n",
+                "format": preset_text,
+            }),
+        ):
+            res = await server.call_tool(tool_name, params)
+            assert not res.is_error
+            assert res.structured_content["format_source"] == "inline:format"
+            if tool_name == "compile_markdown":
+                assert res.structured_content["returncode"] == 0
+            else:
+                assert res.structured_content["returncode"] == 0
+    asyncio.run(_run())
+
+
+def test_mcp_does_not_expose_a_drafting_prompt() -> None:
+    """MCP 只承担成稿编译；不提供与产品范围相反的论文代写入口。"""
+    async def _run():
+        server = create_mcp_server()
+        prompts = await server.list_prompts()
+        assert prompts == []
     asyncio.run(_run())
 
 

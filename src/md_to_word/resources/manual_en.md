@@ -36,7 +36,7 @@ diagnostics. Their transport and entry-specific operations differ.
 |:--|:--|:--|
 | CLI | `md-to-word …` | Complete terminal interface with exit codes, `--json`, `init`, `info`, `--verbose`, `--pdf` and the format extractor |
 | MCP | `compile_markdown`, `validate_manuscript`, `read_export_info` and supporting tools | For MCP clients. `compile_markdown` accepts either a path or raw text for `markdown` and `format` and returns structured data without exiting a process. `tools/list` is the current schema |
-| Python package | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | In-process wrappers for a full export and for `--validate-only`, returning `ExportResult`, plus a reader for the embedded export record. Use `ExportOptions` and `run_export_pipeline()` for field-level control |
+| Python package | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | In-process wrappers for a full export and for `--validate-only`, returning `ExportResult`, plus a reader for the embedded export record |
 | Skill | `SKILL.md` / `md-to-word --guide` | No separate engine. It tells an Agent how to choose CLI or MCP, run the gates and report the result |
 
 `md-to-word init [dir]` is CLI-only and creates a ready-to-edit `format.txt` and `hello.md`. Read embedded export information with CLI `md-to-word info paper.docx [--json]`, MCP `read_export_info` or Python `md_to_word.read_export_info()`; draft a format from a reference `.docx` with CLI `md-to-word-template reference.docx -o format.txt` or MCP `extract_format_from_docx`.
@@ -71,7 +71,7 @@ to stderr:
                   "file": "…/paper.md", "line": 7, "message": "…"}]}
 ```
 
-Keys are fixed. `messages` holds human-readable progress and reminders (one merged line per kind, up to eight line numbers); `warnings` contains only reminders; `lang` is the message language, `doc_lang` the document language, `format_source` `file:/abs/path` or `preset:name`; `pdf_skip_reason` is the reason code when `--pdf` was skipped, else `null`. Parse keys, not wording.
+Keys are fixed. `messages` holds human-readable progress and reminders (one merged line per kind, up to eight line numbers); `warnings` contains only reminders; `lang` is the message language, `doc_lang` the document language, and `format_source` is `file:/abs/path` or `preset:name` for CLI (MCP returns `inline:format` when given raw format text); `pdf_skip_reason` is the reason code when `--pdf` was skipped, else `null`. Parse keys, not wording.
 
 `diagnostics` has five fixed keys per finding: `severity`, `code`, `file`, `line`, `message`. **Branch on `code`**; use `message` for display. `--contract --json` returns version, paths, `sha256`, style names, YAML keys, markers and exit codes. `cli_json_keys` lists only the CLI `--json` top-level keys; MCP schemas come from `tools/list`, and Python returns `ExportResult`. A usage error (exit code `2`) produces no JSON.
 
@@ -204,16 +204,17 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 | Image caption | one line above or below the image: `%% Image-Caption Figure 1 System overview` | `Image-Caption` |
 
 - A caption is a **separate paragraph**, not a field attached to the table or image; a leading
-  `%%` is the only styling entry point. A caption and its table/figure are kept on the same page
-  automatically, whatever the caption style declares (Word only has that one direction).
+  `%%` is the only styling entry point. Export adds the keep-with-next constraint to an adjacent
+  caption or object regardless of what the caption style declares; if caption and object together
+  exceed one page, Word still cannot keep them together, so check before delivery.
 - A table note goes on the line after the table. Export tries to keep the last row and the note on one page, but Word may still push the note to the next page when a long table exactly fills a page; check it in Word before delivery.
 - The image line describes the image itself only: the square brackets hold the accessible
-  alternative text, and `{width=…}` is clamped to the text block (an over-wide value is clamped to
-  the text-block width and reported as a reminder). Width may be absolute (`cm` / `mm` / `in` /
-  `pt`) or a percentage of the text block (`{width=50%}`); over 100% is clamped to full width and
-  reported. Image height is bounded by the text block as well: if the image at its final width
-  would exceed 80% of the available height, the export scales it proportionally and reports a
-  reminder, leaving room for a heading, caption, and spacing on the same page.
+  alternative text. Width may be absolute (`cm` / `mm` / `in` / `pt`) or a percentage of the text
+  block (`{width=50%}`); **without `width`, the image keeps its original physical size**. At the
+  resulting size, if its width exceeds the text-block width or its height exceeds the text-block
+  height, pre-flight blocks the export and reports the maximum allowed width. The tool does not
+  stretch, clamp, or shrink figures automatically; edit `width` or the format file as reported and
+  re-export.
 - **An image may point straight at a PDF** — the default export of matplotlib, MATLAB, Origin,
   Visio and TikZ. The export renders page 1 at 300 dpi for the declared width; a multi-page PDF
   uses page 1 with a reminder. Rasters may be `.png`, `.jpg/.jpeg/.jpe/.jfif`, `.gif`, `.bmp`,
@@ -305,7 +306,8 @@ declared stops the export and lists the declared ones.
 - **Lists**: `- ` / `1. ` land in `Body-Text`; numbering and indentation come from the engine's
   three-level numbering definition (Enter, changing the level and changing the number format all
   still work in Word); **two spaces of indentation is the next level, at most three levels**; the
-  fourth level and beyond merge into the third. Lists inside block quotes are supported too.
+  fourth level and beyond are rejected by pre-flight instead of being flattened. Lists inside block
+  quotes are supported too.
 - **Equivalent spellings**: list markers `*` / `+` / `1)` and `~~~` code fences are accepted;
   a closing `###` on a heading line is ignored. They land in the same structure, not separate syntax.
 - **Block quotes**: write `> ` as usual; the format file must declare a `Block-Text:` style
@@ -536,6 +538,8 @@ every style name in both languages, and the built-in presets (`zh-academic.txt`,
 show the full spelling in context.
 
 There are no synonyms in either language: any name outside the listed vocabulary is an error.
+- `First-Paragraph` is used for the first body paragraph after a heading and after any non-paragraph
+  block (table, figure, equation, list, code block or block quote); other body paragraphs use `Body-Text`.
 - Every property and style name also has a Chinese canonical spelling, so the two vocabularies can
   be mixed (`正文：宋体/Times New Roman 小四 行距1.5倍`). Negations must keep the hyphen:
   `not-bold`, `not-italic`. Error messages follow the message language `--lang` (`auto` uses the
@@ -679,7 +683,7 @@ Extraction limits (listed at the end of the draft):
 | Level | Criterion | Examples |
 |:--|:--|:--|
 | **Blocking** | A silent error you cannot see afterwards | Lost characters (a table row with the wrong column count), degradation to literal text (`\tag{}`, undefined cross-references), formatting that never takes effect (a style name missing from the template, a table style missing from the format file), an abstract or keywords written in YAML, a caption written into the image's square brackets |
-| **Reminder** | Visible, just non-compliant | An over-wide image (it gets clamped), a caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
+| **Reminder** | Visible, just non-compliant | A caption too far from its figure or table, skipped heading levels, an extra page break after a section break, a wrapped paragraph, a word-internal asterisk printed literally |
 
 Reminders do not block export. They are merged into one line per kind (up to eight line numbers) and carried in `--json` `messages`. Diagnostics follow the message language `--lang` (`auto` uses the manuscript language; explicit `zh`/`en` overrides it); the bracketed category tag is stable.
 
@@ -740,12 +744,12 @@ stop the export instead of dropping content.
 |:--|:--|:--|
 | Table cell padding | 0.19 cm left/right, 0 top/bottom (Word's Normal Table) | Declare `cell-margin <N>cm` to use one value on all four sides; narrow columns shrink accordingly |
 | Table column widths | Proportional to the dashes in the separator row | More columns mean narrower columns; pre-flight warns about narrow ones. Reduce columns or add padding |
-| List depth | Three levels; the fourth level and beyond merge into the third | Split into a new three-level list, or demote to body paragraphs |
-| Image wider than the text block | Clamped to the text block (15.92 cm on A4 with 2.54 cm margins, less any gutter) | Reduce `width=` or widen the text block before export |
-| Image taller than the text block | Scaled proportionally to at most 80% of the available text-block height | Reduce the image width, use a less tall image, or narrow the top/bottom margins |
+| List depth | Three levels; the fourth level and beyond block export | Split into a new three-level list, or demote to body paragraphs |
+| Image wider or taller than the text block | Export is blocked and the maximum allowed width for that image is reported | Reduce `width` as reported (add `width` if it was omitted), or change margins, gutter or page size in the format file |
 
-Pre-flight computes the real text block from the format file and warns when an absolute width, a
-percentage above 100%, or an image's height will overflow (a warning, not a stop).
+Pre-flight computes the real text block from the format file; an image wider or taller than the
+text block blocks the export. If the format file declares no page margins, the text block cannot
+be computed, and manuscripts with an explicit `width` receive a reminder that width was not checked.
 
 **Known CSL differences (not hard boundaries)**:
 

@@ -70,9 +70,10 @@ def contract_cheatsheet(lang: str = "zh") -> str:
     # 手册按语言各一份：中文版 manual.md，英文版 manual_en.md。两份都随包发布。
     resources = Path(__file__).resolve().parent / "resources"
     manual = resources / ("manual_en.md" if lang == "en" else "manual.md")
-    # 英文 guide 与技能入口 SKILL.md 是同一份流程（tests/test_resource_sync.py 盯着两者
-    # 不许分叉）；中文读者拿 guide_zh.md——把人指到英文文档等于让他自己想办法。
-    guide = resources / ("guide_zh.md" if lang == "zh" else "guide.md")
+    # Agent guide 与技能入口 SKILL.md 是同一份流程（tests/test_resource_sync.py 盯着
+    # 两者不许分叉）；中文速览仍随包发布，供 README 与人类读者使用。
+    guide = resources / "guide.md"
+    human_guide = resources / "guide_zh.md"
     # 名单来自预设目录，不手写：加了第五个预设，这里自动出现。
     # 英文预设排在最后——这是中文速查，先给中文稿的选项。
     names = sorted(list_available_presets(), key=lambda n: (n.startswith("en-"), n))
@@ -165,7 +166,8 @@ HTML 只表达表格结构；边框、单元格垂直对齐、内边距、表后
 格式要求：不传 -f 时只认同目录的 format.txt，没有则用内置预设（按稿件语种：中文 zh-academic、其他 en-nature），
 每一行一种样式，如 `正文：宋体/Times New Roman 小四 不加粗 不倾斜 两端对齐 行距1.5倍 段前0磅 段后0磅 首行缩进2字符`。
 
-中文速览：{guide}
+Agent 操作指南：{guide}
+中文速览：{human_guide}
 手册：{manual}
 内置预设：
 {presets}
@@ -179,16 +181,12 @@ def contract_json(lang: str = "zh") -> str:
 
 
 def guide_document(lang: str = "zh") -> str:
-    """入门文档。
+    """Agent 操作指南；`--guide` 不再按消息语言切换成人类速览。
 
-    中文给中文速览（`guide_zh.md`）：英文那份是写给 AI Agent 的执行顺序，中文用户读它
-    只会得到一份看不懂的流程。英文仍然是 `guide.md`——它与技能入口 `SKILL.md` 同一份
-    正文，测试盯着两者不许分叉。
+    `guide.md` 与技能入口 `SKILL.md` 同一份正文，测试盯着两者不许分叉。中文人读速览
+    `guide_zh.md` 保留在 README 和 `--contract` 的路径里，供真人用户按需打开。
     """
     resources = Path(__file__).resolve().parent / "resources"
-    if lang == "zh":
-        text = (resources / "guide_zh.md").read_text(encoding="utf-8")
-        return text + f"\n---\n\n中文细则见手册：{resources / 'manual.md'}\n"
     return (resources / "guide.md").read_text(encoding="utf-8")
 
 

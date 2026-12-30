@@ -22,10 +22,7 @@ from md_to_word.spec.constants import TWIPS_PER_CM
 from md_to_word.template.core import (
     _PPR_ORDER, _RPR_ORDER, _STYLE_ORDER, _TCPR_ORDER, ensure_ordered_child,
 )
-from md_to_word.utils.image_syntax import (
-    FIGURE_MAX_HEIGHT_FRACTION,
-    resolve_figure_width_cm,
-)
+from md_to_word.utils.image_syntax import resolve_figure_width_cm
 from md_to_word.utils.pdf_figure import PdfFigureError, is_pdf, page_size_pt, rasterize
 from md_to_word.writer._common import UnsupportedFeature, _ALIGN
 
@@ -134,6 +131,10 @@ class TableFigureMixin:
 
     def _keep_table_with_note(self) -> None:
         """表注紧跟表格时，让最后一行与表注同页；否则表注会孤零零掉到下一页页首。"""
+        self._keep_last_table_row_with_next()
+
+    def _keep_last_table_row_with_next(self) -> None:
+        """让表格最后一行的所有单元格与紧随其后的段落留在同一页。"""
         if not self.docx.tables:
             return
         table = self.docx.tables[-1]
@@ -336,14 +337,10 @@ class TableFigureMixin:
     def _keep_caption_with_figure(self, blocks: list[Block], index: int) -> None:
         """题注与图表必须同页。
 
-        Word 只有「与下段同页」一个方向，所以给这一对里的前一件补。图片样式自带
-        keepNext；题注在图片上方时要关掉它，免得把后续正文也串进约束链。表格在上、
-        题注在下做不到——keepNext 挂不到表格最后一行，工具不假装做到了。
+        Word 只有「与下段同页」一个方向：题注在上时给题注补；图在题注上时给图补。
+        图片样式自带 keepNext，题注在图片上方时要关掉它，免得把后续正文也串进约束链。
+        表格在上、题注在下时，把 keepNext 挂到最后一行单元格的段落上。
         """
-        here = self._last_paragraph
-        if here is None:
-            return
-
         def is_figure(node: Block) -> bool:
             return isinstance(node, Figure)
 
@@ -354,6 +351,13 @@ class TableFigureMixin:
             return isinstance(node, Paragraph) and node.style in ("Image Caption", "Table Caption")
 
         this = blocks[index]
+        if is_table(this) and index + 1 < len(blocks) and is_caption(blocks[index + 1]):
+            self._keep_last_table_row_with_next()
+            return
+
+        here = self._last_paragraph
+        if here is None:
+            return
         preceded_by_caption = (
             index > 0 and is_figure(this) and is_caption(blocks[index - 1])
         )
@@ -389,29 +393,33 @@ class TableFigureMixin:
         width = self._figure_width(block.width_cm, block.width_percent)
         if not is_pdf(path):
             shape = self._embed(paragraph.add_run(), path, width, block.alt)
-            self._limit_figure_height(shape)
+            self._guard_figure_size(shape.width.cm, shape.height.cm)
             return
         # Word 只放得下位图，PDF 里的矢量得先渲染成像素。渲染的临时文件
         # 用完即删：python-docx 在这一步已经把字节读进包里了。
         try:
-            width = self._fit_pdf_width(path, width)
+            page_w, page_h = page_size_pt(path)
+            target_width = width if width is not None else page_w * 2.54 / 72.0
+            self._guard_figure_size(target_width, target_width * page_h / page_w)
             png = rasterize(path, width)
         except PdfFigureError as exc:
             raise UnsupportedFeature(t("writer.figure_pdf_failed", self.lang, path=path.name, err=exc)) from exc
         try:
-            shape = self._embed(paragraph.add_run(), png, width, block.alt)
+            self._embed(paragraph.add_run(), png, width, block.alt)
         finally:
             png.unlink(missing_ok=True)
-        self._limit_figure_height(shape)
 
     def _figure_width(
         self, width_cm: Optional[float], width_percent: Optional[float],
     ) -> Optional[float]:
-        """绝对宽度按厘米钳制；百分比按**实际版心**换算后再钳。
+        """把声明的宽度换算为 cm；未声明返回 None，保留图片原始物理尺寸。
 
         百分比不能在读取稿件时换算：版心由格式文件的纸张、页边距与装订线决定。
         """
-        return resolve_figure_width_cm(width_cm, width_percent, self._content_width_cm())
+        width = resolve_figure_width_cm(width_cm, width_percent, self._content_width_cm())
+        if width is not None and width <= 0:
+            raise UnsupportedFeature(t("gate.image_width.non_positive", self.lang))
+        return width
 
     def _content_width_cm(self) -> Optional[float]:
         # 图片与表格必须用同一个版心：以前图片取 `sections[0]`（可能是封面），
@@ -419,29 +427,22 @@ class TableFigureMixin:
         limit_cm = self._content_width_twips() / TWIPS_PER_CM
         return limit_cm if limit_cm > 0 else None
 
-    def _fit_pdf_width(self, path: Path, width_cm: Optional[float]) -> float:
-        """渲染前先按页面纵横比收窄超高 PDF，避免先产出巨幅位图再缩小。"""
-        page_w, page_h = page_size_pt(path)
-        aspect = page_h / page_w
-        target = width_cm if width_cm is not None else page_w * 2.54 / 72.0
+    def _guard_figure_size(self, width_cm: float, height_cm: float) -> None:
+        """图片宽或高超过整块版心时拒绝导出，不替用户改尺寸。"""
+        content_w = self._content_width_twips() / TWIPS_PER_CM
         available = self._content_height_twips() / TWIPS_PER_CM
-        if available > 0:
-            limit = available * FIGURE_MAX_HEIGHT_FRACTION
-            if target * aspect > limit:
-                target = limit / aspect
-        return target
-
-    def _limit_figure_height(self, shape) -> None:
-        """位图高于可用版心时等比缩小；PDF 已在栅格化前按同一边界收窄。"""
-        available = self._content_height_twips() / TWIPS_PER_CM
-        if available <= 0:
-            return
-        limit = Cm(available * FIGURE_MAX_HEIGHT_FRACTION)
-        if shape.height <= limit:
-            return
-        aspect = shape.width / shape.height
-        shape.height = limit
-        shape.width = Emu(round(limit * aspect))
+        if available > 0 and height_cm > available + 0.001:
+            max_width = min(content_w if content_w > 0 else width_cm,
+                            width_cm * available / height_cm)
+            raise UnsupportedFeature(t(
+                "gate.image_height.over", self.lang,
+                height=height_cm, limit=available, width=max_width,
+            ))
+        if content_w > 0 and width_cm > content_w + 0.001:
+            raise UnsupportedFeature(t(
+                "gate.image_width.over", self.lang,
+                width=width_cm, content=content_w,
+            ))
 
     def _embed(self, run, path: Path, width_cm: Optional[float], alt: str = ""):
         try:
