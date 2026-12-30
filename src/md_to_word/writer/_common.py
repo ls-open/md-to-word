@@ -90,3 +90,11 @@ def _is_table_note(block: Block) -> bool:
     if not isinstance(block, Paragraph):
         return False
     return (block.style or "").replace(" ", "").lower() == "tablenote"
+
+
+def _is_exhibit_note(block: Block) -> bool:
+    """题注与表注是图表对象的附属信息，不参与普通正文首段的计数。"""
+    if not isinstance(block, Paragraph):
+        return False
+    style = (block.style or "").replace(" ", "").lower()
+    return style in ("tablecaption", "imagecaption", "tablenote")

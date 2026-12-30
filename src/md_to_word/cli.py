@@ -442,6 +442,13 @@ def main(args: list[str] | None = None) -> int:
         # 而不是 argparse 的 usage 加一句 "the following arguments are required"。
         print(t("cli.brief", lang, version=__version__), file=sys.stderr)
         return EXIT_USAGE
+    if parsed.validate_only and (parsed.output is not None or parsed.pdf):
+        result = ExportResult(
+            returncode=EXIT_USAGE,
+            lang=parsed.lang if parsed.lang != "auto" else lang,
+        )
+        result.errors.append(t("cli.validate_only_conflict", result.lang))
+        return _emit_result(result, parsed)
     options = ExportOptions(
         input_path=parsed.input,
         output_path=parsed.output,
@@ -487,7 +494,8 @@ def _emit_result(result: ExportResult, parsed) -> int:
                 print(f"❌ {err}", file=sys.stderr)
             return EXIT_USAGE
         # 给程序与 Agent 用：stdout 只有这一行，键名是契约（不随版本改），值原样透传——
-        # 消息按稿件语种可能中可能英，解析方读的是键，不是措辞。进度与报错仍走 stderr。
+        # 消息按稿件语种可能中可能英，解析方读键不读措辞。进度日志走 stderr；门禁错误已在
+        # JSON 的 errors/diagnostics 内，不重复写 stderr。用法错误在上面的分支只走 stderr。
         print(json.dumps({
             "ok": result.ok,
             "returncode": result.returncode,

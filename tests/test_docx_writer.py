@@ -57,6 +57,64 @@ def test_first_paragraph_after_heading_uses_first_paragraph_style(template: Path
     assert styles == ["Heading1", "FirstParagraph", "BodyText"]
 
 
+def test_document_starts_waiting_for_its_first_body_paragraph(template: Path, tmp_path: Path) -> None:
+    model = read_markdown("第一段。\n\n第二段。\n")
+    styles, _ = _facts(write_docx(model, template, tmp_path / "start-first.docx"))
+    assert styles == ["FirstParagraph", "BodyText"]
+
+
+@pytest.mark.parametrize(
+    ("note", "style_id"),
+    [
+        ("%% 图片题注 图 1", "ImageCaption"),
+        ("%% 表格题注 表 1", "TableCaption"),
+        ("%% 表注 注", "TableNote"),
+    ],
+)
+def test_exhibit_notes_do_not_change_first_paragraph_state(
+    template: Path, tmp_path: Path, note: str, style_id: str,
+) -> None:
+    model = read_markdown(f"# 一\n\n{note}\n\n正文。\n\n第二段。\n")
+    styles, _ = _facts(write_docx(model, template, tmp_path / f"{style_id}.docx"))
+    assert styles == ["Heading1", style_id, "FirstParagraph", "BodyText"]
+
+
+def test_explicit_paragraph_consumes_the_chapter_opening_state(template: Path, tmp_path: Path) -> None:
+    model = read_markdown("%% 摘要 摘要\n\n正文。\n")
+    styles, _ = _facts(write_docx(model, template, tmp_path / "explicit-first.docx"))
+    assert styles == ["Abstract", "BodyText"]
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        "$$a$$",
+        "- 项",
+        "> 引用",
+        "```\nx\n```",
+        "{{< pagebreak >}}",
+        "{{< toc >}}",
+    ],
+)
+def test_interior_blocks_do_not_open_a_new_chapter_for_first_paragraph(
+    template: Path, tmp_path: Path, between: str,
+) -> None:
+    model = read_markdown(f"# 一\n\n正文。\n\n{between}\n\n第二段。\n")
+    styles, _ = _facts(write_docx(model, template, tmp_path / "interior.docx"))
+    assert styles[0:2] == ["Heading1", "FirstParagraph"]
+    assert styles[-1] == "BodyText"
+
+
+def test_heading_and_section_break_open_a_new_first_paragraph_scope(
+    template: Path, tmp_path: Path,
+) -> None:
+    model = read_markdown(
+        "# 一\n\n- 项\n\n正文。\n\n{{< section 正文 >}}\n\n下一节。\n"
+    )
+    styles, _ = _facts(write_docx(model, template, tmp_path / "section-first.docx"))
+    assert styles == ["Heading1", "BodyText", "FirstParagraph", "FirstParagraph"]
+
+
 def test_table_header_is_marked_and_cells_use_compact(template: Path, tmp_path: Path) -> None:
     """表头跨页重复只在要求文件写了「跨页重复」时才加——以前无条件加，配置等于没写。"""
     model = read_markdown("| 甲 | 乙 |\n|:--|--:|\n| 1 | 2 |\n")
@@ -376,7 +434,7 @@ def test_english_manuscript_defaults_to_half_width(template: Path, tmp_path: Pat
 
 def test_chapter_format_without_chapters_fails_loudly(template: Path, tmp_path: Path) -> None:
     """模板用了 {c} 而稿件没按章编号：当场报错，不产出 （0-1）。"""
-    from md_to_word.writer.docx_writer import UnsupportedFeature
+    from md_to_word.writer import UnsupportedFeature
 
     model = read_markdown('---\n---\n\n# 一\n\n$$a$$ {#eq-a}\n')
     with pytest.raises(UnsupportedFeature, match="chapters"):
@@ -764,7 +822,7 @@ def test_equation_before_first_heading_fails_loudly(template: Path, tmp_path: Pa
 
     预检已按 error 拦截；这里锁的是直接调 write_docx（关预检）的同一条路，
     不许静默印出 0-1。"""
-    from md_to_word.writer.docx_writer import UnsupportedFeature
+    from md_to_word.writer import UnsupportedFeature
 
     model = read_markdown(
         '---\ncrossref:\n  chapters: true\n---\n\n$$a$$ {#eq-pre}\n\n# 一\n\n$$b$$ {#eq-a}\n'
@@ -787,7 +845,7 @@ def test_yaml_bool_string_is_read_at_face_value(template: Path, tmp_path: Path) 
 
 def test_footnote_literal_placeholder_collision_fails_loudly(template: Path, tmp_path: Path) -> None:
     """脚注正文的字面 {{L0}} 与真链接占位同形时硬失败，不许把字面换成 rId 印出。"""
-    from md_to_word.writer.docx_writer import UnsupportedFeature
+    from md_to_word.writer import UnsupportedFeature
 
     model = read_markdown(
         "# 一\n\n正文。[^1]\n\n[^1]: 备注字面 {{L0}} 与 [链接](https://example.com) 并存。\n"

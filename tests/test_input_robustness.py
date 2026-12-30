@@ -148,6 +148,24 @@ def test_validate_only_writes_no_docx(tmp_path: Path, capsys) -> None:
     assert not out.exists()
 
 
+@pytest.mark.parametrize("extra", [["-o", "out.docx"], ["--pdf"]])
+def test_validate_only_rejects_output_and_pdf_switches(
+    tmp_path: Path, capsys, extra: list[str],
+) -> None:
+    """验证不写文件也不渲染 PDF：无意义的开关必须报用法错误，不能静默忽略。"""
+    manuscript = _manuscript(tmp_path, "# 引言\n\n正文。\n")
+
+    code = main([
+        str(manuscript), "--preset", "zh-academic", "--validate-only", "--json", *extra,
+    ])
+    captured = capsys.readouterr()
+
+    assert code == 2
+    assert captured.out == ""
+    assert "--validate-only" in captured.err
+    assert not (tmp_path / "out.docx").exists()
+
+
 @pytest.mark.parametrize("content", [
     "# schema: 1\n",
     "# schema: 1\n# 只有注释，没有一条样式\n",
@@ -487,6 +505,46 @@ def test_html_comment_markers_inside_inline_code_and_math_are_literal() -> None:
     assert "<!-- keep code -->" in inline_plain_text(
         doc.blocks[0].inlines, include_code=True,
     )
+
+
+def test_double_backtick_code_hides_citations_and_comments_from_preflight() -> None:
+    """多反引号代码段里的 `[@key]` 和 HTML 注释都是字面量，不参与解析。"""
+    from md_to_word.model.document import inline_plain_text
+    from md_to_word.model.reader import read_markdown
+    from md_to_word.preprocessor.cleaner import strip_html_comments
+    from md_to_word.utils.skill_utils import cited_keys
+
+    text = "``a ` b [@not-a-citation] <!-- keep --> c``\n"
+    assert list(cited_keys(text)) == []
+    assert "<!-- keep -->" in strip_html_comments(text)
+    doc = read_markdown(text)
+    assert inline_plain_text(doc.blocks[0].inlines, include_code=True) == (
+        "a ` b [@not-a-citation] <!-- keep --> c"
+    )
+
+
+@pytest.mark.parametrize(
+    ("literal", "value"),
+    [
+        ("`$$a$$`", "$$a$$"),
+        ("``a $$b$$ ` c``", "a $$b$$ ` c"),
+        ("```a $b$ `` c```", "a $b$ `` c"),
+    ],
+)
+def test_math_delimiters_inside_inline_code_do_not_leak_placeholders(
+    literal: str, value: str,
+) -> None:
+    """行内代码里的公式定界符是字面量，清理后不能残留内部占位符。"""
+    from md_to_word.model.document import inline_plain_text
+    from md_to_word.model.reader import read_markdown
+    from md_to_word.preprocessor.cleaner import strip_html_comments
+    from md_to_word.utils.masking import mask_html_comments
+
+    text = f"说明：{literal}。\n"
+    assert strip_html_comments(text) == text
+    assert mask_html_comments(text) == text
+    doc = read_markdown(text)
+    assert inline_plain_text(doc.blocks[0].inlines, include_code=True) == f"说明：{value}。"
 
 
 def test_quoted_fence_contents_are_masked_for_preflight() -> None:

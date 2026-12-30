@@ -425,7 +425,13 @@ def _ensure_header_footer_refs(sect, school, empty_refs: dict[str, str], qn) -> 
 
 
 def inject_into_base(
-    base: Path, rendered: Path, cover_sections: int, out: Path, lang: str = "zh"
+    base: Path,
+    rendered: Path,
+    cover_sections: int,
+    out: Path,
+    lang: str = "zh",
+    *,
+    normalize: bool = True,
 ) -> None:
     """把 rendered（我们导出的产物）灌进 base（学校模板），写到 out。
 
@@ -482,6 +488,7 @@ def inject_into_base(
     school.save(str(out))
     # 与普通导出一样把 zip 元数据钉死：python-docx 存盘会写当前时刻，不钉的话同一份
     # 底模 + 同一份稿子两次导出字节不同，「逐字节可复现」在灌底模这条路就不成立。
-    from md_to_word.utils.docx_zip import normalize_zip
+    if normalize:
+        from md_to_word.utils.docx_zip import normalize_zip
 
-    normalize_zip(out)
+        normalize_zip(out)

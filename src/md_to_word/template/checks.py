@@ -62,14 +62,16 @@ TOC_CN_BY_LEVEL: dict[int, str] = {
 # 不必强求纯文档也声明全套学术论文样式；但**稿件里真出现了**这些结构，要求文件就必须
 # 显式定义，否则静默回退到底模默认样式。
 STRUCT_TRIGGERS = [
-    (re.compile(r'^##\s+\S'), 'gate.feat.heading2', [('二级标题', 'Heading 2')]),
-    (re.compile(r'^###\s+\S'), 'gate.feat.heading3', [('三级标题', 'Heading 3')]),
-    (re.compile(r'^####\s+\S'), 'gate.feat.heading4', [('四级标题', 'Heading 4')]),
-    (re.compile(r'^#####\s+\S'), 'gate.feat.heading5', [('五级标题', 'Heading 5')]),
-    (re.compile(r'^######\s+\S'), 'gate.feat.heading6', [('六级标题', 'Heading 6')]),
+    # 读取器先 strip 再判标题/引用块；门禁必须接受同一组前导空白，否则缩进写法
+    # 会绕过缺样式阻断并拿到底模默认外观。
+    (re.compile(r'^\s*##\s+\S'), 'gate.feat.heading2', [('二级标题', 'Heading 2')]),
+    (re.compile(r'^\s*###\s+\S'), 'gate.feat.heading3', [('三级标题', 'Heading 3')]),
+    (re.compile(r'^\s*####\s+\S'), 'gate.feat.heading4', [('四级标题', 'Heading 4')]),
+    (re.compile(r'^\s*#####\s+\S'), 'gate.feat.heading5', [('五级标题', 'Heading 5')]),
+    (re.compile(r'^\s*######\s+\S'), 'gate.feat.heading6', [('六级标题', 'Heading 6')]),
     (TOC_MARKER_RE, 'gate.feat.toc',
      [(cn, en) for en, cn in TOC_STYLE_GROUP.items()]),
-    (re.compile(r'^>\s+\S'), 'gate.feat.block_text', [('引用块', 'Block Text')]),
+    (re.compile(r'^\s*>\s*\S'), 'gate.feat.block_text', [('引用块', 'Block Text')]),
     (re.compile(r'!\[[^\]]*\]\([^)]+\)'), 'gate.feat.image', [('图', 'Captioned Figure'), ('图片题注', 'Image Caption')]),
     (re.compile(r'^\s*\|.*\|'), 'gate.feat.markdown_table', [
         ('紧凑', 'Compact'),

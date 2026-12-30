@@ -195,6 +195,25 @@ class PreparedManuscript:
     ok: bool = True
 
 
+@dataclass(frozen=True)
+class InputSnapshot:
+    """一次构建中已经读入内存的稿件快照；预检、模型和试导出共用。"""
+
+    path: Path
+    text: str
+    encoding: str
+    doc_lang: str
+
+
+@dataclass(frozen=True)
+class BibliographySnapshot:
+    """预检和正式写出共用的同一份文献库文本与解析结果。"""
+
+    path: Path
+    text: str
+    data: object
+
+
 def prepare_manuscript(options: ExportOptions) -> PreparedManuscript:
     """读稿、定语言、记编码：导出、导前预检、MCP 校验共用的第一步。
 
@@ -282,6 +301,39 @@ def _read_user_text(
               t("pipeline.read_failed", res.lang, label=label, path=path, err=exc), file=path)
         return None
     return text
+
+
+def _prefetch_bibliography(
+    manuscript_text: str, md_path: Path, res: ExportResult,
+) -> Optional[BibliographySnapshot]:
+    """在预检前把稿件声明的文献库读入内存一次。
+
+    YAML 写错或路径无法解析时不做抢答，留给预检按原门禁报错；这里只为合法配置
+    固定后续预检、试导出与引擎实际使用的文本快照。
+    """
+    import yaml
+
+    fm_raw, _ = split_frontmatter(strip_html_comments(manuscript_text))
+    if not fm_raw:
+        return None
+    try:
+        metadata = yaml.safe_load(fm_raw)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("bibliography"), str):
+        return None
+    bib_path, how = resolve_manuscript_path(metadata["bibliography"], md_path)
+    if not how or bib_path is None:
+        return None
+    try:
+        bib_text, _ = read_text_file(bib_path)
+    except (OSError, TextDecodeError):
+        return None
+    from md_to_word.transform.biblio import load_bibliography
+
+    return BibliographySnapshot(
+        Path(bib_path), bib_text, load_bibliography(bib_text, res.lang)
+    )
 
 
 def _parse_format_spec(fmt_content: str, res: ExportResult) -> Optional[TemplateSpec]:
@@ -502,7 +554,14 @@ def _prepare_base_plan(
     return True, BasePlan(base_p, sections, cut_at_paragraph)
 
 
-def _trial_export(options: ExportOptions, fmt_file: Optional[Path], res: ExportResult) -> bool:
+def _trial_export(
+    options: ExportOptions,
+    fmt_file: Optional[Path],
+    fmt_content: str,
+    snapshot: InputSnapshot,
+    bibliography: Optional[BibliographySnapshot],
+    res: ExportResult,
+) -> bool:
     """预检通过后，用同一套写出器往临时目录真导一次。
 
     词表与正则只能拦住一部分问题：`\\xrightarrow` 转 OMML、引用块里的标题、
@@ -524,7 +583,12 @@ def _trial_export(options: ExportOptions, fmt_file: Optional[Path], res: ExportR
             make_pdf=False,
             lang=res.lang,
         )
-        outcome = _run_export_pipeline(trial)
+        outcome = _run_export_pipeline(
+            trial,
+            snapshot=snapshot,
+            resolved_format=(fmt_file, fmt_content),
+            bibliography=bibliography,
+        )
     if outcome.ok:
         return True
     res.returncode = EXIT_ERROR
@@ -571,12 +635,22 @@ def run_validation(options: ExportOptions) -> ExportResult:
         return res
 
     logger.info("🔍 " + t("pipeline.precheck", res.lang))
-    report = validate_manuscript(in_p, spec_path=fmt_file, lang=res.lang)
+    bibliography = _prefetch_bibliography(prep.text, in_p, res)
+    report = validate_manuscript(
+        in_p,
+        spec=spec,
+        spec_path=fmt_file,
+        manuscript_text=prep.text,
+        format_text=fmt_content,
+        bibliography_data=bibliography.data if bibliography is not None else None,
+        lang=res.lang,
+    )
     _absorb_report(res, report)
     if report.valid:
         # 稿件合规不等于格式能落成模板、更不等于写得出来：直接用正式写出器试跑一遍。
         # 空格式/只有注释的格式也会在这一步被 `build_template` 拦住。
-        if not _trial_export(options, fmt_file, res):
+        snapshot = InputSnapshot(prep.path, prep.text, prep.encoding, prep.doc_lang)
+        if not _trial_export(options, fmt_file, fmt_content, snapshot, bibliography, res):
             return res
         res.messages.append(t("pipeline.validate_ok", res.lang, count=len(report.warnings)))
     else:
@@ -660,6 +734,7 @@ def _build_export_info(
     doc_lang: str,
     model,
     bib_path: Optional[Path],
+    bib_text: str,
     csl_path: Optional[Path],
     base_path: Optional[Path],
 ) -> dict:
@@ -677,7 +752,10 @@ def _build_export_info(
         "tool": {"name": "md-to-word", "version": __version__},
         "manuscript_sha256": hash_bytes(manuscript_text.encode("utf-8")),
         "format_sha256": hash_bytes(fmt_content.encode("utf-8")),
-        "bibliography_sha256": _optional_file_hash(bib_path),
+        # 哈希必须对应引擎实际消费的快照，而不是稍后磁盘上可能已变化的文件。
+        "bibliography_sha256": (
+            hash_bytes(bib_text.encode("utf-8")) if bib_path is not None else None
+        ),
         "csl_sha256": _optional_file_hash(csl_path),
         "assets_sha256": [_optional_file_hash(p) for p in assets],
         "base_template_sha256": _optional_file_hash(base_path),
@@ -718,7 +796,8 @@ def _build_export_info(
 
 def _postflight_failure(
     in_p: Path, target: Path, res: ExportResult,
-    citation_keys: Optional[set[str]] = None,
+    citation_keys: set[str],
+    manuscript_text: str,
 ) -> Optional[tuple[str, str]]:
     """防丢数字、汉字与英文词：通过返回 None，不通过返回 `(code, 错误消息)`。
 
@@ -727,7 +806,9 @@ def _postflight_failure(
     就会有两个措辞。
     """
     try:
-        kind, missing = verify_integrity(in_p, target, citation_keys)
+        kind, missing = verify_integrity(
+            in_p, target, citation_keys, manuscript_text=manuscript_text,
+        )
         if kind is not None:
             code = f"pipeline.{kind}_failed"
             limit = {"numeric": 5, "chinese": 12, "latin": 8}[kind]
@@ -820,15 +901,29 @@ def run_export_pipeline(options: ExportOptions) -> ExportResult:
     return res
 
 
-def _run_export_pipeline(options: ExportOptions) -> ExportResult:
+def _run_export_pipeline(
+    options: ExportOptions,
+    *,
+    snapshot: Optional[InputSnapshot] = None,
+    resolved_format: Optional[tuple[Optional[Path], str]] = None,
+    bibliography: Optional[BibliographySnapshot] = None,
+) -> ExportResult:
     """执行完整的纯 Python 学术导出流水线。"""
-    prep = prepare_manuscript(options)
-    res = prep.res
-    if not prep.ok:
-        return res
-    in_p = prep.path
-    manuscript_text = prep.text
-    doc_lang = prep.doc_lang
+    if snapshot is None:
+        prep = prepare_manuscript(options)
+        res = prep.res
+        if not prep.ok:
+            return res
+        in_p = prep.path
+        manuscript_text = prep.text
+        doc_lang = prep.doc_lang
+    else:
+        res = ExportResult(returncode=0)
+        res.doc_lang = snapshot.doc_lang
+        res.lang = options.lang if options.lang in ("zh", "en") else snapshot.doc_lang
+        in_p = snapshot.path
+        manuscript_text = snapshot.text
+        doc_lang = snapshot.doc_lang
 
     # 参数冲突是用法错误，先于输出路径检查返回：否则同一个 `-f` + `--preset`
     # 组合在合法 `-o` 下退出 2、配上缺失目录的 `-o` 却退出 1，退出码跟着参数顺序变。
@@ -869,15 +964,18 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         return res
 
     # 2. 确定格式 (Format Spec)
-    fmt_file, fmt_content = resolve_format(
-        in_p,
-        res,
-        format_path=options.format_path,
-        preset=options.preset,
-        doc_lang=doc_lang,
-    )
-    if fmt_content is None:
-        return res
+    if resolved_format is None:
+        fmt_file, fmt_content = resolve_format(
+            in_p,
+            res,
+            format_path=options.format_path,
+            preset=options.preset,
+            doc_lang=doc_lang,
+        )
+        if fmt_content is None:
+            return res
+    else:
+        fmt_file, fmt_content = resolved_format
 
     # 3. 底模的前置条件在渲染前查完：底模不存在、切点歧义、兼容模式不一致，
     #     都不该等整篇排完才说。与 `--validate-only` 共用同一份判断。
@@ -913,10 +1011,24 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
     doc_lang = _apply_format_lang(res, doc_lang, spec, fmt_file)
 
     # 4. 导前预检门禁 (Validator)
+    prefetched_bibliography = bibliography
     if options.check_md:
         logger.info("🔍 " + t("pipeline.precheck", res.lang))
+        if prefetched_bibliography is None:
+            prefetched_bibliography = _prefetch_bibliography(
+                manuscript_text, in_p, res
+            )
         v_report = validate_manuscript(
-            in_p, spec_path=fmt_file, lang=res.lang
+            in_p,
+            spec=spec,
+            spec_path=fmt_file,
+            manuscript_text=manuscript_text,
+            format_text=fmt_content,
+            bibliography_data=(
+                prefetched_bibliography.data
+                if prefetched_bibliography is not None else None
+            ),
+            lang=res.lang,
         )
         # 预检的结构化诊断原样并入结果：`--json` 的消费方拿到的行号与 code
         # 与 `--validate-only` 是同一份，不在这里重新拼。提醒也要同时进
@@ -995,25 +1107,32 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
         citation_keys: set[str] = set()
         bib_text = ""
         bib_path: Optional[Path] = None
+        bib_data = None
         csl_path: Optional[Path] = None
         csl_input_path: Optional[Path] = None
         if isinstance(fm_data, dict) and fm_data.get("bibliography"):
             bib_path, how = resolve_manuscript_path(str(fm_data["bibliography"]), in_p)
             if how:
-                bib_text = _read_user_text(
-                    Path(bib_path), "textio.label.bibliography", res
-                )
-                if bib_text is None:
-                    return res
-                from md_to_word.transform.biblio import bibliography_problem
+                bib_path = Path(bib_path)
+                if (
+                    prefetched_bibliography is not None
+                    and prefetched_bibliography.path == bib_path
+                ):
+                    bib_text = prefetched_bibliography.text
+                    bib_data = prefetched_bibliography.data
+                else:
+                    bib_text = _read_user_text(
+                        bib_path, "textio.label.bibliography", res
+                    )
+                    if bib_text is None:
+                        return res
+                    from md_to_word.transform.biblio import load_bibliography
 
-                problem = bibliography_problem(bib_text, res.lang)
-                if problem:
-                    _fail(res, "gate.bib.invalid", problem, file=bib_path)
+                    bib_data = load_bibliography(bib_text, res.lang)
+                if bib_data.problem:
+                    _fail(res, "gate.bib.invalid", bib_data.problem, file=bib_path)
                     return res
-                from md_to_word.transform.biblio import bibliography_keys
-
-                citation_keys = bibliography_keys(bib_text)
+                citation_keys = set(bib_data.keys)
 
         engine = None
         if citation_keys:
@@ -1039,16 +1158,20 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
             # 用户自带的 CSL：现场剥掉会覆盖模板的 direct formatting（内置样式发布前已规范化）。
             # 不这么做的话，同一份要求文件换个 CSL，悬挂缩进与行距就跟着变。
             csl_path = _normalized_csl(csl_path, Path(temp_dir), res)
-            from md_to_word.transform.bibtex import crossref_keys
-
-            inherited = crossref_keys(bib_text)
+            inherited = bib_data.crossrefs if bib_data is not None else ()
             if inherited:
                 _warn(res, "bib.crossref_not_inherited", t(
                     "bib.crossref_not_inherited", res.lang,
                     keys=join_terms(inherited[:5], res.lang),
                 ))
             try:
-                engine = CitationEngine(bib_text, csl_path, res.lang, citation_lang=doc_lang)
+                engine = CitationEngine(
+                    bib_text,
+                    csl_path,
+                    res.lang,
+                    citation_lang=doc_lang,
+                    entries=bib_data.entries if bib_data is not None else None,
+                )
             except (CitationError, OSError) as exc:
                 _fail(res, "pipeline.csl_error",
                       t("pipeline.csl_error", res.lang, reason=exc), file=csl_path)
@@ -1085,6 +1208,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 doc_lang=doc_lang,
                 model=model,
                 bib_path=bib_path,
+                bib_text=bib_text,
                 csl_path=csl_input_path,
                 base_path=base_plan.base if base_plan is not None else None,
             )
@@ -1098,6 +1222,8 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                     _warn(res, "pipeline.git_inputs_incomplete", t(
                         "pipeline.git_inputs_incomplete", res.lang,
                     ))
+            # 有底模时这只是进程内合并用的中间稿，最终 ZIP 由注入或盲审定稿，
+            # 不在中间稿上再做一次整包规范化。
             write_docx(
                 model,
                 tpl_for_render,
@@ -1124,6 +1250,7 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 lang=res.lang,
                 doc_lang=doc_lang,
                 section_roles=spec.section_roles if spec else None,
+                normalize=not (options.blind_review or options.base_template),
             )
         except CitationSyntaxError as exc:
             _fail(res, "pipeline.citation_syntax", t(
@@ -1148,7 +1275,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
 
         # 7. 产物数值防丢检查 (Audit: Post-flight)
         if options.postflight:
-            failure = _postflight_failure(in_p, render_target, res, citation_keys)
+            failure = _postflight_failure(
+                in_p, render_target, res, citation_keys, manuscript_text,
+            )
             if failure:
                 _fail(res, failure[0], failure[1], file=out_p)
                 return res
@@ -1156,7 +1285,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
 
         # 8. 格式要求逐条对账 (Audit: Inspector)
         if options.audit and fmt_file:
-            matched, problems = audit_docx_against_spec(render_target, fmt_file, res.lang)
+            matched, problems = audit_docx_against_spec(
+                render_target, fmt_file, res.lang, spec=spec,
+            )
             if not matched:
                 _fail(res, "pipeline.audit_failed",
                       t("pipeline.audit_failed", res.lang, count=len(problems)),
@@ -1166,8 +1297,13 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
                 return res
             logger.info("✓ " + t("pipeline.audit_ok", res.lang))
 
-        # 9. 盲审清理：在临时产物上做，清理失败不发布
-        if options.blind_review and not _blind_review(res, render_target, out_p):
+        # 9. 无底模时，盲审在临时产物上做，清理失败不发布。灌底模时这只是中间稿，
+        # 真正交付的是注入后的成品（见第 11 步），只在最终产物上清理一次。
+        if (
+            options.blind_review
+            and not options.base_template
+            and not _blind_review(res, render_target, out_p)
+        ):
             return res
 
         # 10. 普通导出：门禁全过之后才把临时产物换到目标路径
@@ -1240,7 +1376,9 @@ def _run_export_pipeline(options: ExportOptions) -> ExportResult:
             # 要在成品上再跑一遍。格式对账不重跑：成品里混着学校的前置件与它自己的样式，
             # 逐条对账会把它判成「不合规」，那些本来就不是我们排的。
             if options.postflight:
-                failure = _postflight_failure(in_p, injected_target, res, citation_keys)
+                failure = _postflight_failure(
+                    in_p, injected_target, res, citation_keys, manuscript_text,
+                )
                 if failure:
                     _fail(res, failure[0], failure[1], file=out_p)
                     return res

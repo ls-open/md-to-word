@@ -7,7 +7,7 @@ import shutil
 
 import pytest
 
-from md_to_word.pipeline import ExportOptions, run_export_pipeline
+from md_to_word.pipeline import ExportOptions, run_export_pipeline, run_validation
 
 
 def test_pipeline_fails_on_invalid_manuscript(tmp_path: Path):
@@ -673,3 +673,187 @@ def test_message_lang_ignores_option_values_before_the_manuscript(tmp_path, monk
     assert _message_lang(["-o", "out.docx", "paper.md"]) == "en"
     assert _message_lang(["-f", "format.txt", "paper.md"]) == "en"
     assert _message_lang(["--preset", "en-nature", "paper.md"]) == "en"
+
+
+@pytest.mark.parametrize("validation_only", [False, True])
+def test_one_build_reads_manuscript_and_format_once(
+    tmp_path: Path, monkeypatch, validation_only: bool,
+) -> None:
+    """预检、试导出与正式写出消费同一份内存快照，不重新读可能已被改掉的路径。"""
+    import md_to_word.pipeline as pipeline
+
+    preset = Path(__file__).resolve().parents[1] / "src/md_to_word/presets/zh-academic.txt"
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
+    fmt = tmp_path / "format.txt"
+    shutil.copy(preset, fmt)
+    output = tmp_path / "paper.docx"
+
+    real_read = pipeline.read_text_file
+    calls: dict[Path, int] = {}
+
+    def changing_read(path):
+        path = Path(path)
+        calls[path] = calls.get(path, 0) + 1
+        if calls[path] > 1:
+            if path == manuscript:
+                return "# 一\n\n### 跳级标题\n", "utf-8"
+            return "# schema: 999\n", "utf-8"
+        return real_read(path)
+
+    monkeypatch.setattr(pipeline, "read_text_file", changing_read)
+    options = ExportOptions(
+        input_path=manuscript,
+        output_path=output,
+        format_path=fmt,
+    )
+    result = run_validation(options) if validation_only else run_export_pipeline(options)
+
+    assert result.ok, result.errors
+    assert calls[manuscript] == 1
+    assert calls[fmt] == 1
+    assert output.exists() is (not validation_only)
+
+
+@pytest.mark.parametrize("validation_only", [False, True])
+def test_one_build_parses_bibliography_once(
+    tmp_path: Path, monkeypatch, validation_only: bool,
+) -> None:
+    """预检、试导出与引文引擎共享一份已解析文献库，不再重复分词。"""
+    import md_to_word.transform.biblio as biblio
+    import md_to_word.transform.bibtex as bibtex
+
+    _write_bib(tmp_path)
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(
+        "---\nbibliography: refs.bib\n---\n\n# 一\n\n见 [@smith2024]。\n\n"
+        "%% 参考文献标题 参考文献\n",
+        encoding="utf-8",
+    )
+    real_load = biblio.load_bibliography
+    real_iter = bibtex._iter_entries
+    calls = 0
+    iter_calls = 0
+
+    def counted_load(text, lang="en"):
+        nonlocal calls
+        calls += 1
+        return real_load(text, lang)
+
+    def counted_iter(text):
+        nonlocal iter_calls
+        iter_calls += 1
+        yield from real_iter(text)
+
+    monkeypatch.setattr(biblio, "load_bibliography", counted_load)
+    monkeypatch.setattr(bibtex, "_iter_entries", counted_iter)
+    options = ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "paper.docx",
+        preset="zh-academic",
+    )
+    result = run_validation(options) if validation_only else run_export_pipeline(options)
+
+    assert result.ok, result.errors
+    assert calls == 1
+    assert iter_calls == 1, "一次 BibTeX 解析不能为 crossref 提示再遍历整库"
+
+
+def test_postflight_uses_the_manuscript_snapshot(tmp_path: Path, monkeypatch) -> None:
+    """模型写出后外部改稿，不应改变本次防丢检查的基准。"""
+    import md_to_word.pipeline as pipeline
+
+    manuscript = tmp_path / "paper.md"
+    original = "# 一\n\n原始正文甲乙丙。\n"
+    manuscript.write_text(original, encoding="utf-8")
+    real_verify = pipeline.verify_integrity
+    seen: list[str | None] = []
+
+    def verify_after_external_edit(
+        in_p, target, citation_keys=None, *, manuscript_text=None,
+    ):
+        seen.append(manuscript_text)
+        manuscript.write_text("# 一\n\n后来替换为完全不同的内容。\n", encoding="utf-8")
+        return real_verify(in_p, target, citation_keys, manuscript_text=manuscript_text)
+
+    monkeypatch.setattr(pipeline, "verify_integrity", verify_after_external_edit)
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "paper.docx",
+        preset="zh-academic",
+    ))
+
+    assert result.ok, result.errors
+    assert seen == [original]
+
+
+def test_audit_uses_the_parsed_format_snapshot(tmp_path: Path, monkeypatch) -> None:
+    """模板生成后再改格式文件，不应让本次对账重读新内容或抛出裸异常。"""
+    import md_to_word.pipeline as pipeline
+
+    preset = Path(__file__).resolve().parents[1] / "src/md_to_word/presets/zh-academic.txt"
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text("# 一\n\n正文。\n", encoding="utf-8")
+    fmt = tmp_path / "format.txt"
+    shutil.copy(preset, fmt)
+    real_audit = pipeline.audit_docx_against_spec
+    seen_specs = []
+
+    def audit_after_external_edit(docx_path, fmt_path, lang="zh", *, spec=None):
+        seen_specs.append(spec)
+        fmt.write_text("# schema: 1\nUnsupported Key: x\n", encoding="utf-8")
+        return real_audit(docx_path, fmt_path, lang, spec=spec)
+
+    monkeypatch.setattr(pipeline, "audit_docx_against_spec", audit_after_external_edit)
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "paper.docx",
+        format_path=fmt,
+    ))
+
+    assert result.ok, result.errors
+    assert len(seen_specs) == 1 and seen_specs[0] is not None
+
+
+def test_export_record_hashes_the_bibliography_snapshot(tmp_path: Path, monkeypatch) -> None:
+    """构建标识必须对应实际渲染的文献库，不能改读稍后落盘的版本。"""
+    import md_to_word.pipeline as pipeline
+    from md_to_word.export_meta import hash_bytes
+
+    _write_bib(tmp_path)
+    bib = tmp_path / "refs.bib"
+    original = bib.read_text(encoding="utf-8")
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(
+        "---\nbibliography: refs.bib\n---\n\n# 一\n\n见 [@smith2024]。\n\n"
+        "%% 参考文献标题 参考文献\n",
+        encoding="utf-8",
+    )
+    real_build = pipeline._build_export_info
+    real_make = pipeline.make_export_info
+    captured: dict = {}
+
+    def build_after_external_edit(**kwargs):
+        bib.write_text(
+            "@article{smith2024, title={Replacement Title}, year={2024}}\n",
+            encoding="utf-8",
+        )
+        return real_build(**kwargs)
+
+    def capture_components(**kwargs):
+        captured.update(kwargs["build_components"])
+        return real_make(**kwargs)
+
+    monkeypatch.setattr(pipeline, "_build_export_info", build_after_external_edit)
+    monkeypatch.setattr(pipeline, "make_export_info", capture_components)
+    out = tmp_path / "paper.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=out,
+        preset="zh-academic",
+    ))
+
+    assert result.ok, result.errors
+    assert captured["bibliography_sha256"] == hash_bytes(original.encode("utf-8"))
+    rendered = "\n".join(_paragraph_texts(out))
+    assert "A Study" in rendered and "Replacement Title" not in rendered

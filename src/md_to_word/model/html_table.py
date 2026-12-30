@@ -13,6 +13,7 @@ import re
 from typing import Optional
 
 from md_to_word.utils.masking import INLINE_MATH_PATTERN, mask_code_fences
+from md_to_word.utils.text_syntax import INLINE_CODE_PATTERN
 
 
 MAX_HTML_TABLE_ROWS = 4096
@@ -416,7 +417,9 @@ def extract_html_table(lines: list[str], start: int) -> tuple[str, int]:
     raise HtmlTableError(start + 1, "reader.html_table.unclosed")
 
 
-_CELL_PROTECTED_INLINE_RE = re.compile(r"(`[^`]*`|" + INLINE_MATH_PATTERN + r")")
+_CELL_PROTECTED_INLINE_RE = re.compile(
+    r"(?:" + INLINE_CODE_PATTERN + r"|" + INLINE_MATH_PATTERN + r")"
+)
 
 
 def _collapse_html_whitespace(text: str) -> str:

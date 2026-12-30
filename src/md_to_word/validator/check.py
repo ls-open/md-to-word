@@ -366,7 +366,7 @@ def required_style_issues(
     issues: list[tuple[int, str]] = []
     reported: set[str] = set()
     for line_no, feat, cn, en in missing_styles_for_body(
-        mask_code_fences(body), declared, start_line=start_line, lang=lang
+        mask_code(body), declared, start_line=start_line, lang=lang
     ):
         reported.add(en)
         label = (
@@ -440,7 +440,7 @@ def _closes_labeled_display_math(line: str) -> bool:
 
 def _warn_polyphonic_literal_authors(
     report: ValidationReport,
-    bib_text: str,
+    entries,
     bib_path: Path,
     csl_path: Path | None,
     body_text: str,
@@ -452,10 +452,10 @@ def _warn_polyphonic_literal_authors(
     Only runs when the style uses Simplified Chinese collation and its
     bibliography sort is not citation-number-only. Numeric styles with an
     author-sorted bibliography still collate by pinyin, so the actual sort
-    declaration decides. Reuses `skill_utils.cited_keys`, `parse_bibliography`
-    and the `pinyin_sort` lookup tables without guessing from name length.
+    declaration decides. Reuses the already parsed entries and the
+    `pinyin_sort` lookup tables without guessing from name length.
     """
-    if not bib_text or csl_path is None or not Path(csl_path).is_file():
+    if not entries or csl_path is None or not Path(csl_path).is_file():
         return
     from md_to_word.csl.features import CSL_NS
     from md_to_word.csl.pinyin_sort import (
@@ -463,7 +463,6 @@ def _warn_polyphonic_literal_authors(
         is_chinese_item_language,
         polyphonic_literal_surname,
     )
-    from md_to_word.transform.biblio import parse_bibliography
     from md_to_word.utils.skill_utils import cited_keys as extract_cited_keys
     from md_to_word.utils.text_syntax import detect_script_language, is_han_char
     from md_to_word.utils.xml import parse_xml_tree
@@ -486,11 +485,6 @@ def _warn_polyphonic_literal_authors(
     cited = {key for _line, key in extract_cited_keys(body_text, fm_offset)}
     if not cited:
         return
-    try:
-        entries = parse_bibliography(bib_text, lang)
-    except Exception:
-        return
-
     def entry_language(entry: dict) -> str | None:
         """Mirror CSL's item_language fallback: explicit, title, then names."""
         explicit = str(entry.get("language") or "").strip()
@@ -547,6 +541,9 @@ def validate_manuscript(
     *,
     spec: Optional[TemplateSpec] = None,
     spec_path: Optional[Path | str] = None,
+    manuscript_text: Optional[str] = None,
+    format_text: Optional[str] = None,
+    bibliography_data=None,
     csl_dir: Optional[Path] = None,
     lang: str = "zh",
 ) -> ValidationReport:
@@ -558,7 +555,7 @@ def validate_manuscript(
     md_path = Path(md_path)
     report = ValidationReport(source_file=str(md_path))
 
-    if not md_path.exists():
+    if manuscript_text is None and not md_path.exists():
         report.error(
             "gate.manuscript.missing",
             t("gate.manuscript.missing", lang, path=md_path),
@@ -566,25 +563,28 @@ def validate_manuscript(
         )
         return report
 
-    try:
-        md_text, _ = read_text_file(md_path)
-    except TextDecodeError:
-        report.error(
-            "textio.unreadable",
-            t(
-                "textio.unreadable", lang,
-                label=t("textio.label.manuscript", lang), path=md_path,
-            ),
-            line=None,
-        )
-        return report
-    except OSError as e:
-        report.error(
-            "gate.manuscript.unreadable",
-            t("gate.manuscript.unreadable", lang, path=md_path, err=e),
-            line=None,
-        )
-        return report
+    if manuscript_text is None:
+        try:
+            md_text, _ = read_text_file(md_path)
+        except TextDecodeError:
+            report.error(
+                "textio.unreadable",
+                t(
+                    "textio.unreadable", lang,
+                    label=t("textio.label.manuscript", lang), path=md_path,
+                ),
+                line=None,
+            )
+            return report
+        except OSError as e:
+            report.error(
+                "gate.manuscript.unreadable",
+                t("gate.manuscript.unreadable", lang, path=md_path, err=e),
+                line=None,
+            )
+            return report
+    else:
+        md_text = manuscript_text
 
     # 注释在导出时会被无条件剔除；预检若还拿原文字面量去查图片、脚注、引文、样式行，
     # 合法稿件会被误拦。先挖掉、保留换行与行号，后面所有判据共用这一份。
@@ -608,27 +608,30 @@ def validate_manuscript(
                 file=str(fmt_file),
             )
             return report
-        try:
-            fmt_text, _ = read_text_file(fmt_file)
-        except TextDecodeError:
-            report.error(
-                "textio.unreadable",
-                t(
-                    "textio.unreadable", lang,
-                    label=t("textio.label.format", lang), path=fmt_file,
-                ),
-                line=None,
-                file=str(fmt_file),
-            )
-            return report
-        except OSError as e:
-            report.error(
-                "gate.format.parse_failed",
-                t("gate.format.parse_failed", lang, path=fmt_file, err=e),
-                line=None,
-                file=str(fmt_file),
-            )
-            return report
+        if format_text is None:
+            try:
+                fmt_text, _ = read_text_file(fmt_file)
+            except TextDecodeError:
+                report.error(
+                    "textio.unreadable",
+                    t(
+                        "textio.unreadable", lang,
+                        label=t("textio.label.format", lang), path=fmt_file,
+                    ),
+                    line=None,
+                    file=str(fmt_file),
+                )
+                return report
+            except OSError as e:
+                report.error(
+                    "gate.format.parse_failed",
+                    t("gate.format.parse_failed", lang, path=fmt_file, err=e),
+                    line=None,
+                    file=str(fmt_file),
+                )
+                return report
+        else:
+            fmt_text = format_text
         try:
             spec = parse_format(fmt_text, lang=lang)
         except ValueError as e:
@@ -867,32 +870,28 @@ def validate_manuscript(
         if fm_data.get("bibliography"):
             bib_path, how = resolve_manuscript_path(str(fm_data["bibliography"]), md_path)
             if how:
-                from md_to_word.transform.biblio import bibliography_problem
+                from md_to_word.transform.biblio import load_bibliography
 
-                problem = None
-                try:
-                    bib_text, _ = read_text_file(bib_path)
-                except TextDecodeError:
-                    report.error(
-                        "textio.unreadable",
-                        t(
-                            "textio.unreadable", lang,
-                            label=t("textio.label.bibliography", lang), path=bib_path,
-                        ),
-                        line=None,
-                    )
-                    bib_text = ""
-                except OSError:
-                    bib_text = ""
-                # 坏 JSON 与「文献库为空」是两回事：前者要说清楚哪一行读不了，
-                # 后者是作者确实没给条目。混成一句「没有可用条目」会把人指向错误的方向。
-                problem = bibliography_problem(bib_text, lang)
+                if bibliography_data is None:
+                    try:
+                        bib_text, _ = read_text_file(bib_path)
+                    except TextDecodeError:
+                        report.error(
+                            "textio.unreadable",
+                            t(
+                                "textio.unreadable", lang,
+                                label=t("textio.label.bibliography", lang), path=bib_path,
+                            ),
+                            line=None,
+                        )
+                        bib_text = ""
+                    except OSError:
+                        bib_text = ""
+                    bibliography_data = load_bibliography(bib_text, lang)
+                problem = bibliography_data.problem
                 if problem:
                     report.error("gate.bib.invalid", problem, file=str(bib_path))
-                    bib_text = ""
-                from md_to_word.transform.biblio import bibliography_keys
-
-                known_keys = bibliography_keys(bib_text)
+                known_keys = set() if problem else set(bibliography_data.keys)
                 if not known_keys and not problem:
                     bare = citations_without_bibliography(body_text, fm_offset)
                     if bare:
@@ -932,7 +931,7 @@ def validate_manuscript(
                             if declared else default_csl_path(md_text)
                         )
                     _warn_polyphonic_literal_authors(
-                        report, bib_text, Path(bib_path), active_csl,
+                        report, bibliography_data.entries, Path(bib_path), active_csl,
                         body_text, fm_offset, lang,
                     )
         else:

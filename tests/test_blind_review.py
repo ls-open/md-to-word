@@ -182,6 +182,79 @@ def test_blind_review_works_without_a_base_template(tmp_path: Path) -> None:
         assert "md-to-word" not in archive.read("docProps/core.xml").decode("utf-8")
 
 
+def test_blind_review_rewrites_the_package_once(tmp_path: Path, monkeypatch) -> None:
+    """盲审本身就是最终 ZIP 定稿步骤，中间写出与底模注入不再各自重压一遍。"""
+    import md_to_word.utils.docx_zip as docx_zip
+    import md_to_word.writer.docx_writer as writer_module
+
+    normalized: list[Path] = []
+    rewritten: list[Path] = []
+    real_normalize = docx_zip.normalize_zip
+    real_rewrite = docx_zip.rewrite_zip_parts
+
+    def counted_normalize(path):
+        normalized.append(Path(path))
+        real_normalize(path)
+
+    def counted_rewrite(path, transform):
+        rewritten.append(Path(path))
+        real_rewrite(path, transform)
+
+    monkeypatch.setattr(docx_zip, "normalize_zip", counted_normalize)
+    monkeypatch.setattr(writer_module, "normalize_zip", counted_normalize)
+    monkeypatch.setattr(docx_zip, "rewrite_zip_parts", counted_rewrite)
+
+    base = _base_with_identity(tmp_path)
+    out = tmp_path / "blind.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=HELLO,
+        output_path=out,
+        preset="zh-academic",
+        base_template=base,
+        cover_sections=1,
+        blind_review=True,
+    ))
+
+    assert result.ok, result.errors
+    # 中间渲染稿与底模注入都不单独规范化；最终盲审清理重写一次并完成规范化。
+    assert normalized == []
+    scrubs = [p for p in rewritten if p.name.endswith(".docx.blind-review")]
+    assert len(scrubs) == 1
+    # 清理的是输出目录里的注入成品临时文件；中间渲染稿不单独清理。
+    assert scrubs[0].parent == tmp_path
+
+
+def test_base_template_normalizes_only_the_final_package(tmp_path: Path, monkeypatch) -> None:
+    """底模的中间渲染稿只供合并；普通成品也只在注入完成后规范化一次。"""
+    import md_to_word.utils.docx_zip as docx_zip
+    import md_to_word.writer.docx_writer as writer_module
+
+    normalized: list[Path] = []
+    real_normalize = docx_zip.normalize_zip
+
+    def counted_normalize(path):
+        normalized.append(Path(path))
+        real_normalize(path)
+
+    monkeypatch.setattr(docx_zip, "normalize_zip", counted_normalize)
+    monkeypatch.setattr(writer_module, "normalize_zip", counted_normalize)
+
+    base = _base_with_identity(tmp_path)
+    out = tmp_path / "out.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=HELLO,
+        output_path=out,
+        preset="zh-academic",
+        base_template=base,
+        cover_sections=1,
+    ))
+
+    assert result.ok, result.errors
+    assert len(normalized) == 1
+    assert normalized[0].parent == tmp_path
+    assert normalized[0].name.endswith(".base-staged.docx")
+
+
 def test_scrub_is_atomic_and_neutralizes_revision_authors(tmp_path: Path) -> None:
     base = _base_with_identity(tmp_path)
     before = base.read_bytes()

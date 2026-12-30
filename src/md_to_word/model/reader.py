@@ -33,7 +33,8 @@ from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split
 from md_to_word.utils.citation_syntax import parse_citation_body, parse_locator
 from md_to_word.utils.section_syntax import SectionSyntaxError, parse_section_arg
 from md_to_word.utils.text_syntax import (
-    LABEL_CHARS, UNLISTED_ATTR_RE, strip_heading_closing_hashes,
+    INLINE_CODE_PATTERN, INLINE_CODE_RE, LABEL_CHARS, UNLISTED_ATTR_RE,
+    strip_heading_closing_hashes,
 )
 from md_to_word.utils.typography import QuoteState, smart_quotes
 
@@ -104,7 +105,7 @@ def _emphasis(name: str, delim: str, body: str, single: bool = False) -> str:
 _SUB_SUP_EXCLUDED = r"\s\u3000-\u303f\uff00-\uffef\u3400-\u9fff"
 
 _INLINE_RE = re.compile(
-    r"(?P<code>``[^`]*(?:`[^`]*)*``|`[^`]+`)"
+    r"(?P<code>" + INLINE_CODE_PATTERN + r")"
     # 收尾的 `$` 不能是被转义的：`$a\$b$` 里的 `\$` 是字面美元号。
     r"|(?P<math>" + INLINE_MATH_PATTERN + r")"
     + _emphasis("strongem", r"\*\*\*", r".+?")
@@ -146,11 +147,11 @@ def _protect_escapes(text: str, taken: int = 0,
     while i < len(text):
         ch = text[i]
         if ch == "`":
-            end = text.find("`", i + 1)
-            end = len(text) if end == -1 else end + 1
-            out.append(text[i:end])
-            i = end
-            continue
+            code = INLINE_CODE_RE.match(text, i)
+            if code is not None:
+                out.append(code.group(0))
+                i = code.end()
+                continue
         if ch == "$":
             # 公式段是逐字内容，反斜杠留给 LaTeX：换成占位符再还原会出裸 `%`，
             # latex2mathml 当注释、把后面整段吃掉。
@@ -269,7 +270,7 @@ def parse_inlines(
         kind = m.lastgroup
         raw = m.group(0)
         if kind == "code":
-            tick = 2 if raw.startswith("``") and raw.endswith("``") and len(raw) > 4 else 1
+            tick = len(raw) - len(raw.lstrip("`"))
             nodes.append(Code(_restore(raw[tick:-tick], hold)))
             state.prev = _INLINE_WORD_CHAR
         elif kind == "math":
@@ -381,14 +382,20 @@ def _split_table_cells_raw(body: str) -> list[str]:
     current: list[str] = []
     i = 0
     n = len(body)
-    in_code = False
     in_math = False
     while i < n:
         ch = body[i]
+        if ch == "`" and not in_math:
+            code = INLINE_CODE_RE.match(body, i)
+            if code is not None:
+                # 表格层要求代码里的 `\|` 还原成竖线，其余内容与内部竖线逐字保留。
+                current.append(code.group(0).replace(r"\|", "|"))
+                i = code.end()
+                continue
         if ch == "\\" and i + 1 < n and body[i + 1] == "|":
             # 行内代码里的 `\|` 直接落成 `|`：代码段不参与转义，留着反斜杠会印出来。
             # Markdown 表格里「竖线要转义」是表格层的规矩，代码段里也不例外。
-            current.append("|" if in_code else r"\|")
+            current.append(r"\|")
             i += 2
             continue
         elif ch == "\\" and i + 1 < n and body[i + 1] == "$":
@@ -396,17 +403,12 @@ def _split_table_cells_raw(body: str) -> list[str]:
             current.append(r"\$")
             i += 2
             continue
-        elif ch == "`":
-            in_code = not in_code
-            current.append(ch)
-            i += 1
-            continue
-        elif ch == "$" and not in_code:
+        elif ch == "$":
             in_math = not in_math
             current.append(ch)
             i += 1
             continue
-        elif ch == "|" and not in_code and not in_math:
+        elif ch == "|" and not in_math:
             cells.append("".join(current))
             current = []
             i += 1

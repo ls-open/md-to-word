@@ -63,6 +63,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "预检 + 临时目录里试导出一次，不写目标 .docx（可配 --json 给程序读）",
         "Pre-flight plus one trial export in a temporary directory; the target .docx is not written (pair with --json for programs)",
     ),
+    "cli.validate_only_conflict": (
+        "--validate-only 不写出文件，也不渲染 PDF；请去掉 -o/--output 与 --pdf",
+        "--validate-only writes no output and renders no PDF; remove -o/--output and --pdf",
+    ),
     "cli.blind_review": (
         "清理文档属性（作者/单位/自定义属性/缩略图，批注含内容一并删除），用于盲审提交；正文中的姓名仍需自行替换",
         "Strip identifying document properties (author, company, custom properties, thumbnail; comments including their content) for blind review; names in the text are not anonymised",

@@ -30,7 +30,7 @@ _MAX_KEEP_SPAN_GROUP_ROWS = 12
 
 
 class TableFigureMixin:
-    """表格与图片的块写出、分页约束和版心钳制。"""
+    """表格与图片的块写出、分页约束和版心边界检查。"""
 
     def _table(self, block: Table) -> None:
         data = [*block.header, *block.rows]

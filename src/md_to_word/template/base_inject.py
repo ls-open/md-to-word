@@ -59,7 +59,14 @@ def apply_base_template(
 
     staged = out.with_suffix(".base-staged.docx")
     try:
-        inject_into_base(base, rendered, cover_sections, staged, lang=lang)
+        inject_into_base(
+            base,
+            rendered,
+            cover_sections,
+            staged,
+            lang=lang,
+            normalize=not blind_review,
+        )
 
         ok, why = verify_structure(base, staged, cover_sections, lang)
         if not ok:

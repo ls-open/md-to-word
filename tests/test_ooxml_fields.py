@@ -233,13 +233,13 @@ def _complex(instr_parts: tuple[str, ...], cached: str = "0") -> str:
     ],
 )
 def test_page_field_detection_is_structural_and_whole_word(body: str, expected: bool) -> None:
-    from md_to_word.writer.docx_writer import _xml_has_page_field
+    from md_to_word.writer._section_mixin import _xml_has_page_field
 
     assert _xml_has_page_field(_part_xml(body)) is expected
 
 
 def test_page_field_detection_rejects_malformed_xml() -> None:
-    from md_to_word.writer.docx_writer import _xml_has_page_field
+    from md_to_word.writer._section_mixin import _xml_has_page_field
 
     assert _xml_has_page_field(b"<w:hdr xmlns:w=\"" + _W.encode() + b"\"><w:p>") is False
 

@@ -4,9 +4,38 @@ from lxml import etree
 
 from . import LOCALES_PATH
 from .formatter import segments
-from .model import CitationStylesElement
+from . import (
+    model_base,
+    model_dates,
+    model_groups,
+    model_labels,
+    model_layout,
+    model_names,
+    model_numbers,
+    model_rendering,
+    model_sorting,
+    model_text,
+)
+from .model_base import CitationStylesElement
 from .source import CitationItem
 from md_to_word.utils.xml import parse_xml_tree, xml_parser
+
+
+# Importing these modules registers every concrete CSL element class. Keep this
+# explicit: the XML parser discovers classes through CitationStylesElement.__subclasses__(),
+# and there is no compatibility facade that silently imports them on our behalf.
+_ELEMENT_MODULES = (
+    model_base,
+    model_dates,
+    model_groups,
+    model_labels,
+    model_layout,
+    model_names,
+    model_numbers,
+    model_rendering,
+    model_sorting,
+    model_text,
+)
 
 
 class CitationStylesXML:

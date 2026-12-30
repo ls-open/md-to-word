@@ -7,7 +7,7 @@ stop-words.json 都写清楚了，这里按条目验证。
 
 from __future__ import annotations
 
-from md_to_word.csl.model import TextCased
+from md_to_word.csl.model_mixins import TextCased
 from md_to_word.csl.string import MixedString, NoCase, String, case_text
 
 

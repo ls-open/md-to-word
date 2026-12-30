@@ -65,7 +65,7 @@ def test_apply_base_template_keeps_staging_atomic_when_verifier_fails(
     monkeypatch.setattr(base_inject, "_compat_mode", lambda path: "15")
     monkeypatch.setattr(base_inject, "dropped_head", lambda *args: "")
 
-    def fake_inject(base_arg, rendered_arg, cover_sections, staged, lang):
+    def fake_inject(base_arg, rendered_arg, cover_sections, staged, lang, *, normalize=True):
         calls.append(staged)
         staged.write_bytes(b"staged")
 

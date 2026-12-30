@@ -134,6 +134,6 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
             str(EXIT_USAGE): t("contract.exit.usage", lang),
             str(EXIT_PDF_SKIPPED): t("contract.exit.pdf_skipped", lang),
         },
-        # 这是 CLI `--json` 的顶层键；MCP 与 Python 各有自己的传输结构和类型。
+        # 这是 CLI 导出/校验 `--json` 的顶层键；`info --json`、MCP 与 Python 各有自己的信封。
         "cli_json_keys": list(RESULT_JSON_KEYS),
     }

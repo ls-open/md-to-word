@@ -716,14 +716,17 @@ def crossref_keys(text: str) -> list[str]:
     return keys
 
 
-def parse_bibtex(text: str) -> list[dict]:
-    """整份 .bib → CSL-JSON 条目列表。"""
+def parse_bibtex_with_crossrefs(text: str) -> tuple[list[dict], list[str]]:
+    """整份 .bib 只遍历一次，同时给出 CSL-JSON 条目与 crossref 提示键。"""
     entries: list[dict] = []
+    crossrefs: list[str] = []
     macros = _parse_strings(text or "")
     for kind, key, body in _iter_entries(text or ""):
         if kind in _SKIP_KINDS:
             continue
         fields = _parse_fields(body, macros)
+        if fields.get("crossref"):
+            crossrefs.append(key)
         entry_type = _TYPE_MAP.get(kind, "article")
         # `@misc` 带真刊名就是期刊论文——带不带 `eprint` 都一样。APS/INSPIRE 与
         # Google Scholar 混导出来的条目常是「刊名 + 卷期页 + arXiv 号」，
@@ -857,4 +860,9 @@ def parse_bibtex(text: str) -> list[dict]:
         if accessed:
             item["accessed"] = accessed
         entries.append(item)
-    return entries
+    return entries, crossrefs
+
+
+def parse_bibtex(text: str) -> list[dict]:
+    """整份 .bib → CSL-JSON 条目列表。"""
+    return parse_bibtex_with_crossrefs(text)[0]

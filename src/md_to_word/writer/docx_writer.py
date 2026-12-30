@@ -7,9 +7,9 @@
 不在此假装不存在：
 
 - 编号默认外观 `_default_eq_format`、交叉引用前缀；文档语言由模型或调用参数给定；
-- 块序分流：标题后首段用 First Paragraph（`_paragraph` 的 `_after_heading` 状态机）；
+- 块序分流：文档或章节的第一个普通正文段落用 First Paragraph；
 - 布局决策：题注 keepNext 补写、表注垫片与相邻表分隔、固定行距放松、
-  末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片钳制）；
+  末节页码起始判断、目录深度兜底、版式计算（字号回退、编号宽度、图片边界）；
 - 结构合成：建未收录标题样式、建列表编号定义、`_adopt_style` 直接格式叠加；
 - 测量回退：`_body_text_style` 的 Body Text→Normal、`_list` 的 Body Text→Compact
   （量的是模板链，找不到才回退，`_body_text_font_size_pt` 已有 11pt 兜底）；
@@ -45,34 +45,14 @@ from md_to_word.utils.docx_zip import normalize_zip
 from md_to_word.writer._block_mixin import BlockMixin
 from md_to_word.writer._common import (
     UnsupportedFeature,
-    _ALIGN as _ALIGN,
-    _DECOR_CONTAINERS as _DECOR_CONTAINERS,
-    _LIST_HANGING_TWIPS as _LIST_HANGING_TWIPS,
-    _LIST_STEP_TWIPS as _LIST_STEP_TWIPS,
-    _QUOTE_LEFT_TWIPS as _QUOTE_LEFT_TWIPS,
-    _W_FMT as _W_FMT,
-    _bookmark_name as _bookmark_name,
     _default_eq_format,
-    _escape as _escape,
     _is_table_note,
-    _notes_nsdecls as _notes_nsdecls,
-    _snippet as _snippet,
 )
 from md_to_word.writer._footnote_mixin import FootnoteMixin
 from md_to_word.writer._inline_mixin import InlineMixin
-from md_to_word.writer._section_mixin import SectionMixin, _xml_has_page_field
-from md_to_word.writer._style_mixin import (
-    StyleMixin,
-    _copy_prop as _copy_prop,
-    _fill_props as _fill_props,
-)
+from md_to_word.writer._section_mixin import SectionMixin
+from md_to_word.writer._style_mixin import StyleMixin
 from md_to_word.writer._table_figure_mixin import TableFigureMixin
-from md_to_word.utils.ooxml_fields import W as _W, split_field_instruction  # noqa: F401
-
-
-def _field_head(instruction: str) -> str:
-    """Compatibility wrapper for the old module-level field helper."""
-    return split_field_instruction(instruction)[0]
 
 
 class _Writer(
@@ -107,7 +87,10 @@ class _Writer(
         self.citations = citations
         self.equation_number_placement = equation_number_placement
         self.base_dir = Path(base_dir) if base_dir else Path.cwd()
-        self._after_heading = False  # 下一段正文若是「标题后的第一段」，落 First Paragraph
+        # 文档起点、标题和分节会重新等待本章节的第一个普通正文段落。题注与
+        # 表注是对象附属信息；表格、图片、公式、列表、引用、代码、分页和目录
+        # 都不建立章节边界，也不消耗这个状态。
+        self._pending_first_paragraph = True
         # 样式表在写出期间不变。python-docx 每次迭代 docx.styles 都会重建 StyleFactory，
         # 逐段按名查询占写出阶段约四成时间，故缓存名称、引用与对象。
         self._style_names: dict[str, str] | None = None
@@ -160,12 +143,6 @@ class _Writer(
         self.appendix_eq_number_format = (
             appendix_equation_number_format or self.eq_number_format
         )
-
-    @staticmethod
-    def _page_field_present(blob: bytes) -> bool:
-        # Resolve through this module at call time so the historical
-        # ``docx_writer._xml_has_page_field`` replacement seam still works.
-        return _xml_has_page_field(blob)
 
     # ── 入口 ─────────────────────────────────────────────────────────
     def write(self) -> None:
@@ -221,6 +198,7 @@ def write_docx(
     lang: Optional[str] = None,
     doc_lang: Optional[str] = None,
     section_roles=None,
+    normalize: bool = True,
 ) -> Path:
     """把文档模型写成 .docx。模板提供 styles.xml（由格式要求文件生成）。
 
@@ -235,6 +213,7 @@ def write_docx(
     `/customXml/mdw_meta.xml` 读取。
     `doc_lang`：稿件语言（`zh` / `zh-tw` / `en`），决定交叉引用前缀与默认编号外观。
     不传时取 `Document.doc_lang`（读取阶段写入）；两处都没有则报错，不按正文猜。
+    `normalize`：写出后是否规范化 ZIP；仅供会把中间稿继续合并或定稿打包的调用方关闭。
 
     手工构造模型（不经 `read_markdown`）时，写出器只认模型字段：附录一级标题要设
     `Heading.appendix_label`；文献插点认的是正文里的 `%% 参考文献标题` 行。
@@ -278,7 +257,8 @@ def write_docx(
     try:
         docx.save(str(tmp))
         # 时间戳钉死：同一份稿件重复导出要逐字节一致，否则 Git 里每次都是「内容没改却变了」
-        normalize_zip(tmp)
+        if normalize:
+            normalize_zip(tmp)
         os.replace(tmp, out)
     finally:
         tmp.unlink(missing_ok=True)

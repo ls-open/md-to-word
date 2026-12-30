@@ -31,6 +31,7 @@ from md_to_word.writer._common import (
     _LIST_STEP_TWIPS,
     _QUOTE_LEFT_TWIPS,
     _bookmark_name,
+    _is_exhibit_note,
     _is_table_note,
     _snippet,
 )
@@ -40,9 +41,7 @@ class BlockMixin:
     """按模型块分流，并写出段落、列表、公式、引用块与文献表。"""
 
     def block(self, block: Block) -> None:
-        """任何非段落块之后，下一段正文都算「首段」——这是 Word 里 First Paragraph 的用法：
-        公式、图、表、列表之后的那一段，与标题之后一样换样式。"""
-        prev = self._after_heading
+        """写出一个块，并维护「当前章节是否仍等待第一个普通正文段落」。"""
         if self._table_gap_pending and not _is_table_note(block):
             self._flush_table_gap()
         if isinstance(block, Heading):
@@ -78,10 +77,10 @@ class BlockMixin:
 
         if not isinstance(block, SectionBreak):
             self._wrote_content = True
-        if not isinstance(block, Paragraph):
-            self._after_heading = True
-        elif prev:
-            self._after_heading = False
+        if isinstance(block, (Heading, SectionBreak)):
+            self._pending_first_paragraph = True
+        elif isinstance(block, Paragraph) and not _is_exhibit_note(block):
+            self._pending_first_paragraph = False
 
     def _write_bibliography(self, *, fallback: bool = False) -> None:
         """文献列表由引擎生成；样式由要求文件的「参考文献」行控制。
@@ -230,15 +229,13 @@ class BlockMixin:
         )
         paragraph = self._new_paragraph(style_name)
         self.inlines(paragraph, block.inlines)
-        self._after_heading = True
 
     def _paragraph(self, block: Paragraph) -> None:
-        """未指定样式的正文，按契约分流：紧跟标题的第一段用 First Paragraph，其余 Body Text。"""
+        """未指定样式的正文按章节状态分流，显式样式原样落盘。"""
         if block.style:
             style = block.style
         else:
-            style = "First Paragraph" if self._after_heading else "Body Text"
-        self._after_heading = False
+            style = "First Paragraph" if self._pending_first_paragraph else "Body Text"
         chapter_level = style in self.header_styles
         # 样式在模板里不存在时抛错，不退 Normal：预检本该拦住（validator
         # required_style_issues），走到这里说明门禁被关掉或模板漏配——

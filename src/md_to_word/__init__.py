@@ -11,15 +11,11 @@ from md_to_word.export_meta import (
     with_capture_state,
 )
 from md_to_word.pipeline import (
-    ExportOptions,
+    ExportOptions as _ExportOptions,
     ExportResult,
-    run_export_pipeline,
-    run_validation,
+    run_export_pipeline as _run_export_pipeline,
+    run_validation as _run_validation,
 )
-from md_to_word.spec.models import TemplateSpec
-from md_to_word.spec.parser import parse_format
-from md_to_word.spec.serializer import serialize_format
-from md_to_word.template.builder import build_template
 
 # 包元数据从这里取这一行（pyproject 的 version 是 dynamic），不维护第二份
 __version__ = "6.0.0"
@@ -45,10 +41,11 @@ def export(
     相对路径仍按当前进程解析，稿件里的图片、文献与 CSL 路径按稿件所在目录解析。
 
     `base_template` / `cover_sections` / `keep_until` 与命令行同名同义；
-    `blind_review=True` 只清文件元数据，正文、封面和页眉里的姓名仍需自行替换。
+    `blind_review=True` 会删除批注及其正文、清空作者/单位/自定义属性等身份信息与缩略图、
+    将修订作者改为中性值，并省略 Git 信息块；正文、封面和页眉里的姓名仍需自行替换。
     """
-    return run_export_pipeline(
-        ExportOptions(
+    return _run_export_pipeline(
+        _ExportOptions(
             input_path=manuscript,
             output_path=output,
             format_path=format,
@@ -79,7 +76,7 @@ def validate(
     不写目标 `.docx`。与 `export()` 共用格式解析、底模切点、预检和正式写出器，
     返回同一个 `ExportResult` 类型。
     """
-    return run_validation(ExportOptions(
+    return _run_validation(_ExportOptions(
         input_path=manuscript,
         format_path=format,
         preset=preset,
@@ -94,7 +91,9 @@ def validate(
 def read_export_info(docx_path) -> dict:
     """读取本工具导出的 `.docx` 内嵌记录，不访问当前 Git 仓库。
 
-    返回的字典与 CLI `info --json`、MCP `read_export_info` 的 `record` 一致；
+    返回嵌入记录本身，等同 MCP `read_export_info` 的 `record`；CLI `info --json` 成功时
+    还会在外层附加 `ok`、`file`、`file_sha256`，MCP 外层是
+    `{ok, path, file_sha256, record, error}`。
     Git 可用时，`vcs.inputs_captured` 给出本次导出输入是否全部被记录提交捕获。
     文件缺失抛出 `FileNotFoundError`；不是本工具成品或记录不符合当前规范时抛出
     `ExportInfoError`。
@@ -107,12 +106,6 @@ __all__ = [
     "validate",
     "read_export_info",
     "ExportInfoError",
-    "run_export_pipeline",
-    "ExportOptions",
     "ExportResult",
-    "build_template",
-    "parse_format",
-    "serialize_format",
-    "TemplateSpec",
     "__version__",
 ]

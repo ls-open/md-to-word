@@ -8,5 +8,5 @@ from __future__ import annotations
 
 EXIT_OK = 0
 EXIT_ERROR = 1          # 稿件、门禁或依赖问题
-EXIT_USAGE = 2          # 参数写法不对（解析阶段就返回，不产出 JSON）
+EXIT_USAGE = 2          # 参数写法不对（CLI 不产出 JSON，只写 stderr）
 EXIT_PDF_SKIPPED = 3    # docx 已写出，--pdf 未渲染

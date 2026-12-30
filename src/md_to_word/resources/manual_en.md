@@ -34,7 +34,7 @@ diagnostics. Their transport and entry-specific operations differ.
 
 | Entry point | Call | Scope and differences |
 |:--|:--|:--|
-| CLI | `md-to-word …` | Complete terminal interface with exit codes, `--json`, `init`, `info`, `--verbose`, `--pdf` and the format extractor |
+| CLI | `md-to-word …` | Complete terminal interface with exit codes and `--json` for export, validate, `info` and `--contract`, plus `init`, `info`, `--verbose`, `--pdf` and the format extractor; `init` and the extractor do not produce JSON |
 | MCP | `compile_markdown`, `validate_manuscript`, `read_export_info` and supporting tools | For MCP clients. `compile_markdown` accepts either a path or raw text for `markdown` and `format` and returns structured data without exiting a process. `tools/list` is the current schema |
 | Python package | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | In-process wrappers for a full export and for `--validate-only`, returning `ExportResult`, plus a reader for the embedded export record |
 | Skill | `SKILL.md` / `md-to-word --guide` | No separate engine. It tells an Agent how to choose CLI or MCP, run the gates and report the result |
@@ -59,8 +59,9 @@ md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx
 
 **Exit codes**: `0` done; `1` manuscript/gate/dependency error; `2` usage error; `3` `.docx` written but `--pdf` not rendered. `0` means the gates passed, not that the layout was checked by eye.
 
-**`--json`**: for programs and agents. stdout carries one JSON object; progress and errors still go
-to stderr:
+**`--json`**: for programs and agents. On success or a gate failure, stdout carries one JSON
+object and progress logs go to stderr. Compile/validate errors live inside that JSON and are not
+duplicated to stderr (usage errors `2` and unexpected tracebacks are the exceptions):
 
 ```json
 {"ok": true, "returncode": 0, "input": "paper.md", "output": "…/paper.docx", "pdf": null,
@@ -71,9 +72,11 @@ to stderr:
                   "file": "…/paper.md", "line": 7, "message": "…"}]}
 ```
 
-Keys are fixed. `messages` holds human-readable progress and reminders (one merged line per kind, up to eight line numbers); `warnings` contains only reminders; `lang` is the message language, `doc_lang` the document language, and `format_source` is `file:/abs/path` or `preset:name` for CLI (MCP returns `inline:format` when given raw format text); `pdf_skip_reason` is the reason code when `--pdf` was skipped, else `null`. Parse keys, not wording.
+The keys of the export and validation results below are fixed. `messages` holds human-readable progress and reminders (one merged line per kind, up to eight line numbers); `warnings` contains only reminders; `lang` is the message language, `doc_lang` the document language, and `format_source` is `file:/abs/path` or `preset:name` for CLI (MCP returns `inline:format` when given raw format text); `pdf_skip_reason` is the reason code when `--pdf` was skipped, else `null`. Parse keys, not wording.
 
-`diagnostics` has five fixed keys per finding: `severity`, `code`, `file`, `line`, `message`. **Branch on `code`**; use `message` for display. `--contract --json` returns version, paths, `sha256`, style names, YAML keys, markers and exit codes. `cli_json_keys` lists only the CLI `--json` top-level keys; MCP schemas come from `tools/list`, and Python returns `ExportResult`. A usage error (exit code `2`) produces no JSON.
+`diagnostics` has five fixed keys per finding: `severity`, `code`, `file`, `line`, `message`. **Branch on `code`**; use `message` for display. `--contract --json` returns version, paths, `sha256`, style names, YAML keys, markers and exit codes. `cli_json_keys` lists only the export/validate CLI `--json` top-level keys; MCP schemas come from `tools/list`, and Python returns `ExportResult`. A usage error (exit code `2`) produces no JSON.
+
+`info --json` has its own envelope: on success `{ok:true, file, file_sha256, ...record}`, on failure `{ok:false, error:{code, message}}`. It has no `returncode`, `diagnostics`, `errors` or `record`; read success from the process exit code.
 
 **Python call**:
 
@@ -318,8 +321,11 @@ declared stops the export and lists the declared ones.
   `VerbatimChar`; its font is fixed in the base template as Consolas/宋体 and is **not in the
   format file** — change that character style in Word to alter it.
 - **HTML comments**: `<!-- … -->` is removed before export and never reaches Word; comments
-  inside code blocks are kept verbatim. Apart from strict HTML table syntax, HTML tags themselves are not supported; HTML entities such
+  inside fenced or inline code are kept verbatim. Apart from strict HTML table syntax, HTML tags themselves are not supported; HTML entities such
   as `&amp;` are decoded to characters.
+- **Inline code**: one to three backticks may delimit a span, and the content may contain shorter
+  runs of backticks (for example `` ``a ` b`` ``). HTML comments, citation brackets, `@key` and
+  repeated spaces inside code are literal and do not participate in pre-flight checks.
 - **Footnotes**: write `[^1]` in the body plus `[^1]: the note text`; **nothing has to be declared
   in the format file** (without it the style is inferred from the body: same font and
   alignment as the body, one size smaller, single line spacing, superscript number). Inline
@@ -477,6 +483,11 @@ is reported: it is neither silently dropped nor misread by another rule.
 | Appendix equation number format | `Appendix Equation Number Format: <template>`; falls back to `Equation Number Format` when omitted | `Appendix Equation Number Format: (App {c}.{n})` | only meaningful when the manuscript has an appendix; `{c}` takes the appendix heading's identifier |
 | Footnote (optional) | `Footnote: <paragraph properties>` | `Footnote: Times New Roman 9pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0` | writing half of it (`Footnote: Times New Roman 9pt`) — once declared, every field must be present |
 
+The text block must have positive width and height: top plus bottom margins must be smaller than the
+paper height, and left plus right margins plus gutter must be smaller than the paper width; the
+format parser rejects other values. Each setting may be declared only once. Chinese and English key
+names refer to the same setting, so `纸张：A4` and `Paper: Letter` together are a duplicate.
+
 Chinese spellings parse as well and may be mixed into the same line: `加粗` / `不加粗`, `倾斜` /
 `不倾斜`, `居中` / `左对齐` / `右对齐` / `两端对齐`, `行距1.5倍`, `行距20磅`, `段前0磅`, `段后6磅`,
 `首行缩进2字符`, `悬挂缩进0.5英寸`, `左缩进2字符`, `颜色#1F4E79`, `无边框`, `下边框双线`,
@@ -538,8 +549,14 @@ every style name in both languages, and the built-in presets (`zh-academic.txt`,
 show the full spelling in context.
 
 There are no synonyms in either language: any name outside the listed vocabulary is an error.
-- `First-Paragraph` is used for the first body paragraph after a heading and after any non-paragraph
-  block (table, figure, equation, list, code block or block quote); other body paragraphs use `Body-Text`.
+- The start of the document, every heading and every section break opens a scope. The first ordinary
+  unstyled paragraph in that scope uses `First-Paragraph`; later ones use `Body-Text`. Any explicitly
+  styled paragraph keeps that style and consumes the opening state. Figure captions, table captions
+  and table notes do not affect the state; tables, figures, equations, lists, code blocks, block
+  quotes, page breaks and the TOC preserve it.
+- `%% First-Paragraph …` remains available as an explicit style. Built-in presets usually give
+  `Body-Text` and `First-Paragraph` identical properties; the difference appears only in templates
+  that intentionally style them differently.
 - Every property and style name also has a Chinese canonical spelling, so the two vocabularies can
   be mixed (`正文：宋体/Times New Roman 小四 行距1.5倍`). Negations must keep the hyphen:
   `not-bold`, `not-italic`. Error messages follow the message language `--lang` (`auto` uses the
@@ -636,11 +653,11 @@ pre-flight check → build the style template → read into the document model �
 
 The style template is generated fresh on every export; styles come from the format file only.
 
-- Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` with line-numbered errors. Add `--json` for CI or agents.
+- Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` / `2`; `2` also covers combining it with `-o` or `--pdf`, which it does not accept. Add `--json` for CI or agents.
 - A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
 - Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, content build identity, format hash (plus the public preset id when applicable), document language, and — when available — the Git commit id and whether every build input was captured by it. Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never written. `--blind-review` omits the entire Git block.
 - `build_id` hashes the actual manuscript, format, bibliography/CSL, assets, base template and relevant options: it is stable for the same inputs and options, excludes export time and final ZIP bytes, and is not a signature. `info --json` exposes both `vcs.dirty` and the positive `vcs.inputs_captured`. `info` prints the inspected file's path in the terminal, but never embeds paths in the document; a public repository's commit id can still be looked up, so use `--blind-review` when repository linkage itself must not travel.
-- An exported file is a snapshot of one build and is not a migration target for older versions. When requirements change, edit the Markdown or format and re-export. `info` reads only the current record format and gives a generic re-export message when a record is missing, damaged or non-conforming.
+- An exported file is a snapshot of one build and is not a migration target for older versions. When requirements change, edit the Markdown or format and re-export. `info` reads only the current record format; `info.*` error codes distinguish a missing file, a non-product or damaged DOCX, and an obsolete or non-conforming record, so not every failure means the file should be re-exported.
 
 For repeated revision, write retained deliveries to an explicit path such as `dist/paper-r23.docx` and put `dist/` in `.gitignore`. For a traceable delivery, commit the manuscript, format, figures, bibliography, CSL and base template before exporting:
 
@@ -826,7 +843,7 @@ are the ones the visual check most often misses.
 | Page numbers continue from the front matter | The body restarts from the format file's `start` |
 | Appendix equations numbered (1-1) | The appendix heading was written as a level-2 heading (`## Appendix A`) and treated as an ordinary subsection; write it as a level-1 (`#`) heading |
 | Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |
-| Two exports of the same manuscript differ | On one platform this should not happen; report a defect. Different bytes across platforms are not a defect |
+| Two exports of the same manuscript have different bytes | Expected across time because the export record includes a timestamp. Compare `info --json` values for `build_id` and the unpacked body/styles. A defect exists only when the same `build_id` produces different body content or styles |
 
 ---
 
@@ -856,7 +873,7 @@ md-to-word manuscript.md -f format.txt --base-template base.docx --keep-until "a
 - `Mirror Margins`, `Punctuation Compression`, odd/even headers and Word compatibility mode must match the base, otherwise the export is refused. For a compatibility mismatch, use Word File > Info > Convert (a normal save does not upgrade), then re-check the cut point.
 - Front matter is preserved node-for-node, but body pagination can differ from a standalone export; front-matter pages are verified on a Word machine, the body still needs a look in Word.
 - No file is produced unless it verifies. The structural check runs everywhere; the layout check needs Word. Comments or tracked changes in the base skip layout verification and ask for a manual check. The cut point and any fields/macro buttons need a manual check.
-- Blind submission: `--blind-review` strips `docProps/` author, company, custom properties, thumbnail, comments and revision authors. It does not anonymise text: names in the body, cover and headers must be handled separately. It applies only during export and cannot directly rewrite an existing `.docx`; re-export from Markdown, using the existing file as `--base-template` when its front matter is needed.
+- Blind submission: `--blind-review` removes comments and their content, custom properties and the thumbnail, clears identifying document properties such as author, company and title, and replaces revision authors with a neutral value; the entire Git block is also omitted from the export record. It does not anonymise text: names in the body, cover and headers must be handled separately. It applies only during export and cannot directly rewrite an existing `.docx`; re-export from Markdown, using the existing file as `--base-template` when its front matter is needed.
 
 ### 9.4 Sections and page numbers
 

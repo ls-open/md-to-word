@@ -299,3 +299,30 @@ Normal: PMingLiU/Times New Roman 12pt justify line-spacing 1.5 space-before 0pt 
     assert spec.mirror_margins is True
     assert spec.proofing_lang == "zh-TW"
     assert spec.punctuation_compression == "doNotCompress"
+
+
+@pytest.mark.parametrize(
+    "geometry",
+    [
+        "Margins: top 15cm bottom 15cm left 2cm right 2cm",
+        "Margins: top 2cm bottom 2cm left 10cm right 10cm\nGutter: 1cm",
+        "Margins: top 14.85cm bottom 14.85cm left 2cm right 2cm",
+    ],
+)
+def test_page_geometry_must_leave_positive_text_block(geometry: str) -> None:
+    with pytest.raises(ValueError, match="text height|text width|版心高度|版心宽度"):
+        parse_format(_fmt("Paper: A4\n" + geometry))
+
+
+@pytest.mark.parametrize(
+    "duplicate",
+    [
+        "Paper: A4\n纸张：Letter",
+        "Margins: top 2cm bottom 2cm left 2cm right 2cm\n页边距：上2cm 下2cm 左2cm 右2cm",
+        "Header Content: none\n页眉内容：无",
+        "Equation Number: inline\n公式编号：紧跟",
+    ],
+)
+def test_bilingual_aliases_cannot_define_the_same_setting_twice(duplicate: str) -> None:
+    with pytest.raises(ValueError, match="declared twice|重复定义"):
+        parse_format(_fmt(duplicate))

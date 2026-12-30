@@ -655,7 +655,7 @@ def test_block_display_starts_a_new_line(tmp_path: Path) -> None:
 
 def test_block_join_keeps_the_seam_normalization() -> None:
     """`display` 的组装路径不能绕过 `join()` 的边界归一化，否则会多一个空格。"""
-    from md_to_word.csl.model import _join_blocks
+    from md_to_word.csl.model_context import _join_blocks
     from md_to_word.csl.string import String
 
     parts = [String("Things. "), String("London")]

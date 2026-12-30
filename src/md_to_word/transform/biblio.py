@@ -11,14 +11,26 @@ CSL-JSON 是 Zotero / Mendeley / Crossref 直接导出的格式；本工具内�
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from md_to_word.i18n import t
-from md_to_word.transform.bibtex import parse_bibtex
+from md_to_word.transform.bibtex import parse_bibtex, parse_bibtex_with_crossrefs
 
 
 class BiblioError(ValueError):
     """文献库无法解析。消息已按语言排好，可直接给用户看。"""
+
+
+@dataclass(frozen=True)
+class BibliographyData:
+    """一次解析得到的文献库事实，供预检、流水线和引文引擎共同消费。"""
+
+    entries: tuple[dict[str, Any], ...]
+    keys: frozenset[str]
+    duplicate_keys: tuple[str, ...]
+    crossrefs: tuple[str, ...]
+    problem: Optional[str]
 
 
 def looks_like_csl_json(text: str) -> bool:
@@ -62,6 +74,54 @@ def parse_bibliography(text: str, lang: str = "en") -> list[dict[str, Any]]:
     return parse_bibtex(text)
 
 
+def load_bibliography(text: str, lang: str = "en") -> BibliographyData:
+    """完整解析一次，返回键、判重、crossref 提示与可显示错误。
+
+    调用方不再分别调用 `bibliography_problem` + `bibliography_keys` + 引擎解析。
+    同一份文本只在这里分派一次，避免大库重复分词，也避免各出口各自吞异常。
+    """
+    problem: Optional[str] = None
+    crossrefs: tuple[str, ...] = ()
+    try:
+        if looks_like_csl_json(text):
+            entries = parse_csl_json(text, lang)
+        else:
+            entries, crossref_values = parse_bibtex_with_crossrefs(text)
+            crossrefs = tuple(crossref_values)
+    except BiblioError as exc:
+        entries = []
+        problem = str(exc)
+    except Exception as exc:  # BibTeX 解析器异常也按当前文献库无效处理，不冒内部错误
+        entries = []
+        problem = str(exc) or type(exc).__name__
+
+    # 判重按折叠大小写：底层引擎把 id 全转小写存，而上层按原样大小写查。
+    # 用 lower() 与引擎一致，不用 casefold()。
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for entry in entries:
+        key = str(entry.get("id") or "")
+        if not key:
+            continue
+        folded = key.lower()
+        if folded in seen and key not in duplicates:
+            duplicates.append(key)
+        seen.add(folded)
+    if duplicates and problem is None:
+        problem = t("biblio.duplicate_keys", lang, keys=", ".join(duplicates[:5]))
+
+    keys = frozenset(str(entry.get("id") or "") for entry in entries if entry.get("id"))
+    if problem is not None:
+        crossrefs = ()
+    return BibliographyData(
+        entries=tuple(entries),
+        keys=keys,
+        duplicate_keys=tuple(duplicates),
+        crossrefs=crossrefs,
+        problem=problem,
+    )
+
+
 def bibliography_problem(text: str, lang: str = "en") -> Optional[str]:
     """能读就说 None，不能读就返回一句可显示的原因。
 
@@ -69,42 +129,9 @@ def bibliography_problem(text: str, lang: str = "en") -> Optional[str]:
     JSON 解析会真正失败；两种格式都要检查**重复 key**——引擎只会保留其中一条，
     而 `[1]` 到底指向哪一条，用户从成品上看不出来。
     """
-    try:
-        entries = parse_bibliography(text, lang)
-    except BiblioError as exc:
-        return str(exc)
-    except Exception:
-        # BibTeX 解析器是宽容的：读不动就交给后续的「键不存在」等检查，
-        # 不在这里把它误报成格式错误。
-        return None
-    # 判重按折叠大小写：底层 CSL 引擎把 id 全转小写存（csl/source/json.py），
-    # 而引擎上层用原样大小写查（transform/citations.py 的 _known/_by_key）。
-    # Alpha 与 alpha 若不判重，会出现「检查放行、摘要里 [@alpha] 却印成后一条」
-    # 的静默错指——两个出口必须按同一套键语义判，所以这里折叠后比、报原样。
-    seen: set[str] = set()
-    duplicates: list[str] = []
-    for entry in entries:
-        key = str(entry.get("id") or "")
-        if not key:
-            continue
-        # 与引擎的键归一化保持一致：`CiteProcJSON` 用 `.lower()`，不是 casefold。
-        # casefold 会把 `Straße` 与 `STRASSE` 判成同一个键，而引擎里它们是两个。
-        folded = key.lower()
-        if folded in seen and key not in duplicates:
-            duplicates.append(key)
-        seen.add(folded)
-    if duplicates:
-        return t("biblio.duplicate_keys", lang, keys=", ".join(duplicates[:5]))
-    return None
+    return load_bibliography(text, lang).problem
 
 
 def bibliography_keys(text: str, lang: str = "en") -> set[str]:
     """文献库里全部可引用的 key（CSL-JSON 的 `id`；BibTeX 走正则，容忍语法小瑕疵）。"""
-    if looks_like_csl_json(text):
-        try:
-            return {entry["id"] for entry in parse_csl_json(text, lang)}
-        except BiblioError:
-            return set()
-    # 与 `parse_bibliography` 共用同一个解析器：括号式条目、`@comment`/`@string`
-    # 的取舍都在 `_iter_entries` 里定过一次，这里不能再写一套更窄的正则。
-    return {entry["id"] for entry in parse_bibtex(text)}
+    return set(load_bibliography(text, lang).keys)

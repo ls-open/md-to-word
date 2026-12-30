@@ -67,8 +67,16 @@ def strip_heading_closing_hashes(title: str) -> str:
         text = text[: match.start()].rstrip()
     return text
 
-# 行内代码：整段是字面量，不是正文结构。
-INLINE_CODE_RE = re.compile(r"`[^`]*`")
+# 行内代码：一至三个反引号定界，内容可含更短的连续反引号。读取器、掩码、
+# 引文扫描与 HTML 单元格空白折叠共用这一条；不再各自维护单反引号简化版。
+INLINE_CODE_PATTERN = (
+    r"(?<!`)(?:"
+    r"```(?!`)(?:(?!```)[^\n])*?(?<!`)```(?!`)"
+    r"|``(?!`)(?:(?!``)[^\n])*?(?<!`)``(?!`)"
+    r"|`(?!`)[^`\n]+(?<!`)`(?!`)"
+    r")"
+)
+INLINE_CODE_RE = re.compile(INLINE_CODE_PATTERN)
 
 
 def ends_with_cjk(text: str) -> bool:

@@ -117,6 +117,9 @@ def test_headerless_table_has_no_inferred_header() -> None:
     assert len(table.rows) == 1
     assert table.rows[0][0].inlines[0].value == "A  B"  # 行内代码里的空白不被 HTML 折叠
 
+    longer = _table("<table><tr><td>``A  `  B``</td></tr></table>")
+    assert longer.rows[0][0].inlines[0].value == "A  `  B"
+
 
 def test_html_table_markup_does_not_change_language_detection() -> None:
     assert looks_chinese("# 标题\n\n" + MERGED)

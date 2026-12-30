@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import re
 
+from md_to_word.utils.text_syntax import INLINE_CODE_PATTERN
+
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
-# 行内代码：`` `…` `` 或 ``` ``…`` ```。整段换成点号，保留长度与行号。
-_INLINE_CODE_RE = re.compile(r"(?<!`)(`{1,3})[^`\n]*?\1(?!`)")
+# 与读取器共用同一套行内代码判据。
+_INLINE_CODE_RE = re.compile(INLINE_CODE_PATTERN)
 _URL_RE = re.compile(r"https?://\S+")
 _MATH_BLOCK_RE = re.compile(r"\$\$.*?\$\$", re.DOTALL)
 # 行内公式的唯一判据：开 `$` 后不是空白，闭 `$` 前不是空白、后面不紧跟数字
@@ -155,7 +157,10 @@ def _transform_outside_code(text: str, transform) -> str:
     protected = _INLINE_CODE_RE.sub(lambda m: stash(m.group(0)), protected)
     protected = INLINE_MATH_RE.sub(lambda m: stash(m.group(0)), protected)
     transformed = transform(protected)
-    for index, value in enumerate(saved):
+    # 后暂存的字面量可能包含更早占位符（例如行内代码里的 `$$a$$`）：先恢复外层，
+    # 再向内恢复；正序会让内层占位符随外层正文返回后永远错过替换。
+    for index in range(len(saved) - 1, -1, -1):
+        value = saved[index]
         transformed = transformed.replace(f"{prefix}{index}__", value)
     return transformed
 

@@ -56,6 +56,10 @@ echo "   --guide 始终输出 Agent 指南 ok"
 # 没装 `[mcp]` 时 `--help` 也应当可用。
 "$BIN/md-to-word-mcp" --help >/dev/null && echo "   md-to-word-mcp ok"
 
+step "AI 操作员黑盒场景"
+"$TMP/venv/bin/python" "$ROOT/scripts/ai_operator_acceptance.py" \
+    --cli "$BIN/md-to-word"
+
 step "包内文档"
 SITE=$("$TMP/venv/bin/python" -c "import md_to_word, pathlib; print(pathlib.Path(md_to_word.__file__).parent)")
 for f in resources/guide.md resources/guide_zh.md \

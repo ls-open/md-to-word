@@ -11,7 +11,7 @@ from md_to_word.model.document import CrossRef, Math
 from md_to_word.model.reader import read_markdown
 from md_to_word.transform.mathml2omml import UnsupportedMath, latex_to_omml
 from md_to_word.utils.skill_utils import citation_key_issues, undefined_crossref_issues
-from md_to_word.writer.docx_writer import _snippet
+from md_to_word.writer._common import _snippet
 
 ESCAPES = (r"\%", r"\&", r"\_", r"\{", r"\}", r"\$", r"\#")
 

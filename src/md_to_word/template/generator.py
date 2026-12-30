@@ -224,7 +224,7 @@ def generate_template(format_text, output_path, margins=None, lang="zh", doc_lan
 
     # 原生装订线（pgMar/@w:gutter）：左边距保持 declared margins['left']，
     # 装订线单独写入 pgMar/@w:gutter；若开启对称页边距，Word 会自动将装订线放在内侧（奇数页左、偶数页右）。
-    # 写出器（_content_width_twips / _clamp）与校验器均把 w:gutter 从版心宽度中减去。
+    # 写出器（_content_width_twips / 图片边界检查）与校验器均把 w:gutter 从版心宽度中减去。
     for section in doc.sections:
         section.page_width = pg_w
         section.page_height = pg_h

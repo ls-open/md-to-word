@@ -94,6 +94,19 @@ def test_low_level_validator_is_not_exposed_as_the_high_level_validate() -> None
     assert callable(md_to_word.validate)
 
 
+def test_public_python_surface_cannot_disable_export_gates() -> None:
+    """正式 Python 入口只公开带完整门禁的高层调用。"""
+    assert set(md_to_word.__all__) == {
+        "export", "validate", "read_export_info", "ExportInfoError",
+        "ExportResult", "__version__",
+    }
+    for internal in (
+        "ExportOptions", "run_export_pipeline", "run_validation",
+        "build_template", "parse_format", "serialize_format",
+    ):
+        assert not hasattr(md_to_word, internal), internal
+
+
 def test_python_reads_export_info_without_shelling_out(tmp_path: Path) -> None:
     manuscript = _manuscript(tmp_path)
     result = md_to_word.export(manuscript, preset="zh-academic")

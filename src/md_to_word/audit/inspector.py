@@ -23,7 +23,7 @@ from lxml import etree
 
 from md_to_word.utils.xml import parse_xml
 
-from md_to_word.spec.models import MinLineSpacing
+from md_to_word.spec.models import MinLineSpacing, TemplateSpec
 from md_to_word.template.core import (
     BOTTOM_BORDER_STYLE, _pt_to_border_sz, doc_grid_pitch, page_size_twips,
     resolve_punctuation_compression,
@@ -199,14 +199,18 @@ def _rfonts(styles: dict, name: str) -> tuple:
     return val or (None, None)
 
 
-def audit(docx: Path, fmt_path: Path, lang: str = "zh") -> list:
+def audit(
+    docx: Path, fmt_path: Path, lang: str = "zh", *, spec: TemplateSpec | None = None,
+) -> list:
     """返回不符项列表，每项 (类别, 说明)。空列表 = 全部对上。
 
     `lang` 决定类别与说明的语言（中文/英文）；判据与阈值与语言无关。
+    流水线传入本次构建已经解析的 `spec`，避免对账阶段重读可能已被改写的格式文件。
     """
     problems = []
-    fmt_text, _ = read_text_file(fmt_path)
-    spec = parse_format(fmt_text, lang=lang)
+    if spec is None:
+        fmt_text, _ = read_text_file(fmt_path)
+        spec = parse_format(fmt_text, lang=lang)
     z = zipfile.ZipFile(docx)
     styles = _styles_by_name(z)
 
@@ -784,10 +788,14 @@ def main(argv=None):
 
 
 def audit_docx_against_spec(
-    docx_path: Path | str, fmt_path: Path | str, lang: str = "zh"
+    docx_path: Path | str,
+    fmt_path: Path | str,
+    lang: str = "zh",
+    *,
+    spec: TemplateSpec | None = None,
 ) -> tuple[bool, list[tuple[str, str]]]:
     """供流水线调用的标准函数：返回 (matched: bool, problems: list)。"""
-    problems = audit(Path(docx_path), Path(fmt_path), lang)
+    problems = audit(Path(docx_path), Path(fmt_path), lang, spec=spec)
     return (len(problems) == 0, problems)
 
 

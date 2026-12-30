@@ -82,13 +82,9 @@ class SectionMixin:
                 part = self.docx.part.related_parts.get(rid) if rid else None
                 if part is None:
                     continue
-                if self._page_field_present(part.blob):
+                if _xml_has_page_field(part.blob):
                     return True
         return False
-
-    @staticmethod
-    def _page_field_present(blob: bytes) -> bool:
-        return _xml_has_page_field(blob)
 
     def _trailing_page_number(self) -> None:
         """末节的「起始」留不留：前面那节换了编号体系、或者根本不显示页码，才重新起编。

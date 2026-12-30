@@ -9,7 +9,7 @@ from lxml import etree
 from md_to_word.audit.postflight import docx_text
 from md_to_word.csl.disambiguation import Variant, clone
 from md_to_word.transform.csl_clean import is_csl, strip_direct_formatting
-from md_to_word.writer.docx_writer import _xml_has_page_field
+from md_to_word.writer._section_mixin import _xml_has_page_field
 
 
 _CSL = "http://purl.org/net/xbiblio/csl"

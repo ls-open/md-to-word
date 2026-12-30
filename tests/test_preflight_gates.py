@@ -757,3 +757,39 @@ def test_a_handwritten_reference_list_is_flagged(tmp_path: Path) -> None:
 
     assert report.valid  # 是提醒，不阻断
     assert any(d.code == "gate.bib.handwritten" for d in report.diagnostics), report.diagnostics
+
+
+@pytest.mark.parametrize("structure", ["  ## 二级标题\n\n正文。", "  > 引用正文"])
+def test_indented_structure_cannot_bypass_required_style_gate(
+    tmp_path: Path, structure: str,
+) -> None:
+    """门禁与读取器使用同一套前导空白规则，缩进不能绕过缺样式阻断。"""
+    fmt = tmp_path / "format.txt"
+    fmt.write_text(
+        _requirements_without("二级标题：", "引用块："), encoding="utf-8"
+    )
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(f"# 一\n\n{structure}\n", encoding="utf-8")
+
+    report = validate_manuscript(manuscript, spec_path=fmt)
+
+    missing = [d for d in report.diagnostics if d.code == "gate.style.missing"]
+    assert missing and missing[0].line == 3, report.diagnostics
+
+
+def test_long_code_span_examples_do_not_trigger_style_or_image_gates(tmp_path: Path) -> None:
+    fmt = tmp_path / "format.txt"
+    fmt.write_text(
+        _requirements_without("图片题注：", "图："), encoding="utf-8"
+    )
+    manuscript = tmp_path / "paper.md"
+    manuscript.write_text(
+        "# 一\n\n写法是 ``![图](not-a-real-file.png) [@not-a-citation]``。\n",
+        encoding="utf-8",
+    )
+
+    report = validate_manuscript(manuscript, spec_path=fmt)
+
+    codes = {d.code for d in report.diagnostics}
+    assert "gate.style.missing" not in codes, report.diagnostics
+    assert "gate.image.missing" not in codes, report.diagnostics

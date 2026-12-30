@@ -53,14 +53,14 @@ from md_to_word.csl.disambiguation import (
 )
 from md_to_word.i18n import t
 
-from md_to_word.csl.model import (
+from md_to_word.csl.model_context import (
     AUTO_YEAR_SUFFIX,
+    CITATION_ITEM_OUTPUTS,
     DISAMBIGUATE_KEYS as _DISAMBIGUATE_KEYS,
     FIRST_NAMES,
     SUBSTITUTE_NAME_PARTS,
     _script_language,
 )
-from md_to_word.csl.model_context import CITATION_ITEM_OUTPUTS
 from md_to_word.csl.string import LINE_BREAK
 
 
@@ -111,13 +111,14 @@ class CitationEngine:
     def __init__(
         self, bib_text: str, csl_path: Path | str, lang: str = "zh",
         citation_lang: str | None = None,
+        *, entries: Sequence[dict] | None = None,
     ) -> None:
         self.lang = lang
         # 消息语言与引文语言是两件事：`--lang en` 只该改提示语，不该把中文稿的
         # CSL term 换成英文（反之亦然）。流水线把文档语言单独传进来。
         self.citation_lang = citation_lang or lang
         # BibTeX / BibLaTeX 与 CSL-JSON 走同一个入口（按内容判断，不看扩展名）。
-        self.entries = parse_bibliography(bib_text, lang)
+        self.entries = list(entries) if entries is not None else parse_bibliography(bib_text, lang)
         if not self.entries:
             raise CitationError(t("citations.empty_library", lang))
         try:

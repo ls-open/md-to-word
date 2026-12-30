@@ -216,6 +216,20 @@ def test_escaped_dollar_inside_table_math_keeps_cell_columns() -> None:
     assert any(type(n).__name__ == "Math" for n in money.rows[0][1].inlines)
 
 
+def test_pipe_tables_keep_pipes_inside_longer_code_spans() -> None:
+    doc = read_markdown(
+        "| 列一 | 列二 |\n"
+        "|------|------|\n"
+        "| ``a | b ` c`` | 第一行 |\n"
+        "| ```x | y``z``` | 第二行 |\n"
+    )
+    table = doc.blocks[0]
+    assert len(table.rows) == 2
+    assert all(len(row) == 2 for row in table.rows)
+    assert table.rows[0][0].inlines[0].value == "a | b ` c"
+    assert table.rows[1][0].inlines[0].value == "x | y``z"
+
+
 @pytest.mark.parametrize("demo", ["00_quickstart/hello", "01_chinese_thesis/thesis_sample", "02_modern_report/report_sample"])
 def test_demo_documents_are_fully_expressible(demo: str) -> None:
     """模型必须能完整装下现有样例：不能有「读进来就丢」的内容。"""
@@ -273,6 +287,21 @@ def test_triple_asterisk_is_bold_italic() -> None:
 def test_code_span_keeps_backslashes() -> None:
     node = parse_inlines(r"`a\*b`")[0]
     assert node.value == r"a\*b"
+
+
+@pytest.mark.parametrize(
+    ("source", "value"),
+    [
+        ("``a ` b``", "a ` b"),
+        ("```a `` b```", "a `` b"),
+        ("``literal [@bad] <!-- hidden -->``", "literal [@bad] <!-- hidden -->"),
+        (r"``a \* b``", r"a \* b"),
+        (r"```a \* b```", r"a \* b"),
+    ],
+)
+def test_longer_code_spans_keep_inner_backticks_and_literals(source: str, value: str) -> None:
+    node = parse_inlines(source)[0]
+    assert node.value == value
 
 
 def test_heading_closing_hashes_need_whitespace() -> None:

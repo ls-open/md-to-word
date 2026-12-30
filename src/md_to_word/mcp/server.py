@@ -467,8 +467,9 @@ def create_mcp_server() -> Any:
             "base_template it is ignored with a warning."
         ))] = "",
         blind_review: Annotated[bool, Field(description=(
-            "Strip identifying file metadata from the final .docx: author, company, custom "
-            "properties, thumbnail and comment authors. Body, cover and header text are not anonymised."
+            "Remove comments and their content, clear identifying document properties and the "
+            "thumbnail, neutralise revision authors, and omit Git provenance. Body, cover and "
+            "header text are not anonymised."
         ))] = False,
     ) -> CompileResult:
         in_path = None
@@ -645,8 +646,8 @@ def create_mcp_server() -> Any:
             "inside a table cannot be a cut point. Provide either this or cover_sections."
         ))] = "",
         blind_review: Annotated[bool, Field(description=(
-            "Validate the same blind-review path as export, including suppressing comments-based "
-            "warnings that blind review removes."
+            "Validate the same blind-review path as export: comments and identifying metadata "
+            "will be removed by export, and comments-based layout warnings are suppressed."
         ))] = False,
     ) -> ValidateResult:
         in_path = None
@@ -765,9 +766,10 @@ def create_mcp_server() -> Any:
             "Return the stable contract as one JSON object: version, agent guide and manual "
             "paths, built-in presets with sha256, accepted style names (Chinese and English), "
             "YAML keys, block markers, figure formats, exit codes and the --json result keys. "
-            "`cli_json_keys` lists the CLI --json top-level keys; MCP tools publish their own "
-            "output schemas. Read this instead of parsing prose; keys and style names do not change between "
-            "minor versions. Read-only."
+            "`cli_json_keys` lists the export/validate CLI --json top-level keys; `info --json` "
+            "uses its own envelope and MCP tools publish their own output schemas. Read this "
+            "instead of parsing prose; keys and style names do not change between minor "
+            "versions. Read-only."
         ),
         annotations=read_only,
     )
@@ -835,8 +837,9 @@ def create_mcp_server() -> Any:
             "(tool version, export time, build identity, format hash, language and optional "
             "Git commit/clean state) and file sha256. It reads only the embedded record, never "
             "the current Git repository. Only the current record schema is accepted; missing, "
-            "damaged or non-conforming records return ok=false with a generic re-export message. "
-            "The file is never modified."
+            "non-product, damaged or non-conforming files return ok=false with a specific "
+            "`info.*` error code; not every failure means the file should be re-exported. The file "
+            "is never modified."
         ),
         annotations=read_only,
     )

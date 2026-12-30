@@ -155,7 +155,10 @@ def _latin_words(text: str) -> Counter:
 
 
 def _source_content_text(
-    md_path: Path | str, citation_keys: set[str] | None = None,
+    md_path: Path | str,
+    citation_keys: set[str] | None = None,
+    *,
+    manuscript_text: str | None = None,
 ) -> str:
     """原稿里真正会落成正文的文字。
 
@@ -163,7 +166,10 @@ def _source_content_text(
     本来就不该出现在正文里。这里走与导出同一个读取器，只取会被写出的文本节点；
     数学、引文、交叉引用、脚注标记由引擎另行生成，不算原稿字符。
     """
-    text, _ = read_text_file(md_path)
+    if manuscript_text is None:
+        text, _ = read_text_file(md_path)
+    else:
+        text = manuscript_text
     _, text = split_frontmatter(text)
     text = strip_html_comments(text)
     text = _RE_OPENXML_FENCE.sub(" ", text)
@@ -234,13 +240,15 @@ def verify_latin_integrity(
 def verify_integrity(
     md_path: Path | str, docx_path: Path | str,
     citation_keys: set[str] | None = None,
+    *,
+    manuscript_text: str | None = None,
 ) -> tuple[str | None, list[str]]:
-    """Run all three loss checks from one source read and one DOCX read.
+    """Run all three loss checks from one source snapshot and one DOCX read.
 
     Returns ``(kind, missing)`` for the first failing group in numeric, Chinese,
     Latin order, or ``(None, [])`` when every group is intact.
     """
-    source = _source_content_text(md_path, citation_keys)
+    source = _source_content_text(md_path, citation_keys, manuscript_text=manuscript_text)
     rendered = docx_text(docx_path)
     for kind, count in (
         ("numeric", _numeric_counts),

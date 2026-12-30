@@ -17,6 +17,7 @@ from md_to_word.spec.constants import (
     ALIGN_MAP,
     MIRROR_MARGINS_MAP,
     PAGE_NUMBER_FMT,
+    PAGE_SIZES_CM,
     PAGE_SIZE_MAP,
     PUNCT_COMPRESSION_MAP,
     SIZE_MAP,
@@ -840,7 +841,7 @@ _line_appendix_equation_format = _make_equation_format(
 )
 
 
-def _line_decor(container: str, key: str) -> Callable[[TemplateSpec, str, int], None]:
+def _line_decor(key: str) -> Callable[[TemplateSpec, str, int], None]:
     def handler(spec: TemplateSpec, desc: str, lineno: int) -> None:
         spec.decor[DECOR_CONTENT_KEYS[key]] = (
             [] if desc in ("无", "none", "None") else parse_decor_content(desc, lineno, key)
@@ -923,8 +924,37 @@ _LINE_KEYS: dict[str, Callable[[TemplateSpec, str, int], None]] = {
     "Page Number": lambda s, d, ln: setattr(s, "page_number", parse_page_number(d, ln)),
     "Table": lambda s, d, ln: setattr(s, "table", parse_table_props(d, ln)),
     "Table Header": lambda s, d, ln: setattr(s, "table_header", parse_style_props("表头", d, ln)),
-    **{key: _line_decor(container, key) for key, container in DECOR_CONTENT_KEYS.items()},
+    **{key: _line_decor(key) for key in DECOR_CONTENT_KEYS},
 }
+
+_LINE_KEY_ALIAS_GROUPS = (
+    (("西文字体", "Font"), "latin_font"),
+    (("页边距", "Margins"), "margins"),
+    (("校对语言", "Proofing Language"), "proofing_language"),
+    (("标点压缩", "Punctuation Compression"), "punctuation_compression"),
+    (("页眉距边界", "Header Distance"), "header_distance"),
+    (("页脚距边界", "Footer Distance"), "footer_distance"),
+    (("纸张", "Paper"), "paper"),
+    (("装订线", "Gutter"), "gutter"),
+    (("对称页边距", "Mirror Margins"), "mirror_margins"),
+    (("文档网格", "Document Grid"), "document_grid"),
+    (("公式编号", "Equation Number"), "equation_number"),
+    (("公式编号格式", "Equation Number Format"), "equation_number_format"),
+    (("附录公式编号格式", "Appendix Equation Number Format"), "appendix_equation_number_format"),
+    (("页码", "Page Number"), "page_number"),
+    (("分节", "Section"), "section"),
+    (("表格", "Table"), "table"),
+    (("表头", "Table Header"), "table_header"),
+)
+_LINE_KEY_CANONICAL = {
+    alias: canonical
+    for aliases, canonical in _LINE_KEY_ALIAS_GROUPS
+    for alias in aliases
+}
+_LINE_KEY_CANONICAL.update({
+    key: f"decor:{kind}:{which}"
+    for key, (kind, which) in DECOR_CONTENT_KEYS.items()
+})
 
 
 _SCHEMA_RE = re.compile(r"^#\s*schema\s*:\s*(\d+)\s*$", re.I)
@@ -1025,17 +1055,18 @@ def _parse_format(text: str, lang: Optional[str]) -> TemplateSpec:
 
         handler = _LINE_KEYS.get(key)
         if handler is not None:
+            canonical = _LINE_KEY_CANONICAL.get(key, key)
             # 「分节：X」可以出现多次（每个角色一行），不算重复键
-            if key in seen_keys and key not in ("分节", "Section"):
+            if canonical in seen_keys and canonical != "section":
                 if english:
                     raise ValueError(
                         f"Line {lineno}: `{key}` is declared twice (first at line "
-                        f"{seen_keys[key]}): {line}"
+                        f"{seen_keys[canonical]}): {line}"
                     )
                 raise ValueError(
-                    f"第 {lineno} 行「{key}」重复定义（前一次在第 {seen_keys[key]} 行）：{line}"
+                    f"第 {lineno} 行「{key}」重复定义（前一次在第 {seen_keys[canonical]} 行）：{line}"
                 )
-            seen_keys[key] = lineno
+            seen_keys[canonical] = lineno
             handler(spec, desc, lineno)
             continue
 
@@ -1100,5 +1131,34 @@ def _parse_format(text: str, lang: Optional[str]) -> TemplateSpec:
             )
         seen_keys[style_name] = lineno
         spec.styles.append(parse_style_props(style_name, desc, lineno))
+
+    if spec.margins is not None:
+        page_w, page_h = PAGE_SIZES_CM[spec.page_size]
+        margins = spec.margins
+        line_no = seen_keys.get("margins", seen_keys.get("paper", 1))
+        vertical = margins["top"] + margins["bottom"]
+        horizontal = margins["left"] + margins["right"] + (spec.gutter_cm or 0.0)
+        if vertical >= page_h - 1e-9:
+            if english:
+                raise ValueError(
+                    f"Line {line_no}: top and bottom margins total {vertical:.2f}cm, which leaves "
+                    f"no positive text height on {spec.page_size.upper()} ({page_h:.2f}cm). "
+                    "Reduce the margins or choose a larger paper size."
+                )
+            raise ValueError(
+                f"第 {line_no} 行：上下页边距合计 {vertical:.2f}cm，{spec.page_size.upper()} 的纸张高度"
+                f"只有 {page_h:.2f}cm，版心高度不是正数。请减小页边距或换用更大的纸张。"
+            )
+        if horizontal >= page_w - 1e-9:
+            if english:
+                raise ValueError(
+                    f"Line {line_no}: left and right margins plus gutter total {horizontal:.2f}cm, "
+                    f"which leaves no positive text width on {spec.page_size.upper()} ({page_w:.2f}cm). "
+                    "Reduce them or choose a larger paper size."
+                )
+            raise ValueError(
+                f"第 {line_no} 行：左右页边距加装订线合计 {horizontal:.2f}cm，{spec.page_size.upper()} 的纸张宽度"
+                f"只有 {page_w:.2f}cm，版心宽度不是正数。请减小页边距或装订线，或换用更大的纸张。"
+            )
 
     return spec

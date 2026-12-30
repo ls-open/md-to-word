@@ -480,7 +480,7 @@ def cited_keys(text: str, line_offset: int = 0):
 
 def defined_labels(text: str) -> set:
     """稿子里定义过的标签（`{#eq-dynamics}` 的 `eq-dynamics`）。"""
-    return set(_DEFINED_LABEL_RE.findall(text or ''))
+    return set(_DEFINED_LABEL_RE.findall(mask_code(text or '')))
 
 
 def unbalanced_math_issues(text: str) -> list[tuple[int, str]]:
