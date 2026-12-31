@@ -441,6 +441,9 @@ class BasePlan:
     base: Path
     sections: int
     cut_at_paragraph: bool = False  # 导出时在命中段落之后插入分节符
+    base_mode: str = ""  # 已校验的底模 compatMode，避免注入时重复打开
+    report: Optional[object] = None  # 未按段落切时复用已完成的 BaseReport
+    base_sha256: Optional[str] = None  # 底模内容哈希，避免构建记录阶段重复读盘
 
 
 def _prepare_base_plan(
@@ -551,7 +554,14 @@ def _prepare_base_plan(
         if options.blind_review and note == comment_note:
             continue  # 盲审会把批注整件删掉，这时提示「会带批注气泡」是反的
         _warn(res, "pipeline.base_note", note, file=base_p)
-    return True, BasePlan(base_p, sections, cut_at_paragraph)
+    return True, BasePlan(
+        base_p,
+        sections,
+        cut_at_paragraph,
+        base_mode=mode,
+        report=None if cut_at_paragraph else report,
+        base_sha256=_optional_file_hash(base_p),
+    )
 
 
 def _trial_export(
@@ -672,25 +682,37 @@ def _absorb_report(res: ExportResult, report) -> None:
     res.errors.extend(report.errors)
 
 
-def _normalized_csl(path: Path, temp_dir: Path, res: ExportResult) -> Path:
-    """把 CSL 里的 direct formatting 去掉，返回可用的路径（就地清理要写副本）。"""
+def _normalized_csl(path: Path, temp_dir: Path, res: ExportResult) -> tuple[Path, Optional[str]]:
+    """把 CSL 里的 direct formatting 去掉，返回 `(可用路径, 原文件 sha256)`。
+
+    同时基于本次实际读取的原始字节计算哈希，保证构建记录里的 `csl_sha256`
+    与进入引擎的是同一份输入，且避免后续重复读盘。
+    """
     from md_to_word.transform.csl_clean import is_csl, strip_direct_formatting
 
     try:
-        text, _ = read_text_file(path)
-    except (OSError, TextDecodeError):
-        return path  # 读不出来就交给 CSL 引擎去报错，不在这里吞掉
+        raw = path.read_bytes()
+    except OSError:
+        return path, None  # 读不出来就交给 CSL 引擎去报错，不在这里吞掉
+    digest = hash_bytes(raw)
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            text, _ = read_text_file(path)
+        except (OSError, TextDecodeError):
+            return path, digest
     if not is_csl(text):
-        return path
+        return path, digest
     cleaned, removed = strip_direct_formatting(text)
     if not removed:
-        return path
+        return path, digest
     target = temp_dir / "csl-normalized.csl"
     target.write_text(cleaned, encoding="utf-8")
     res.messages.append(
         t("pipeline.csl_normalized", res.lang, name=path.name, attrs=", ".join(removed))
     )
-    return target
+    return target, digest
 
 
 def _model_asset_paths(model, base_dir: Path) -> list[Path]:
@@ -736,13 +758,22 @@ def _build_export_info(
     bib_path: Optional[Path],
     bib_text: str,
     csl_path: Optional[Path],
+    csl_sha256: Optional[str] = None,
     base_path: Optional[Path],
+    base_sha256: Optional[str] = None,
 ) -> dict:
     """Assemble the allowlisted export record after every effective input is known."""
 
     from md_to_word import __version__
 
     assets = _model_asset_paths(model, manuscript_path.parent)
+    asset_hash_cache: dict[Path, Optional[str]] = {}
+
+    def _cached_asset_hash(path: Path) -> Optional[str]:
+        if path not in asset_hash_cache:
+            asset_hash_cache[path] = _optional_file_hash(path)
+        return asset_hash_cache[path]
+
     exported_at = (
         normalize_exported_at(options.exported_at)
         if options.exported_at is not None else utc_now_iso()
@@ -756,9 +787,11 @@ def _build_export_info(
         "bibliography_sha256": (
             hash_bytes(bib_text.encode("utf-8")) if bib_path is not None else None
         ),
-        "csl_sha256": _optional_file_hash(csl_path),
-        "assets_sha256": [_optional_file_hash(p) for p in assets],
-        "base_template_sha256": _optional_file_hash(base_path),
+        "csl_sha256": csl_sha256 if csl_sha256 is not None else _optional_file_hash(csl_path),
+        "assets_sha256": [_cached_asset_hash(p) for p in assets],
+        "base_template_sha256": (
+            base_sha256 if base_sha256 is not None else _optional_file_hash(base_path)
+        ),
         "doc_lang": doc_lang,
         "options": {
             "blind_review": bool(options.blind_review),
@@ -1110,6 +1143,7 @@ def _run_export_pipeline(
         bib_data = None
         csl_path: Optional[Path] = None
         csl_input_path: Optional[Path] = None
+        csl_input_sha256: Optional[str] = None
         if isinstance(fm_data, dict) and fm_data.get("bibliography"):
             bib_path, how = resolve_manuscript_path(str(fm_data["bibliography"]), in_p)
             if how:
@@ -1157,7 +1191,7 @@ def _run_export_pipeline(
             csl_input_path = csl_path
             # 用户自带的 CSL：现场剥掉会覆盖模板的 direct formatting（内置样式发布前已规范化）。
             # 不这么做的话，同一份要求文件换个 CSL，悬挂缩进与行距就跟着变。
-            csl_path = _normalized_csl(csl_path, Path(temp_dir), res)
+            csl_path, csl_input_sha256 = _normalized_csl(csl_path, Path(temp_dir), res)
             inherited = bib_data.crossrefs if bib_data is not None else ()
             if inherited:
                 _warn(res, "bib.crossref_not_inherited", t(
@@ -1210,7 +1244,9 @@ def _run_export_pipeline(
                 bib_path=bib_path,
                 bib_text=bib_text,
                 csl_path=csl_input_path,
+                csl_sha256=csl_input_sha256,
                 base_path=base_plan.base if base_plan is not None else None,
+                base_sha256=base_plan.base_sha256 if base_plan is not None else None,
             )
             recorded_vcs = export_info.get("vcs")
             if isinstance(recorded_vcs, dict):
@@ -1326,6 +1362,7 @@ def _run_export_pipeline(
             base_p = base_plan.base
             origin_base = base_p
             sections = base_plan.sections
+            prechecked_report = base_plan.report
             if base_plan.cut_at_paragraph:
                 # 命中段落是最后一行：先在它之后插一个分节符，再把切出来的底模按
                 # 「保留 sections 节」灌入。单节和多节走同一条路。
@@ -1345,6 +1382,7 @@ def _run_export_pipeline(
                           t("pipeline.base_failed", res.lang,
                             reason=_join(report.blocking, res.lang)), file=base_p)
                     return res
+                prechecked_report = report
             try:
                 # 注入也先落到输出目录里的临时文件：注入后的完整性检查不过，目标位置的
                 # 上一份成品仍然完好。
@@ -1363,6 +1401,8 @@ def _run_export_pipeline(
                     _first_texts(model.blocks), res.lang,
                     blind_review=options.blind_review,
                     origin=origin_base,
+                    prechecked=prechecked_report,
+                    prechecked_base_mode=base_plan.base_mode or None,
                 )
             except BaseTemplateError as exc:
                 _fail(res, "pipeline.base_failed",

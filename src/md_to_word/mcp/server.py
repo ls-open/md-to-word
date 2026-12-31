@@ -29,8 +29,7 @@ from md_to_word.config import (
 from md_to_word.contract import contract_payload
 from md_to_word.export_meta import (
     ExportInfoError,
-    file_sha256,
-    read_export_info as read_docx_export_info,
+    read_export_info_with_hash,
     with_capture_state,
 )
 from md_to_word.i18n import resolve_lang, t
@@ -867,8 +866,8 @@ def create_mcp_server() -> Any:
                 },
             }
         try:
-            record = with_capture_state(read_docx_export_info(path))
-            digest = file_sha256(path)
+            raw_record, digest = read_export_info_with_hash(path)
+            record = with_capture_state(raw_record)
         except ExportInfoError as exc:
             return {
                 "ok": False,

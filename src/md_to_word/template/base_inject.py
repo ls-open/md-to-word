@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from md_to_word.i18n import t
-from md_to_word.template.base_common import BaseOutcome, BaseTemplateError
+from md_to_word.template.base_common import BaseOutcome, BaseReport, BaseTemplateError
 from md_to_word.template.base_inspect import dropped_head, inspect_base
 from md_to_word.template.base_merge import inject_into_base
 from md_to_word.template.base_settings import _compat_mode, verify_doc_level_settings
@@ -26,20 +26,32 @@ def apply_base_template(
     base: Path, rendered: Path, cover_sections: int, out: Path,
     sentinels: str | list[str], lang: str = "zh", blind_review: bool = False,
     origin: Path | None = None,
+    *,
+    prechecked: BaseReport | None = None,
+    prechecked_base_mode: str | None = None,
 ) -> BaseOutcome:
     """体检 → 注入 → 验真。任何一步不过都抛 BaseTemplateError，**不写出 out**。
 
     `origin` 是切点之前的原始底模。单节/多节按段落切时 `base` 是派生底模，它自己
     也可能带一张空白页；封面验真拿 `origin` 做空白页基准，避免「空白对空白」。
+    `prechecked` / `prechecked_base_mode` 可复用调用方对同一份 `base` 已完成的
+    体检结果与兼容模式，避免重复解压打开大型底模。
     """
-    report = inspect_base(base, cover_sections, lang)
+    report = (
+        BaseReport(list(prechecked.blocking), list(prechecked.notes))
+        if prechecked is not None
+        else inspect_base(base, cover_sections, lang)
+    )
     if not report.ok:
         raise BaseTemplateError(_join(report.blocking, lang), report.notes)
     if blind_review:
         # 盲审会把批注（含内容）整件删掉，这时再说「封面会带批注气泡」是反的。
         comment_note = t("base.inspect.comments", lang)
         report.notes = [n for n in report.notes if n != comment_note]
-    base_mode, body_mode = _compat_mode(base), _compat_mode(rendered)
+    base_mode = (
+        prechecked_base_mode if prechecked_base_mode is not None else _compat_mode(base)
+    )
+    body_mode = _compat_mode(rendered)
     if not base_mode or not body_mode:
         # 读不到 compatSetting 时不能当成“一致”：Word 会按它自己的旧规则排版，正文
         # 分页可能和单独导出不同。让它先转换，比静默放行诚实。

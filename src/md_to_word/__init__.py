@@ -92,7 +92,7 @@ def read_export_info(docx_path) -> dict:
     """读取本工具导出的 `.docx` 内嵌记录，不访问当前 Git 仓库。
 
     返回嵌入记录本身，等同 MCP `read_export_info` 的 `record`；CLI `info --json` 成功时
-    还会在外层附加 `ok`、`file`、`file_sha256`，MCP 外层是
+    将导出记录字段展平到顶层，并附加 `ok`、`file`、`file_sha256`，MCP 外层是
     `{ok, path, file_sha256, record, error}`。
     Git 可用时，`vcs.inputs_captured` 给出本次导出输入是否全部被记录提交捕获。
     文件缺失抛出 `FileNotFoundError`；不是本工具成品或记录不符合当前规范时抛出

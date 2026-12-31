@@ -13,8 +13,7 @@ from md_to_word.contract import contract_payload, style_names
 from md_to_word.diagnostics import Diagnostic
 from md_to_word.export_meta import (
     ExportInfoError,
-    file_sha256,
-    read_export_info,
+    read_export_info_with_hash,
     with_capture_state,
 )
 from md_to_word.i18n import SUPPORTED, resolve_lang, t
@@ -312,8 +311,7 @@ def _run_info(args: list[str], lang: str) -> int:
             print(f"❌ {message}", file=sys.stderr)
         return EXIT_ERROR
     try:
-        record = read_export_info(path)
-        digest = file_sha256(path)
+        record, digest = read_export_info_with_hash(path)
     except ExportInfoError as exc:
         message = _info_message(exc.code, error_lang)
         if parsed.as_json:

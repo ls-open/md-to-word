@@ -8,6 +8,7 @@ branch/tag names, remotes, authors or free-form user labels.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import zipfile
@@ -251,33 +252,65 @@ def _find_meta_root(archive: zipfile.ZipFile):
     raise ExportInfoError("info.not_mdw_product")
 
 
+def _read_export_info_from_zip(archive: zipfile.ZipFile) -> dict[str, Any]:
+    if not _REQUIRED_DOCX_PARTS.issubset(archive.namelist()):
+        raise ExportInfoError("info.not_docx")
+    meta = _find_meta_root(archive)
+    if meta.get("kind") != "product":
+        raise ExportInfoError("info.not_mdw_product")
+
+    info_el = meta.find(EXPORT_INFO_ELEMENT)
+    if info_el is None or not (info_el.text or "").strip():
+        raise ExportInfoError("info.incomplete_metadata")
+
+    try:
+        payload = json.loads(info_el.text or "")
+        return validate_export_info(payload)
+    except ExportInfoError:
+        raise
+    except (ValueError, TypeError) as exc:
+        raise ExportInfoError("info.invalid_metadata") from exc
+
+
 def read_export_info(docx_path: Path | str) -> dict[str, Any]:
     """Read the current embedded export record from a md-to-word product."""
 
     path = Path(docx_path)
     try:
         with zipfile.ZipFile(path) as archive:
-            if not _REQUIRED_DOCX_PARTS.issubset(archive.namelist()):
-                raise ExportInfoError("info.not_docx")
-            meta = _find_meta_root(archive)
-            if meta.get("kind") != "product":
-                raise ExportInfoError("info.not_mdw_product")
-
-            info_el = meta.find(EXPORT_INFO_ELEMENT)
-            if info_el is None or not (info_el.text or "").strip():
-                raise ExportInfoError("info.incomplete_metadata")
-
-            try:
-                payload = json.loads(info_el.text or "")
-                return validate_export_info(payload)
-            except ExportInfoError:
-                raise
-            except (ValueError, TypeError) as exc:
-                raise ExportInfoError("info.invalid_metadata") from exc
+            return _read_export_info_from_zip(archive)
     except zipfile.BadZipFile as exc:
         raise ExportInfoError("info.not_docx") from exc
     except (RuntimeError, NotImplementedError, EOFError) as exc:
         raise ExportInfoError("info.not_docx") from exc
+
+
+_SINGLE_READ_MAX_BYTES = 64 * 1024 * 1024
+
+
+def read_export_info_with_hash(docx_path: Path | str) -> tuple[dict[str, Any], str]:
+    """Read the export record and ``sha256:<hex>`` from one consistent snapshot.
+
+    For files up to 64 MiB, reads the bytes once so the hash and parsed record
+    always describe the exact same content (avoiding a double read and TOCTOU
+    mismatch). Larger files fall back to streaming hash + path-based zip read.
+    """
+
+    path = Path(docx_path)
+    size = path.stat().st_size
+    if size <= _SINGLE_READ_MAX_BYTES:
+        data = path.read_bytes()
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                record = _read_export_info_from_zip(archive)
+        except zipfile.BadZipFile as exc:
+            raise ExportInfoError("info.not_docx") from exc
+        except (RuntimeError, NotImplementedError, EOFError) as exc:
+            raise ExportInfoError("info.not_docx") from exc
+        return record, "sha256:" + hash_bytes(data)
+
+    record = read_export_info(path)
+    return record, file_sha256(path)
 
 
 def format_for_embedding(info: dict[str, Any]) -> str:
