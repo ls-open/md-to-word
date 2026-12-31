@@ -153,8 +153,9 @@ def _transform_outside_code(text: str, transform) -> str:
         out.append(stash("\n".join(block)))
 
     protected = "\n".join(out)
-    protected = _MATH_BLOCK_RE.sub(lambda m: stash(m.group(0)), protected)
+    # 先屏蔽行内代码：否则 `` `$$` `` 会被误当成块级公式定界符，吞掉两处之间的真实注释。
     protected = _INLINE_CODE_RE.sub(lambda m: stash(m.group(0)), protected)
+    protected = _MATH_BLOCK_RE.sub(lambda m: stash(m.group(0)), protected)
     protected = INLINE_MATH_RE.sub(lambda m: stash(m.group(0)), protected)
     transformed = transform(protected)
     # 后暂存的字面量可能包含更早占位符（例如行内代码里的 `$$a$$`）：先恢复外层，

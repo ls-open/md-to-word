@@ -124,7 +124,7 @@ class InlineMixin:
                 self._linked_run(paragraph, segments, _bookmark_name(keys[0][0]))
             else:
                 for text, fmt in segments:
-                    self._run_element(paragraph._p, text, fmt)
+                    paragraph._p.append(self._run_element(paragraph._p, text, fmt))
         elif isinstance(node, FootnoteRef):
             self._footnote_reference(paragraph, node.label)
         else:

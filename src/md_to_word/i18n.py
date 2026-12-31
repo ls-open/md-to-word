@@ -420,7 +420,7 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     ),
     "reader.html_table.no_attr": (
         "第 {line} 行：`<{tag}>` 不接受属性 `{name}`；这个标签必须直接写 `<{tag}>`",
-        "Line {line}: `<{tag}>` accepts no attributes; write it as `<{tag}>`",
+        "Line {line}: `<{tag}>` accepts no attributes (`{name}`); write it as `<{tag}>`",
     ),
     "reader.html_table.span": (
         "第 {line} 行：`<{tag}>` 的 {name}=\"{value}\" 无效；只接受从 1 开始的正整数",

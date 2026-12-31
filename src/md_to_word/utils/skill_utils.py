@@ -448,11 +448,14 @@ def citation_syntax_issues(
     issues: list[tuple[int, str]] = []
     for i, line in enumerate(masked.split("\n"), 1):
         for found in _CITATION_CANDIDATE_RE.finditer(line):
+            snippet = found.group(0)
+            if snippet.startswith("[^"):
+                continue  # 脚注引用 `[^note@1]` 的优先级高于引文，不是括号引文
             trailing = line[found.end():]
             if trailing.startswith("(") or trailing.startswith("{.underline}"):
                 continue  # Markdown 链接或下划线语法，不是括号引文
             try:
-                parse_citation_body(found.group(0))
+                parse_citation_body(snippet)
             except CitationSyntaxError as exc:
                 no = i + line_offset
                 issues.append((no, exc.snippet[:80]))
@@ -469,7 +472,8 @@ def cited_keys(text: str, line_offset: int = 0):
     `line_offset` 是给「只拿到去掉 frontmatter 的正文」的调用方补行号用的：
     不补，报出来的行号会比稿件实际行号少掉 frontmatter 的行数，用户照着找必然错位。
     """
-    for i, raw in enumerate(mask_code_fences(text or '').split("\n"), 1):
+    masked = mask_inline_math(mask_display_math(mask_html_comments(mask_code_fences(text or ""))))
+    for i, raw in enumerate(masked.split("\n"), 1):
         # `<https://…>` 与 `<foo@bar>` 是自动链接，里面的 `@` 不是引文
         line = _ANGLE_RE.sub(" ", INLINE_CODE_RE.sub(" ", raw))
         for m in _CITE_KEY_RE.finditer(line):
@@ -545,7 +549,8 @@ def bracketed_crossref_issues(text: str, line_offset: int = 0, lang: str = "zh")
     `known_keys` 早退之后。
     """
     issues: list[tuple[int, str]] = []
-    for i, raw in enumerate(mask_code_fences(text or "").split("\n"), 1):
+    masked = mask_inline_math(mask_display_math(mask_html_comments(mask_code_fences(text or ""))))
+    for i, raw in enumerate(masked.split("\n"), 1):
         line = _ANGLE_RE.sub(" ", INLINE_CODE_RE.sub(" ", raw))
         for m in _BRACKETED_CITE_RE.finditer(line):
             key = m.group(1).rstrip(".")
@@ -933,7 +938,7 @@ def dialect_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
             attrs = image.group("attrs").strip("{} ")
             if attrs and IMAGE_WIDTH_RE.fullmatch(attrs) is None:
                 issues.append((line_no, t("gate.dialect.image_attr", lang)))
-                break
+                continue
         if _HIGHLIGHT_RE.search(code_free):
             issues.append((line_no, t("gate.dialect.highlight", lang)))
             continue

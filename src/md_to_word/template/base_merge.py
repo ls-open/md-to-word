@@ -201,10 +201,22 @@ def _carry_rel(src_part, dst_part, rid: str, counters: dict[str, int]) -> str | 
     rel = src_part.rels.get(rid)
     if rel is None:
         return None
-    if rel.reltype == RT.IMAGE:
-        return dst_part.get_or_add_image(BytesIO(rel.target_part.blob))[0]
     if rel.is_external:
         return dst_part.relate_to(rel.target_ref, rel.reltype, is_external=True)
+    if rel.reltype == RT.IMAGE:
+        if hasattr(dst_part, "get_or_add_image"):
+            return dst_part.get_or_add_image(BytesIO(rel.target_part.blob))[0]
+        # Header/Footer/Note parts created as raw Part lack get_or_add_image;
+        # copy the image blob as a package part and relate it directly.
+        counters["img"] = counters.get("img", 0) + 1
+        head, _, tail = str(rel.target_part.partname).rpartition("/")
+        img_part = Part(
+            PackURI(f"{head}/mdw-img{counters['img']}-{tail}"),
+            rel.target_part.content_type,
+            rel.target_part.blob,
+            dst_part.package,
+        )
+        return dst_part.relate_to(img_part, rel.reltype)
     # 其余内部部件（OLE、嵌入对象等）原样复制一份，换个不会被现有部件占住的名字
     counters["part"] = counters.get("part", 0) + 1
     head, _, tail = str(rel.target_part.partname).rpartition("/")

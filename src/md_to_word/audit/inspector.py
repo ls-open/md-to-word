@@ -443,7 +443,10 @@ def audit(
     # ── 1b. 校对语言：写了 zh-CN 而产物仍是 en-US 时，Word 拿英文校对器查中文 ──
     if spec.proofing_lang:
         st_root = parse_xml(z.read('word/styles.xml'))
-        lang_el = st_root.find(f'.//{W}lang') if st_root is not None else None
+        lang_el = (
+            st_root.find(f'{W}docDefaults/{W}rPrDefault/{W}rPr/{W}lang')
+            if st_root is not None else None
+        )
         got = lang_el.get(W + 'eastAsia') if lang_el is not None else None
         if got != spec.proofing_lang:
             problems.append((t('audit.cat.proofing_lang', lang),
@@ -466,8 +469,8 @@ def audit(
                 problems.append((t('audit.cat.page_size', lang),
                                  t('audit.msg.page_size', lang, size=spec.page_size,
                                    want=want, got=got)))
+        pgmar = sect.find(W + 'pgMar')
         if spec.margins:
-            pgmar = sect.find(W + 'pgMar')
             expect = dict(spec.margins)
             for en in ('top', 'bottom', 'left', 'right'):
                 if en not in expect:
@@ -480,7 +483,6 @@ def audit(
                         want=expect[en], twips=want_tw, got=got_tw)))
 
         if spec.gutter_cm is not None:
-            pgmar = sect.find(W + 'pgMar')
             want_gut_tw = int(round(spec.gutter_cm * 567))
             got_gut_tw = int(pgmar.get(W + 'gutter') or 0) if pgmar is not None else 0
             if abs(got_gut_tw - want_gut_tw) > 2:
@@ -643,7 +645,12 @@ def audit(
     # ── 6. 行不跨页 ──
     # `w:cantSplit` 也是行属性：写在每行 `<w:tr>` 的 trPr 里，表样式管不到。
     if (spec.table or {}).get('no_row_split'):
-        trs = doc.findall(f'.//{W}tbl/{W}tr')
+        trs = [
+            tr
+            for tbl in doc.findall(f'.//{W}tbl')
+            if not _is_equation_table(tbl)
+            for tr in tbl.findall(W + 'tr')
+        ]
         if trs and any(not _element_on(tr.find(f'{W}trPr/{W}cantSplit')) for tr in trs):
             problems.append((t('audit.cat.table', lang),
                              t('audit.msg.no_row_split', lang)))
@@ -675,7 +682,7 @@ def audit(
     # ── 8. 奇偶页不同 / 对称页边距 / 标点压缩 ──
     settings = parse_xml(z.read('word/settings.xml'))
     wants_even = any(k[1] == 'even' for k in spec.decor)
-    has_even = settings.find(W + 'evenAndOddHeaders') is not None
+    has_even = _element_on(settings.find(W + 'evenAndOddHeaders'))
     if wants_even and not has_even:
         problems.append((t('audit.cat.even_odd', lang),
                          t('audit.msg.even_headers_missing', lang)))
@@ -686,7 +693,7 @@ def audit(
             problems.append((t('audit.cat.even_odd', lang),
                              t('audit.msg.even_reference_missing', lang)))
 
-    has_mirror = settings.find(W + 'mirrorMargins') is not None
+    has_mirror = _element_on(settings.find(W + 'mirrorMargins'))
     if bool(spec.mirror_margins) != has_mirror:
         problems.append((t('audit.cat.mirror_margins', lang), t(
             'audit.msg.mirror_margins', lang,

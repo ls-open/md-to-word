@@ -175,10 +175,8 @@ def detect_git_context(
         # The manuscript belongs to the repository, so this should not happen in
         # normal pipeline use.  Treat the state as unattested instead of claiming
         # a clean build.
-        commit, _ = _status(root)
-        return {"type": "git", "commit": commit, "dirty": True}
+        return {"type": "git", "commit": _head(root), "dirty": True}
     if unattested:
-        commit, _ = _status(root)
-        return {"type": "git", "commit": commit, "dirty": True}
+        return {"type": "git", "commit": _head(root), "dirty": True}
     commit, dirty = _status(root, rels)
     return {"type": "git", "commit": commit, "dirty": dirty}

@@ -219,8 +219,8 @@ _CLAUSE_TABLE: list[tuple[str, re.Pattern, Callable]] = [
     # ── 表格属性 ──
     (
         _T,
-        re.compile(r"居中|左对齐|右对齐|center|left|right", re.I),
-        lambda p, m, d: _set_once(p, "align", TABLE_ALIGN_MAP[m.group(0).lower() if m.group(0).lower() in TABLE_ALIGN_MAP else m.group(0)], "表格对齐", d),
+        re.compile(r"(?:table-align-)?(居中|左对齐|右对齐|center|left|right)", re.I),
+        lambda p, m, d: _set_once(p, "align", TABLE_ALIGN_MAP[m.group(1).lower() if m.group(1).lower() in TABLE_ALIGN_MAP else m.group(1)], "表格对齐", d),
     ),
     (
         _T,
@@ -420,7 +420,7 @@ def _consume(props: dict, words: list[str], mode: str, name: str, desc: str, lin
 
 _CLAUSE_WORD_HINT = re.compile(
     r"行距|段前|段后|缩进|加粗|倾斜|对齐|居中|边框|制表位|加入目录|不入目录|加入页眉|不入页眉|与下段同页|跨页重复|段中不分页|段前分页|孤行控制|颜色"
-    r"|line-spacing|space-before|space-after|indent|bold|italic|left|right|center|justify|repeat-header|keep-with-next|join-toc|no-toc|join-header|no-header",
+    r"|\b(?:line-spacing|space-before|space-after|indent|bold|italic|left|right|center|justify|repeat-header|keep-with-next|join-toc|no-toc|join-header|no-header)\b",
     re.I,
 )
 

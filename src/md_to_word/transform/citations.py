@@ -270,14 +270,28 @@ class CitationEngine:
                     for k in group
                 )
                 for index in range(1, max_names):
-                    variant = Variant(full_given_at=index)
+                    base = self._variant(group[0])
+                    variant = Variant(
+                        full_given_at=index,
+                        initials=base.initials,
+                        full_names=base.full_names,
+                        extra_names=base.extra_names,
+                        names_index=base.names_index,
+                    )
                     texts = {
                         k: segments_text(self._render_single(k, variant))
                         for k in group
                     }
                     if len(set(texts.values())) == len(group):
                         for k in group:
-                            self._variants[k] = variant
+                            cur = self._variant(k)
+                            self._variants[k] = Variant(
+                                full_given_at=index,
+                                initials=cur.initials,
+                                full_names=cur.full_names,
+                                extra_names=cur.extra_names,
+                                names_index=cur.names_index,
+                            )
                         break
 
         if self._add_names:
@@ -462,13 +476,32 @@ class CitationEngine:
         prefix, suffix, delimiter = self._layout
         ordered = self._sort_pairs(requests)
         pieces: list[tuple[CiteRequest, list[tuple[str, dict]]]] = []
-        for request in ordered:
-            text = self._render(
-                request.key, self._variant(request.key),
-                request.locator, request.prefix, request.label,
-            )
-            text = strip_suffix(strip_prefix(text, prefix), suffix)
-            pieces.append((request, text))
+        # 按首次引用顺序编号且无 <sort> 的数字制样式没有预先设置 self._source._numbers；
+        # 逐条调用 `_render()` 会新建只含单条的文献表，导致所有编号都变成 1。
+        # 这里用主文献表已登记的真实顺序临时兜底，渲染完立即还原。
+        had_numbers = hasattr(self._source, "_numbers")
+        temporary_numbers = (
+            self._renders_citation_number
+            and getattr(self._source, "_numbers", None) is None
+        )
+        if temporary_numbers:
+            self._source._numbers = {
+                key: number for number, key in enumerate(self._bibliography.keys, start=1)
+            }
+        try:
+            for request in ordered:
+                text = self._render(
+                    request.key, self._variant(request.key),
+                    request.locator, request.prefix, request.label,
+                )
+                text = strip_suffix(strip_prefix(text, prefix), suffix)
+                pieces.append((request, text))
+        finally:
+            if temporary_numbers:
+                if had_numbers:
+                    self._source._numbers = None
+                else:
+                    delattr(self._source, "_numbers")
 
         body: list[tuple[str, dict]] = []
         for index, (request, text) in enumerate(pieces):

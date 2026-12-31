@@ -12,8 +12,10 @@ from html.parser import HTMLParser
 import re
 from typing import Optional
 
-from md_to_word.utils.masking import INLINE_MATH_PATTERN, mask_code_fences
+from md_to_word.utils.masking import INLINE_MATH_PATTERN, INLINE_MATH_RE, mask_code_fences
 from md_to_word.utils.text_syntax import INLINE_CODE_PATTERN
+
+_INLINE_CODE_RE = re.compile(INLINE_CODE_PATTERN)
 
 
 MAX_HTML_TABLE_ROWS = 4096
@@ -120,7 +122,14 @@ def starts_html_table(line: str) -> bool:
 
 
 def ends_html_table(line: str) -> bool:
-    return _TABLE_CLOSE_RE.search(line) is not None
+    """判断本行是否包含位于行内代码与行内公式之外的 `</table>`。"""
+    stripped = _INLINE_CODE_RE.sub(
+        lambda m: " " * len(m.group(0)), line
+    )
+    stripped = INLINE_MATH_RE.sub(
+        lambda m: " " * len(m.group(0)), stripped
+    )
+    return _TABLE_CLOSE_RE.search(stripped) is not None
 
 
 def _span_value(attrs: list[tuple[str, Optional[str]]], tag: str, line: int) -> tuple[int, int]:

@@ -142,7 +142,7 @@ def _is_dropped(name: str) -> bool:
 def _drop_relationships(blob: bytes, *, doc_props: bool) -> bytes:
     root = parse_xml(blob)
     for rel in list(root):
-        target = rel.get("Target", "")
+        target = rel.get("Target", "").lstrip("/")
         rel_type = rel.get("Type", "")
         if doc_props:
             if rel_type in (_REL_CUSTOM, _REL_THUMBNAIL) or target.startswith("docProps/custom.xml") \
@@ -261,16 +261,16 @@ def scrub_metadata(path: Path | str, lang: str = "zh") -> None:
             return _clear_app(data)
         if name == "_rels/.rels":
             return _drop_relationships(data, doc_props=True)
-        if name == "word/_rels/document.xml.rels":
+        if name.startswith("word/_rels/") and name.endswith(".rels"):
             return _drop_relationships(data, doc_props=False)
         if name == "[Content_Types].xml":
             return _drop_content_type_overrides(data)
         if name.startswith("word/") and name.endswith(".xml"):
             # 同一个部件可能既有批注锚点又有修订作者（如 document.xml）：
-            # 两步都要做，不能写成互斥的 elif。
-            if b"w:commentRange" in data or b"w:commentReference" in data:
+            # 两步都要做，不能写成互斥的 elif。预检不写死 `w:` 前缀，兼容合法替代前缀。
+            if b"commentRange" in data or b"commentReference" in data:
                 data = _strip_comment_anchors(data)
-            if b"w:author=" in data or b"w:initials=" in data:
+            if b"author=" in data or b"initials=" in data:
                 data = _neutralize_authors(data)
         return data
 

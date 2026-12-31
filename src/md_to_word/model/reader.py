@@ -16,7 +16,7 @@ import yaml
 from html import unescape
 
 from md_to_word.utils.image_syntax import IMAGE_LINE_RE, image_target, parse_image_width
-from md_to_word.utils.masking import INLINE_MATH_PATTERN, fence_marker
+from md_to_word.utils.masking import INLINE_MATH_PATTERN, INLINE_MATH_RE, fence_marker
 from md_to_word.utils.skill_utils import split_frontmatter
 from md_to_word.model.document import (
     Block, Citation, CitationItem, Code, CodeBlock, CrossRef, Document, Emphasis, Equation,
@@ -404,6 +404,15 @@ def _split_table_cells_raw(body: str) -> list[str]:
             i += 2
             continue
         elif ch == "$":
+            if not in_math:
+                math_match = INLINE_MATH_RE.match(body, i)
+                if math_match is not None:
+                    current.append(math_match.group(0))
+                    i = math_match.end()
+                    continue
+                current.append(ch)
+                i += 1
+                continue
             in_math = not in_math
             current.append(ch)
             i += 1
@@ -843,7 +852,10 @@ class _Reader:
             if _FOOTNOTE_DEF_RE.match(stripped):
                 raise MarkdownError(start + offset + 1, "reader.quote_footnote_unsupported")
         self._flush_pending()
-        inner = _Reader("\n".join(body), self.citation_keys).read().blocks
+        try:
+            inner = _Reader("\n".join(body), self.citation_keys).read().blocks
+        except MarkdownError as exc:
+            raise MarkdownError(start + exc.line, exc.code, **exc.params) from exc
         if any(not isinstance(block, (Paragraph, ListBlock, CodeBlock)) for block in inner):
             raise MarkdownError(start + 1, "reader.quote_unsupported")
         self._append(Quote(blocks=inner))
