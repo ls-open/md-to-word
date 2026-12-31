@@ -702,6 +702,21 @@ def _optional_file_hash(path: Optional[Path]) -> Optional[str]:
         return None
 
 
+def _optional_text_hash(path: Optional[Path]) -> Optional[str]:
+    """Hash UTF-8 text after universal-newline normalization.
+
+    Built-in CSL files and user texts can be checked out with CRLF on Windows;
+    the build identity must describe content, not the checkout platform.
+    """
+    if path is None:
+        return None
+    try:
+        text, _ = read_text_file(path)
+    except (OSError, TextDecodeError):
+        return None
+    return hash_bytes(text.encode("utf-8"))
+
+
 def _build_export_info(
     *,
     options: ExportOptions,
@@ -743,7 +758,7 @@ def _build_export_info(
         "bibliography_sha256": (
             hash_bytes(bib_text.encode("utf-8")) if bib_path is not None else None
         ),
-        "csl_sha256": _optional_file_hash(csl_path),
+        "csl_sha256": _optional_text_hash(csl_path),
         "assets_sha256": [_cached_asset_hash(p) for p in assets],
         "base_template_sha256": (
             base_sha256 if base_sha256 is not None else _optional_file_hash(base_path)

@@ -107,6 +107,44 @@ def test_build_identity_is_stable_while_export_time_is_honest(tmp_path: Path) ->
     assert first.read_bytes() != second.read_bytes()
 
 
+def test_build_identity_normalizes_csl_newlines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Windows-crlf vs unix-lf checkout of a built-in CSL must keep the same build_id."""
+    from md_to_word import pipeline as pipeline_mod
+    from md_to_word.config import get_csl_dir
+
+    manuscript = tmp_path / "cited.md"
+    manuscript.write_text(
+        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n# One\n\nText [@a].\n\n%% 参考文献标题 参考文献\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "refs.bib").write_text(
+        "@book{a, author={A, B}, title={T}, year={2020}}\n",
+        encoding="utf-8",
+    )
+    source = (get_csl_dir() / "apa.csl").read_text(encoding="utf-8")
+    lf = tmp_path / "lf.csl"
+    crlf = tmp_path / "crlf.csl"
+    lf.write_bytes(source.replace("\r\n", "\n").encode("utf-8"))
+    crlf.write_bytes(source.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8"))
+
+    build_ids = []
+    for index, csl_path in enumerate((lf, crlf)):
+        monkeypatch.setattr(pipeline_mod, "resolve_builtin_csl", lambda _name, p=csl_path: p)
+        out = tmp_path / f"out-{index}.docx"
+        result = run_export_pipeline(ExportOptions(
+            input_path=manuscript,
+            output_path=out,
+            preset="zh-academic",
+            exported_at=FIXED_TIME,
+        ))
+        assert result.ok, result.errors
+        build_ids.append(read_export_info(out)["build_id"])
+
+    assert build_ids[0] == build_ids[1]
+
+
 def test_git_context_records_commit_without_message_or_identity(git_repo: Path) -> None:
     manuscript = _manuscript(git_repo, "paper.md")
     _git(git_repo, "add", "paper.md")
