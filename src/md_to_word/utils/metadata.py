@@ -233,10 +233,12 @@ def _verify_scrubbed(path: Path, lang: str = "zh") -> None:
                 if resolved not in names:
                     raise MetadataError(t("metadata.verify.missing_rel", lang,
                                           name=name, target=target))
-        if "word/document.xml" in names:
-            document = archive.read("word/document.xml").decode("utf-8")
+        for name in sorted(names):
+            if not (name.startswith("word/") and name.endswith(".xml")):
+                continue
+            part_xml = archive.read(name).decode("utf-8", errors="ignore")
             for tag in ("commentRangeStart", "commentRangeEnd", "commentReference"):
-                if tag in document:
+                if tag in part_xml:
                     raise MetadataError(t("metadata.verify.comment_anchor", lang, tag=tag))
         for name in names:
             if name.endswith((".xml", ".rels")):

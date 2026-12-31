@@ -943,7 +943,7 @@ def create_mcp_server() -> Any:
         report = inspect_base(path, lang=message_lang)
         compat = _compat_mode(path)
         mirror = punctuation = even = proofing = None
-        if compat != BODY_COMPAT_MODE:
+        if report.ok and compat != BODY_COMPAT_MODE:
             key = "base.compat_unknown" if not compat else "base.compat_mismatch"
             report.blocking.append(t(
                 key, message_lang,

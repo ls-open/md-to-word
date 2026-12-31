@@ -211,7 +211,12 @@ def audit(
     if spec is None:
         fmt_text, _ = read_text_file(fmt_path)
         spec = parse_format(fmt_text, lang=lang)
-    z = zipfile.ZipFile(docx)
+    with zipfile.ZipFile(docx) as z:
+        return _audit_open_zip(z, spec, lang)
+
+
+def _audit_open_zip(z: zipfile.ZipFile, spec, lang: str):
+    problems = []
     styles = _styles_by_name(z)
 
     # ── 1. 样式（含表头行 firstRow 条件格式）：字体 / 字号 / 加粗 / 倾斜 / 段落属性 ──
@@ -628,19 +633,17 @@ def audit(
     # `w:tblHeader` 是**行属性**，要写在正文第一行的 `<w:tr>` 上；写进表样式的
     # tblStylePr 里 Word 不认。从前生成器和对账看的是同一个错位置，等于自己出题自己答。
     if (spec.table_header or {}).get('repeat_header'):
-        first_row = None
         for tbl in doc.findall(f'.//{W}tbl'):
             if _is_equation_table(tbl):
                 continue
             first_row = tbl.find(W + 'tr')
-            break
-        trpr = first_row.find(W + 'trPr') if first_row is not None else None
-        # 没有表格就没什么可重复的，不报
-        if first_row is not None and not _element_on(
-            None if trpr is None else trpr.find(W + 'tblHeader')
-        ):
-            problems.append((t('audit.cat.table', lang),
-                             t('audit.msg.repeat_header', lang)))
+            trpr = first_row.find(W + 'trPr') if first_row is not None else None
+            if first_row is not None and not _element_on(
+                None if trpr is None else trpr.find(W + 'tblHeader')
+            ):
+                problems.append((t('audit.cat.table', lang),
+                                 t('audit.msg.repeat_header', lang)))
+                break
 
     # ── 6. 行不跨页 ──
     # `w:cantSplit` 也是行属性：写在每行 `<w:tr>` 的 trPr 里，表样式管不到。

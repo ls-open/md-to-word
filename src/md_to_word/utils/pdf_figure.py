@@ -162,8 +162,15 @@ def rasterize(path: Path | str, width_cm: float | None = None, dpi: int = DEFAUL
 
     fd, name = tempfile.mkstemp(prefix="md-to-word-fig-", suffix=".png")
     try:
-        os.write(fd, png)
-    finally:
+        view = memoryview(png)
+        written = 0
+        while written < len(view):
+            written += os.write(fd, view[written:])
+    except BaseException:
+        os.close(fd)
+        Path(name).unlink(missing_ok=True)
+        raise
+    else:
         os.close(fd)
     return Path(name)
 

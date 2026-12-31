@@ -153,19 +153,15 @@ def _rewrite_part(blob: bytes, ids: dict[str, str], names: dict[str, str]) -> by
     空白数量与大小写都不敏感。
     """
     text = blob.decode("utf-8")
-    for old, new in names.items():
-        text = re.sub(
-            r'(STYLEREF\s+)"%s"' % re.escape(old),
-            lambda m: f'{m.group(1)}"{new}"',
-            text,
-            flags=re.IGNORECASE,
-        )
-    for old, new in ids.items():
-        text = re.sub(
-            r'(w:(?:pStyle|rStyle|tblStyle) w:val=")%s(")' % re.escape(old),
-            r"\g<1>%s\g<2>" % new,
-            text,
-        )
+    if names:
+        lower_names = {old.lower(): new for old, new in names.items()}
+        name_alt = "|".join(re.escape(old) for old in sorted(names, key=len, reverse=True))
+        name_pat = re.compile(rf'(STYLEREF\s+)"({name_alt})"', flags=re.IGNORECASE)
+        text = name_pat.sub(lambda m: f'{m.group(1)}"{lower_names[m.group(2).lower()]}"', text)
+    if ids:
+        id_alt = "|".join(re.escape(old) for old in sorted(ids, key=len, reverse=True))
+        id_pat = re.compile(rf'(w:(?:pStyle|rStyle|tblStyle) w:val=")({id_alt})(")')
+        text = id_pat.sub(lambda m: f"{m.group(1)}{ids[m.group(2)]}{m.group(3)}", text)
     return text.encode("utf-8")
 
 
