@@ -35,6 +35,17 @@ def test_contract_payload_comes_from_real_files() -> None:
 
     ids = {p["id"] for p in payload["presets"]}
     assert {"zh-academic", "zh-tw-academic", "zh-report", "en-nature"} <= ids
+    defaults = {p["id"]: p["default_for"] for p in payload["presets"]}
+    assert defaults["zh-academic"] == ["zh"]
+    assert defaults["en-nature"] == ["en"]
+    assert defaults["zh-tw-academic"] == []
+
+    from md_to_word.config import get_csl_dir, resolve_builtin_csl
+
+    expected_csl = sorted(path.name for path in get_csl_dir().glob("*.csl"))
+    assert payload["csl_styles"] == expected_csl
+    assert len(payload["csl_styles"]) == 30
+    assert all(resolve_builtin_csl(name) is not None for name in payload["csl_styles"])
 
     styles = {s["style"]: s for s in payload["styles"]}
     assert styles["Body-Text"]["zh"] == "正文"

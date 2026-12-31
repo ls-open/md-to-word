@@ -8,7 +8,6 @@ from pathlib import Path
 from md_to_word.export_meta import (
     ExportInfoError,
     read_export_info as _read_export_info,
-    with_capture_state,
 )
 from md_to_word.pipeline import (
     ExportOptions as _ExportOptions,
@@ -38,7 +37,7 @@ def export(
 
     这是命令行同一条导出流水线的高层 Python 包装，返回 `ExportResult`，不退出进程。
     `result.returncode` 为 0 即成功；3 表示 `.docx` 已写出但 PDF 未渲染。
-    相对路径仍按当前进程解析，稿件里的图片、文献与 CSL 路径按稿件所在目录解析。
+    相对路径仍按当前进程解析，稿件里的图片与文献库路径按稿件所在目录解析。
 
     `base_template` / `cover_sections` / `keep_until` 与命令行同名同义；
     `blind_review=True` 会删除批注及其正文、清空作者/单位/自定义属性等身份信息与缩略图、
@@ -98,7 +97,7 @@ def read_export_info(docx_path) -> dict:
     文件缺失抛出 `FileNotFoundError`；不是本工具成品或记录不符合当前规范时抛出
     `ExportInfoError`。
     """
-    return with_capture_state(_read_export_info(Path(docx_path).expanduser()))
+    return _read_export_info(Path(docx_path).expanduser())
 
 
 __all__ = [

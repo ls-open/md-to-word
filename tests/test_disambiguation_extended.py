@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 HEADER = """<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
   <info><title>t</title><id>t</id><updated>2026-01-01T00:00:00+00:00</updated></info>

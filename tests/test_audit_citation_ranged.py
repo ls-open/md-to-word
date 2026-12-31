@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from md_to_word.config import get_csl_dir
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 CSL_DIR = get_csl_dir()
 SPRINGER = CSL_DIR / "springer-basic-author-date.csl"

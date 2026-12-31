@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 BIB = "@book{b, title={A Book}, publisher={Press}, year={2020}}"
 

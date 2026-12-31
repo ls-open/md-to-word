@@ -118,10 +118,17 @@ class InlineMixin:
         elif isinstance(node, Citation):
             if self.citations is None:
                 raise UnsupportedFeature(t("writer.citation_without_bibliography", self.lang))
-            keys = [(item.key, item.locator, item.prefix, item.label, item.suppress_author) for item in node.items]
-            segments = self.citations.cite(keys, narrative=node.narrative)
+            from md_to_word.transform.citations import CiteRequest
+
+            requests = [
+                CiteRequest(
+                    item.key, item.locator, item.prefix, item.label, item.suppress_author,
+                )
+                for item in node.items
+            ]
+            segments = self.citations.cite(requests, narrative=node.narrative)
             if self.model.meta.link_citations:
-                self._linked_run(paragraph, segments, _bookmark_name(keys[0][0]))
+                self._linked_run(paragraph, segments, _bookmark_name(requests[0].key))
             else:
                 for text, fmt in segments:
                     paragraph._p.append(self._run_element(paragraph._p, text, fmt))

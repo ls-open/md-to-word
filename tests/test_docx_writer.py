@@ -381,6 +381,28 @@ def test_equations_become_omml_with_numbers(template: Path, tmp_path: Path) -> N
     assert "式（1）" in xml, "交叉引用与公式旁的编号用同一份格式"
 
 
+def test_english_crossref_prefix_is_literal_and_default_includes_space(
+    template: Path, tmp_path: Path,
+) -> None:
+    def reference(frontmatter: str) -> str:
+        model = read_markdown(
+            frontmatter
+            + '# Method\n\nSee @eq-a.\n\n$$x=1$$ {#eq-a}\n',
+            doc_lang="en",
+        )
+        out = write_docx(
+            model, template, tmp_path / f"prefix-{abs(hash(frontmatter))}.docx",
+            lang="en", doc_lang="en",
+        )
+        xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
+        return "".join(re.findall(r"<w:t[^>]*>(.*?)</w:t>", xml))
+
+    assert "See Equation (1)." in reference("")
+    assert "See Eq. (1)." in reference(
+        '---\ncrossref:\n  eq-prefix: "Eq. "\n---\n\n'
+    )
+
+
 def test_unnumbered_equation_stands_alone_in_its_paragraph(template: Path, tmp_path: Path) -> None:
     """没有编号时段落里只放公式，并显式写成 `m:oMathPara`（独立公式）。"""
     model = read_markdown("$$E = mc^2$$\n")
@@ -465,7 +487,7 @@ def test_pipeline_needs_no_external_binary(tmp_path: Path) -> None:
 
 def test_citations_render_and_bibliography_is_appended(template: Path, tmp_path: Path) -> None:
     """引文由 CSL 引擎渲染，文末列表自动生成——作者一个字都不用写。"""
-    from md_to_word.transform.citations import CitationEngine
+    from tests.citation_helpers import CitationEngine
 
     bib = tmp_path / "refs.bib"
     bib.write_text(
@@ -523,7 +545,7 @@ def test_ascii_quotes_become_typographic(template: Path, tmp_path: Path) -> None
 def test_cjk_citation_gap_is_trimmed(template: Path, tmp_path: Path) -> None:
     """`认知负荷 @key` 里的空格是 Markdown 语法要求，不该印进 Word。"""
     from md_to_word.config import get_csl_dir
-    from md_to_word.transform.citations import CitationEngine
+    from tests.citation_helpers import CitationEngine
 
     engine = CitationEngine(
         "@article{smith2024,\n  author={Smith, J.},\n  title={T},\n  year={2024},\n  journal={J}\n}\n",
@@ -613,7 +635,7 @@ def test_bibliography_is_inserted_at_the_references_title(template: Path, tmp_pa
     文献后面接附录、接致谢都是常见结构；押到文末会把附录排到文献列表前面去，
     读起来就是「参考文献」标题下面挂着附录，条目反而在最后。
     """
-    from md_to_word.transform.citations import CitationEngine
+    from tests.citation_helpers import CitationEngine
 
     bib = Path(tmp_path) / "refs.bib"
     bib.write_text(
@@ -790,7 +812,7 @@ def test_footnote_cjk_citation_and_crossref_gaps_are_trimmed(template: Path, tmp
     from lxml import etree
 
     from md_to_word.config import get_csl_dir
-    from md_to_word.transform.citations import CitationEngine
+    from tests.citation_helpers import CitationEngine
 
     def footnote_text(md: str) -> str:
         engine = CitationEngine(

@@ -16,6 +16,7 @@ from typing import Any
 from md_to_word import __version__
 from md_to_word.config import (
     default_preset_name,
+    get_csl_dir,
     get_resources_dir,
     resolve_preset_path,
 )
@@ -81,16 +82,14 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
         path = resolve_preset_path(name)
         if path is None:
             continue
-        default_for = [
-            code for code in ("zh", "zh-tw", "en")
-            if default_preset_name(code) == name
-        ]
+        default_for = [code for code in ("zh", "en") if default_preset_name(code) == name]
         presets.append({
             "id": name,
             "path": str(path),
             "sha256": _sha256(path),
             "default_for": default_for,
         })
+    csl_styles = sorted(path.name for path in get_csl_dir().glob("*.csl"))
     return {
         "version": __version__,
         "lang": lang,
@@ -103,6 +102,7 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
             "en": str(resources / "manual_en.md"),
         },
         "presets": presets,
+        "csl_styles": csl_styles,
         "styles": style_pairs(),
         "yaml_keys": list(YAML_KEYS),
         "block_markers": list(BLOCK_MARKERS),

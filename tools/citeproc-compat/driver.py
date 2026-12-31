@@ -44,7 +44,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from md_to_word.transform.citations import CitationEngine  # noqa: E402
+from md_to_word.transform.citations import CitationEngine, CiteRequest  # noqa: E402
 
 CSL_DIR = SRC / "md_to_word" / "resources" / "csl"
 LOCALE_DIR = SRC / "md_to_word" / "csl" / "data" / "locales"
@@ -269,19 +269,19 @@ def _run_node(job: dict) -> dict:
     return result
 
 
-def _citation_pairs(cluster: dict) -> list[tuple]:
-    pairs = []
+def _citation_requests(cluster: dict) -> list[CiteRequest]:
+    requests = []
     for item in cluster.get("items", []):
         if "id" not in item:
             raise RuntimeError(f"citation item without id: {item!r}")
-        pairs.append((
+        requests.append(CiteRequest(
             item["id"],
             item.get("locator", ""),
             item.get("prefix", ""),
             item.get("label", "page"),
             bool(item.get("suppress-author")),
         ))
-    return pairs
+    return requests
 
 
 def _compare(
@@ -401,7 +401,7 @@ def _run_case_variant(case: dict, allowlist: dict[str, dict[str, str]],
                 f"{name}: narrative citations are a md-to-word extension, "
                 "not CSL; compare them with a focused unit test instead")
         actual_citations.append(
-            _segments_to_runs(engine.cite(_citation_pairs(cluster))))
+            _segments_to_runs(engine.cite(_citation_requests(cluster))))
 
     expected_citations = [_html_to_runs(value) for value in expected.get("citations", [])]
     if len(actual_citations) != len(expected_citations):

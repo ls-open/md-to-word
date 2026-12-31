@@ -8,7 +8,7 @@ import pytest
 
 from md_to_word.config import get_csl_dir
 from md_to_word.csl.features import CslFeatureError, check_style
-from md_to_word.transform.citations import CitationEngine, CitationError
+from tests.citation_helpers import CitationEngine, CitationError
 
 BIB = "@book{a, author={A, B}, title={T}, year={2020}}\n"
 

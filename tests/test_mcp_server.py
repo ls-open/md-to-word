@@ -112,7 +112,7 @@ def test_mcp_tools_publish_concrete_output_schemas():
             "format_source", "lang", "doc_lang",
         },
         "get_contract": {
-            "version", "lang", "guides", "manuals", "presets", "styles",
+                "version", "lang", "guides", "manuals", "presets", "csl_styles", "styles",
             "yaml_keys", "block_markers", "style_line_prefix", "tables", "figure_formats",
             "exit_codes", "cli_json_keys",
         },

@@ -234,13 +234,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Both -f/--format and --preset were given: choose one.\n"
         "  -f names a format file, --preset names a built-in preset; with both it is unclear which wins.",
     ),
-    "pipeline.traditional_preset": (
-        "稿件含较多繁体字；没有显式指定格式时，内置默认预设是简体 zh-academic。"
-        "繁体（臺灣/香港）版式请加 --preset zh-tw-academic，或在稿件旁放一份繁体 format.txt。",
-        "The manuscript looks Traditional Chinese; without an explicit format the default preset "
-        "is the Simplified zh-academic. For a Traditional (Taiwan/HK) layout, pass "
-        "--preset zh-tw-academic or place a Traditional format.txt beside the manuscript.",
-    ),
     "pipeline.optional_font": (
         "格式声明了「{font}」：它不是 Windows/macOS 自带字体，未安装时 Word 会替换成"
         "其他字体，字形与分页可能变化。请在最终打开文件的机器上安装该字体。",
@@ -296,13 +289,6 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "pipeline.format_template_failed": (
         "格式文件无法生成样式模板：{reason}",
         "Could not build a style template from the format file: {reason}",
-    ),
-    "pipeline.csl_normalized": (
-        "引文样式 {name} 里的 {attrs} 已忽略：段落格式（悬挂缩进、行距）由要求文件的「参考文献」样式决定，"
-        "否则同一份要求换个 CSL，排版就会变。",
-        "Ignored {attrs} in citation style {name}: paragraph formatting (hanging indent, line spacing) "
-        "comes from the Bibliography style in the format file, otherwise the same format file "
-        "would lay out differently under a different CSL.",
     ),
     # ── 流水线：进度与结论 ──────────────────────────────────────────
     "template.decor_inherited": (
@@ -1710,7 +1696,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "a person, split `family`/`given` in CSL-JSON or write \"{surname}, …\" in `.bib`; "
         "ignore if it is an organization.",
     ),
-    "gate.csl.missing": ("CSL 样式文件不存在: {path}", "CSL style file not found: {path}"),
+    "gate.csl.not_builtin": (
+        "`csl:` 只接受内置 CSL 的精确文件名（如 apa.csl），当前值「{path}」不是内置样式。"
+        "外部或自定义 CSL 文件不受支持；可用样式见 `md-to-word --contract --json` 的 csl_styles。",
+        "`csl:` accepts only the exact file name of a built-in CSL style (for example apa.csl); "
+        "{path} is not built in. External or custom CSL files are not supported; list the "
+        "available styles with `md-to-word --contract --json` (csl_styles).",
+    ),
     "gate.csl.unsupported": (
         "CSL 样式使用了本工具未实现的构造：{feature}（{path}）。请换用受支持的样式，"
         "或去掉该构造；不会静默少印内容。",
@@ -2217,6 +2209,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "导出后是一个空号，整段注释文字会丢",
         "Line {line}: the footnote reference `[^{label}]` has no definition "
         "(`[^{label}]: …`); the export would print an empty mark and drop the note",
+    ),
+    "gate.footnote.math": (
+        "行 {line}: 脚注里的行内公式暂不支持。请把公式移到正文，脚注只保留普通文字、行内格式、链接与引文。",
+        "Line {line}: inline math inside a footnote is not supported. Move it into the body and keep footnotes to plain text, inline formatting, links and citations.",
     ),
     "gate.equation.before_chapter": (
         "行 {line}: 这条公式写在第一个一级标题之前，按章编号时它前面还没有一级标题，"

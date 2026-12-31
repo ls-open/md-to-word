@@ -128,36 +128,6 @@ def test_bad_format_returns_error_instead_of_exiting(tmp_path: Path) -> None:
     assert not (tmp_path / "o.docx").exists()
 
 
-def test_user_csl_direct_formatting_is_stripped(tmp_path: Path) -> None:
-    """用户自带的 CSL 里若有 hanging-indent 之类的直接格式，导出时要忽略它。
-
-    直接格式的优先级高于样式：不剥，同一份 format.txt 换个 CSL，参考文献的
-    悬挂缩进和行距就跟着变——「同一份稿件重跑一致」当场作废。
-    """
-    (tmp_path / "refs.bib").write_text(
-        "@article{a2020, author={Doe, Jane}, title={A Paper}, journal={J}, year={2020}}\n",
-        encoding="utf-8",
-    )
-    (tmp_path / "mine.csl").write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">\n'
-        "<info><title>Mine</title><id>http://example.com/mine</id></info>\n"
-        "<citation><layout><text variable=\"title\"/></layout></citation>\n"
-        '<bibliography hanging-indent="true" second-field-align="flush">\n'
-        "<layout><text variable=\"title\"/></layout></bibliography></style>\n",
-        encoding="utf-8",
-    )
-    (tmp_path / "m.md").write_text(
-        "---\nbibliography: refs.bib\ncsl: mine.csl\n---\n\n# 一 引言\n\n见 [@a2020]。\n\n"
-        "%% 参考文献标题 参考文献\n",
-        encoding="utf-8",
-    )
-
-    result = run_export_pipeline(ExportOptions(input_path=tmp_path / "m.md", output_path=tmp_path / "o.docx"))
-    assert result.returncode == 0, result.errors
-    assert any("hanging-indent" in m for m in result.messages), result.messages
-
-
 def test_default_preset_follows_the_manuscript_language(tmp_path: Path) -> None:
     """不给 -f 也不给 --preset 时，中文稿走 zh-academic、英文稿走 en-nature。
 

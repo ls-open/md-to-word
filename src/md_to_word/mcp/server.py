@@ -30,7 +30,6 @@ from md_to_word.contract import contract_payload
 from md_to_word.export_meta import (
     ExportInfoError,
     read_export_info_with_hash,
-    with_capture_state,
 )
 from md_to_word.i18n import resolve_lang, t
 from md_to_word.spec.presets import list_available_presets
@@ -136,7 +135,6 @@ class ExportInfoFormat(TypedDict, total=False):
 class ExportInfoVcs(TypedDict):
     type: str
     commit: str | None
-    dirty: bool
     inputs_captured: bool
 
 
@@ -200,6 +198,7 @@ class ContractResult(TypedDict):
     guides: dict[str, str]
     manuals: dict[str, str]
     presets: list[ContractPreset]
+    csl_styles: list[str]
     styles: list[StylePair]
     yaml_keys: list[str]
     block_markers: list[str]
@@ -258,7 +257,7 @@ PRESET_METADATA: dict[str, dict[str, Any]] = {
         "name_en": "International English journal (generic)",
         "target": "通用英文期刊与预印本投稿（按目标期刊调整数值）",
         "target_en": "General English journals and preprints (tune per venue)",
-        "description": "Generic single-column English journal layout; the id is a historical name, not the Nature publisher template.",
+        "description": "Generic single-column English journal layout for submissions and preprints.",
     },
 }
 
@@ -424,7 +423,7 @@ def create_mcp_server() -> Any:
     def compile_markdown(
         markdown: Annotated[str, Field(description=(
             "Markdown manuscript as raw text, or a path to an existing .md file. Pass the path "
-            "when the manuscript uses relative bibliography:, csl: or image paths; raw text is "
+            "when the manuscript uses relative bibliography: or image paths; raw text is "
             "compiled from a temporary directory and cannot resolve them."
         ))],
         output_path: Annotated[str | None, Field(description=(
@@ -617,7 +616,7 @@ def create_mcp_server() -> Any:
     def validate_manuscript(
         markdown: Annotated[str, Field(description=(
             "Markdown manuscript as raw text, or a path to an existing .md file. Pass the path "
-            "when the manuscript uses relative bibliography:, csl: or image paths; raw text is "
+            "when the manuscript uses relative bibliography: or image paths; raw text is "
             "checked from a temporary directory and cannot resolve them."
         ))],
         format: Annotated[str | None, Field(description=(
@@ -764,7 +763,8 @@ def create_mcp_server() -> Any:
         description=(
             "Return the stable contract as one JSON object: version, agent guide and manual "
             "paths, built-in presets with sha256, accepted style names (Chinese and English), "
-            "YAML keys, block markers, figure formats, exit codes and the --json result keys. "
+            "built-in CSL file names, YAML keys, block markers, figure formats, exit codes and "
+            "the --json result keys. "
             "`cli_json_keys` lists the export/validate CLI --json top-level keys; `info --json` "
             "uses its own envelope and MCP tools publish their own output schemas. Read this "
             "instead of parsing prose; keys and style names do not change between minor "
@@ -866,8 +866,7 @@ def create_mcp_server() -> Any:
                 },
             }
         try:
-            raw_record, digest = read_export_info_with_hash(path)
-            record = with_capture_state(raw_record)
+            record, digest = read_export_info_with_hash(path)
         except ExportInfoError as exc:
             return {
                 "ok": False,

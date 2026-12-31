@@ -13,7 +13,7 @@ from md_to_word.csl.pinyin_sort import (
 )
 from md_to_word.csl.source import Name
 from md_to_word.transform.bibtex import parse_bibtex
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 
 def _render_bib(style_name: str, entries: list[dict], cite_keys: list[str]) -> list[str]:

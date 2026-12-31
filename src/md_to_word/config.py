@@ -22,12 +22,14 @@ _PRESET_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 def default_preset_name(lang: str) -> str:
     """按**稿件语言**取默认预设。消息语言（`--lang`）不参与这个判断。
 
-    只在完全没给格式时用。`zh` 与 `zh-tw` 都落简体默认：正文启发式判不出繁简档
-    （见 `looks_traditional` 的提醒），预设选择又发生在格式文件解析之前。繁体版式
-    由显式 `--preset zh-tw-academic` 选择；格式文件的 `校对语言：zh-TW` 只决定默认
-    CSL 与写出器的语种分支，不改这里的预设。
+    只在完全没给格式时用，而自动语种只有 `zh` 与 `en`。繁体版式必须显式选
+    `--preset zh-tw-academic` 或提供格式文件，不能由脚本语言或字符启发式分配。
     """
-    return DEFAULT_PRESET_ZH if lang in ("zh", "zh-tw") else DEFAULT_PRESET_EN
+    if lang == "zh":
+        return DEFAULT_PRESET_ZH
+    if lang == "en":
+        return DEFAULT_PRESET_EN
+    raise ValueError(f"no automatic preset for language: {lang}")
 
 
 def get_presets_dir() -> Path:
@@ -64,6 +66,26 @@ def resolve_preset_path(preset_name: str) -> Optional[Path]:
     return target
 
 
+def resolve_builtin_csl(name: str) -> Optional[Path]:
+    """Return one of the 30 packaged CSL styles by exact file name, else None.
+
+    The product surface accepts built-in styles only: they are normalised and
+    covered by the citeproc-js differential. Paths, subdirectories and local
+    files that happen to share a built-in name never resolve here.
+    """
+    if not isinstance(name, str):
+        return None
+    clean = name.strip()
+    if not clean or clean != Path(clean).name or not clean.endswith(".csl"):
+        return None
+    csl_dir = get_csl_dir().resolve()
+    # 按目录里的真实文件名逐字匹配：macOS/Windows 的大小写不敏感文件系统上，
+    # `APA.csl` 也能命中 `apa.csl`，只用 is_file() 会让契约随平台变化。
+    if clean not in {p.name for p in csl_dir.glob("*.csl")}:
+        return None
+    return (csl_dir / clean).resolve()
+
+
 # 稿件没写 `csl:` 时的兜底引文样式。默认值必须**可预期**：同一份稿子今天与明天导出，
 # 文献表要一样长、一样排。
 DEFAULT_CSL_ZH = "chinese-gb7714-2015-numeric.csl"
@@ -75,18 +97,6 @@ DEFAULT_CSL_EN = "apa.csl"
 # 只收**字形与简体不同**的字。`網路` 的「路」、`處理` 的「理」、`檔案` 的「案」、
 # `編輯器` 的「器」、`軟硬體` 的「硬」、`澳門` 的「澳」在简体里也这么写，收进来会让
 # 「文件处理 / 网络 / 硬件」这类简体技术稿误报。
-_TRADITIONAL_HINTS = set(
-    "學術確體這說與為來時會開關實應個們無發經對問題國專業務員動產權畫點數變還進遠運過達"
-    "選鄉醫藥車東馬鳥魚龍龜臺灣門網資訊軟體設計師錯誤處理檔編輯標準規範"
-)
-
-
-def looks_traditional(text: str) -> bool:
-    """正文是否明显是繁体中文（只用于提醒，不改变默认预设）。"""
-    seen = {ch for ch in (text or "") if ch in _TRADITIONAL_HINTS}
-    return len(seen) >= 3
-
-
 def looks_chinese(text: str, threshold: float = 0.05) -> bool:
     """正文是不是中文写的。
 

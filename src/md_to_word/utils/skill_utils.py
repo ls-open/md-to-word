@@ -4,7 +4,7 @@
 整合以下三部分核心能力：
   1. 统一日志配置（stderr 输出，不污染 stdout 报告）
   2. OOXML 主题属性净化（清除 asciiTheme/eastAsiaTheme/themeColor 等，防止覆盖显式样式）
-  3. Markdown 文本解析与块级/标题结构校验（frontmatter 拆分、代码块掩码、短代码与块级分隔、CSL/bib 路径解析）
+  3. Markdown 文本解析与块级/标题结构校验（frontmatter 拆分、代码块掩码、短代码与块级分隔、文献库路径解析）
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import logging
 import re
 import sys
 from pathlib import Path
-from typing import Optional
 
 from lxml import etree
 
@@ -745,14 +744,12 @@ def list_depth_issues(text: str, lang: str = "zh") -> list[tuple[int, str]]:
 def resolve_manuscript_path(
     value: str,
     md_path: Path,
-    skill_csl_dir: Optional[Path] = None,
 ) -> tuple[Path, str]:
-    """解析稿件 YAML 里的路径值（csl / bibliography），返回 (解析到的路径, 命中的写法)。
+    """解析稿件 YAML 里的文献库路径，返回 (解析到的路径, 命中的写法)。
 
-    支持三种写法：
+    支持两种写法：
       - `'absolute'`      — 绝对路径；
       - `'doc-relative'`  — 相对**稿件所在目录**的路径；
-      - `'skill-builtin'` — 仅当传入 `skill_csl_dir` 时，若本地不存在，自动在技能内置 `csl/` 目录按文件名匹配；
       - `''`              — 都没命中（返回最可能的目标路径，供报错展示）。
     """
     p = Path(value).expanduser()
@@ -761,11 +758,6 @@ def resolve_manuscript_path(
     cand = md_path.parent / p
     if cand.exists():
         return (cand, "doc-relative")
-    if skill_csl_dir is not None and skill_csl_dir.is_dir() and p.parent == Path("."):
-        # 仅当填写纯文件名（如 `apa.csl`）时，在技能内置 resources/csl/ 目录下匹配
-        builtin_cand = skill_csl_dir / p.name
-        if builtin_cand.exists():
-            return (builtin_cand.resolve(), "skill-builtin")
     return (cand, "")
 
 

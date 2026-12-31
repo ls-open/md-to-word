@@ -153,7 +153,6 @@ def test_canonical_syntax():
 
     cases = [
         ("正文: 宋体 小四 行距1.5倍 首行缩进2字符 两端对齐", 1.5, Pt(12)),
-        ("正文: 宋体 小四号 行距1.5倍 首行缩进2字符 两端对齐", 1.5, Pt(12)),
         ("正文: 宋体 12pt 行距20磅 首行缩进0字符 两端对齐", Pt(20), Pt(12)),
         ("正文: 宋体 小四 行距最小值20磅 首行缩进2字符", MinLineSpacing(20), Pt(12)),
         ("正文: Times New Roman 12pt line-spacing 20pt indent 0 justify", Pt(20), Pt(12)),

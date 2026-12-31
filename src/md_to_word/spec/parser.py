@@ -138,7 +138,7 @@ _CLAUSE_TABLE: list[tuple[str, re.Pattern, Callable]] = [
     ),
     (
         _S,
-        re.compile(r"行距(?P<v>\d+(?:\.\d+)?)倍|line-spacing(?P<v2>\d+(?:\.\d+)?)(?:倍)?", re.I),
+        re.compile(r"行距(?P<v>\d+(?:\.\d+)?)倍|line-spacing(?P<v2>\d+(?:\.\d+)?)", re.I),
         lambda p, m, d: _set_once(p, "line_spacing", float(m.group("v") or m.group("v2")), "行距/line_spacing", d),
     ),
     # ── 段前/段后 ──
@@ -219,7 +219,7 @@ _CLAUSE_TABLE: list[tuple[str, re.Pattern, Callable]] = [
     # ── 表格属性 ──
     (
         _T,
-        re.compile(r"(?:table-align-)?(居中|左对齐|右对齐|center|left|right)", re.I),
+        re.compile(r"(居中|左对齐|右对齐|center|left|right)", re.I),
         lambda p, m, d: _set_once(p, "align", TABLE_ALIGN_MAP[m.group(1).lower() if m.group(1).lower() in TABLE_ALIGN_MAP else m.group(1)], "表格对齐", d),
     ),
     (
@@ -357,7 +357,6 @@ _COMPOUND_PREFIXES = {
     "valign",
     "cell-margin",
     "char-spacing",
-    "table-align",
     # 中文（仅支持正典前缀后带空格的规整分离）
     "行距",
     "行距最小值",
@@ -372,7 +371,6 @@ _COMPOUND_PREFIXES = {
     "线宽内",
     "边框粗",
     "字距",
-    "表格对齐",
     "单元格垂直",
     "单元格内边距",
     "表后间距",
@@ -391,8 +389,6 @@ def _normalize_tokens(raw_words: list[str]) -> list[str]:
             next_w = raw_words[i + 1]
             if w_lower == "valign":
                 normalized.append(f"valign-{next_w}")
-            elif w_lower in ("table-align", "表格对齐"):
-                normalized.append(f"table-align-{next_w}")
             else:
                 normalized.append(f"{w_lower}{next_w}")
             i += 2

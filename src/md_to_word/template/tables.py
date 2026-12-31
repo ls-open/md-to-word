@@ -23,7 +23,7 @@ from md_to_word.template.core import (
 #    而模板 XML 看上去完全正常。
 # ══════════════════════════════════════════════════════════════════
 
-# 各边框样式的默认线宽（磅）——与历史行为一致，未显式声明时用它
+# 各边框样式的当前默认线宽（磅），未显式声明时使用
 TABLE_DEFAULT_WIDTHS = {
     'three-line': {'top': 1.5, 'bottom': 1.5, 'header_bottom': 0.75},
     'grid': {'inside': 0.5},

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
 from md_to_word.validator.check import validate_manuscript
 
@@ -34,6 +36,15 @@ def _codes(report) -> set[str]:
     return {d.code for d in report.diagnostics}
 
 
+def test_builtin_csl_lookup_is_exact_and_platform_independent() -> None:
+    from md_to_word.config import resolve_builtin_csl
+
+    assert resolve_builtin_csl("apa.csl").name == "apa.csl"
+    assert resolve_builtin_csl("APA.csl") is None
+    assert resolve_builtin_csl("apa") is None
+    assert resolve_builtin_csl("../apa.csl") is None
+
+
 def test_invalid_yaml_without_preflight_fails_explicitly(tmp_path: Path) -> None:
     """底层调用跳过预检时，坏 YAML 不能静默退回默认 CSL。"""
     manuscript = tmp_path / "bad-yaml.md"
@@ -55,14 +66,15 @@ def test_a_missing_bibliography_file_is_a_gate_error(tmp_path: Path) -> None:
     assert "gate.bib.missing" in _codes(report), report.errors
 
 
-def test_a_missing_csl_file_is_a_gate_error(tmp_path: Path) -> None:
+def test_an_unknown_csl_name_is_a_gate_error(tmp_path: Path) -> None:
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
     report = validate_manuscript(
         _manuscript(tmp_path, "bibliography: refs.bib\ncsl: missing.csl"),
         spec_path=PRESET,
     )
     assert not report.valid
-    assert "gate.csl.missing" in _codes(report), report.errors
+    bad = next(d for d in report.diagnostics if d.code == "gate.csl.not_builtin")
+    assert bad.line == 3, bad
 
 
 def test_an_unknown_citation_key_is_a_gate_error(tmp_path: Path) -> None:
@@ -93,38 +105,85 @@ def test_duplicate_bibliography_keys_are_reported(tmp_path: Path) -> None:
     assert any("重复" in error or "duplicate" in error.lower() for error in report.errors)
 
 
-def test_a_broken_csl_fails_the_export_not_falls_back_to_default(tmp_path: Path) -> None:
+@pytest.mark.parametrize("written", ["private.csl", "./private.csl", "styles/private.csl"])
+def test_external_csl_files_and_paths_are_rejected_in_preflight(
+    tmp_path: Path, written: str,
+) -> None:
+    """产品路径只认 30 份内置样式；本地文件即使存在也不进入引擎。"""
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
-    (tmp_path / "bad.csl").write_text("<style>not closed", encoding="utf-8")
-    manuscript = _manuscript(tmp_path, "bibliography: refs.bib\ncsl: bad.csl")
-    out = tmp_path / "paper.docx"
-    result = run_export_pipeline(ExportOptions(
-        input_path=manuscript, output_path=out, format_path=PRESET,
-    ))
-    assert result.returncode != 0
-    # 预检开着时坏样式在预检层被拦；「文件读不了」归到 parse_failed，
-    # 不再伪装成「使用了未实现的构造」。判据仍与 CitationEngine 共用 check_style。
-    diagnostics = {d.code: d.message for d in result.diagnostics}
-    assert "gate.csl.parse_failed" in diagnostics, result.errors
-    assert "无法解析" in diagnostics["gate.csl.parse_failed"]
-    assert not out.exists()
+    (tmp_path / "private.csl").write_text(
+        '<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text">'
+        '<info><title>private</title><id>private</id></info>'
+        '<citation><layout><text variable="title"/></layout></citation>'
+        '<bibliography><layout><text variable="title"/></layout></bibliography></style>',
+        encoding="utf-8",
+    )
+    (tmp_path / "styles").mkdir()
+    (tmp_path / "styles" / "private.csl").write_text(
+        (tmp_path / "private.csl").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    report = validate_manuscript(
+        _manuscript(tmp_path, f"bibliography: refs.bib\ncsl: {written}"),
+        spec_path=PRESET,
+    )
+    assert not report.valid
+    assert "gate.csl.not_builtin" in _codes(report), report.errors
 
 
-def test_a_misspelled_csl_name_without_preflight_fails_instead_of_falling_back(tmp_path: Path) -> None:
+def test_external_csl_without_preflight_fails_instead_of_falling_back(tmp_path: Path) -> None:
     """关闭预检时 CSL 写错名：硬失败，不许无声回退默认样式。
 
     回退会印出错误的引用体例且不留痕——静默错路径。预检开着时由
-    gate.csl.missing 拦截；这里锁的是预检关着的另一条路。
+    gate.csl.not_builtin 拦截；这里锁的是预检关着的另一条路。
     """
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
-    manuscript = _manuscript(tmp_path, "bibliography: refs.bib\ncsl: typo-name.csl")
+    (tmp_path / "private.csl").write_text(
+        '<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text">'
+        '<info><title>private</title><id>private</id></info>'
+        '<citation><layout><text variable="title"/></layout></citation>'
+        '<bibliography><layout><text variable="title"/></layout></bibliography></style>',
+        encoding="utf-8",
+    )
+    manuscript = _manuscript(tmp_path, "bibliography: refs.bib\ncsl: private.csl")
     out = tmp_path / "typo.docx"
     result = run_export_pipeline(ExportOptions(
         input_path=manuscript, output_path=out, preset="zh-academic", check_md=False,
     ))
     assert result.returncode != 0
-    assert "gate.csl.missing" in {d.code for d in result.diagnostics}, result.errors
+    assert "gate.csl.not_builtin" in {d.code for d in result.diagnostics}, result.errors
     assert not out.exists()
+
+
+def test_invalid_csl_name_fails_even_without_references_or_preflight(tmp_path: Path) -> None:
+    """未使用的 csl: 同样是非法输入，不因没有引文或关闭预检而静默放过。"""
+    manuscript = _manuscript(tmp_path, "csl: private.csl", "# 一\n\n正文。\n")
+    out = tmp_path / "paper.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=out, preset="zh-academic", check_md=False,
+    ))
+    assert result.returncode != 0
+    assert "gate.csl.not_builtin" in {d.code for d in result.diagnostics}, result.errors
+    assert not out.exists()
+
+
+def test_builtin_csl_name_cannot_be_shadowed_by_a_local_file(tmp_path: Path) -> None:
+    """稿件目录里放一个坏的同名 apa.csl，解析仍必须命中包内受测样式。"""
+    (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
+    (tmp_path / "apa.csl").write_text("<style>broken local decoy", encoding="utf-8")
+    manuscript = _manuscript(
+        tmp_path,
+        "bibliography: refs.bib\ncsl: apa.csl",
+        "# 一 引言\n\n正文 [@alpha]。\n\n%% 参考文献标题 参考文献\n",
+    )
+    report = validate_manuscript(manuscript, spec_path=PRESET)
+    assert report.valid, report.errors
+
+    out = tmp_path / "paper.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=out, format_path=PRESET, lang="zh",
+    ))
+    assert result.ok, result.errors
+    assert out.is_file()
 
 
 def test_case_variant_duplicate_keys_are_reported(tmp_path: Path) -> None:
@@ -146,40 +205,6 @@ def test_case_variant_duplicate_keys_are_reported(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "gate.bib.invalid" in {d.code for d in result.diagnostics}, result.errors
     assert not out.exists()
-
-
-def test_a_note_style_is_a_preflight_error(tmp_path: Path) -> None:
-    """note 类样式导出期会被能力门拒；预检必须先拦下，不能放行一份导不出的稿。"""
-    (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
-    (tmp_path / "note.csl").write_text(
-        '<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="note">'
-        '<info><title>probe</title><id>probe</id>'
-        '<updated>2024-01-01T00:00:00+00:00</updated></info>'
-        '<citation><layout><text variable="title"/></layout></citation>'
-        '<bibliography><layout><text variable="title"/></layout></bibliography>'
-        '</style>',
-        encoding="utf-8",
-    )
-    manuscript = _manuscript(tmp_path, "bibliography: refs.bib\ncsl: note.csl")
-    report = validate_manuscript(manuscript, spec_path=PRESET)
-    assert not report.valid
-    assert "gate.csl.unsupported" in _codes(report), report.errors
-
-
-def test_a_note_style_without_bibliography_is_not_gated(tmp_path: Path) -> None:
-    """没有 bibliography 时不会建 CitationEngine，不参与的样式不该拦住整份稿。"""
-    (tmp_path / "note.csl").write_text(
-        '<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="note">'
-        '<info><title>probe</title><id>probe</id>'
-        '<updated>2024-01-01T00:00:00+00:00</updated></info>'
-        '<citation><layout><text variable="title"/></layout></citation>'
-        '</style>',
-        encoding="utf-8",
-    )
-    manuscript = _manuscript(tmp_path, "csl: note.csl", body="# 一\n\n正文。\n")
-    report = validate_manuscript(manuscript, spec_path=PRESET)
-    assert report.valid, report.errors
-    assert "gate.csl.unsupported" not in _codes(report), report.errors
 
 
 def test_casefold_only_variants_are_not_duplicate_keys(tmp_path: Path) -> None:
@@ -235,38 +260,3 @@ def test_reference_titles_only_use_the_style_line(tmp_path: Path) -> None:
 
     styled = "正文 [@alpha]。\n\n%% 参考文献标题 参考文献\n"
     assert "gate.bib.title_missing" not in codes(styled)
-
-
-def test_note_style_without_preflight_fails_in_the_engine(tmp_path: Path) -> None:
-    """关预检时能力门仍在 CitationEngine 里生效，报 `pipeline.csl_error` 而不是 traceback。"""
-    (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
-    (tmp_path / "note.csl").write_text(
-        '<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="note">'
-        '<info><title>probe</title><id>probe</id>'
-        '<updated>2024-01-01T00:00:00+00:00</updated></info>'
-        '<citation><layout><text variable="title"/></layout></citation>'
-        '</style>',
-        encoding="utf-8",
-    )
-    manuscript = _manuscript(tmp_path, "bibliography: refs.bib\ncsl: note.csl")
-    out = tmp_path / "note.docx"
-    result = run_export_pipeline(ExportOptions(
-        input_path=manuscript, output_path=out, preset="zh-academic", check_md=False,
-    ))
-    assert result.returncode == 1
-    assert "pipeline.csl_error" in {d.code for d in result.diagnostics}, result.errors
-    assert not out.exists()
-
-
-def test_broken_csl_without_preflight_says_it_cannot_be_parsed(tmp_path: Path) -> None:
-    (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
-    (tmp_path / "broken.csl").write_text("<style>not closed", encoding="utf-8")
-    manuscript = _manuscript(tmp_path, "bibliography: refs.bib\ncsl: broken.csl")
-    out = tmp_path / "broken.docx"
-    result = run_export_pipeline(ExportOptions(
-        input_path=manuscript, output_path=out, preset="zh-academic", check_md=False,
-    ))
-    assert result.returncode == 1
-    messages = [d.message for d in result.diagnostics if d.code == "pipeline.csl_error"]
-    assert messages and "无法解析" in messages[0], result.errors
-    assert not out.exists()

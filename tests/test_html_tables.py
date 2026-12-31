@@ -343,23 +343,25 @@ def test_writer_emits_native_word_merges_without_duplicate_cell_content(tmp_path
     used_styles = [s.get(f"{W}val") for s in table.findall(f".//{W}pPr/{W}pStyle")]
     assert used_styles.count(header_style_id) == 7  # 两行表头里的 7 个锚点
 
-    # 纵向合并组的前置行写 keepNext，最后一行不写，避免把下一组也连在一起。
-    assert word_rows[3].find(f".//{W}p/{W}pPr/{W}keepNext") is not None
+    # 合并组不注入隐式分页约束：是否跨页由 Word 按实际版面决定。
+    assert word_rows[3].find(f".//{W}p/{W}pPr/{W}keepNext") is None
     assert word_rows[4].find(f".//{W}p/{W}pPr/{W}keepNext") is None
 
 
-def test_long_vertical_span_group_is_not_forced_onto_one_page(tmp_path: Path) -> None:
+@pytest.mark.parametrize("span", [2, 13])
+def test_vertical_spans_do_not_inject_hidden_pagination_constraints(
+    tmp_path: Path, span: int,
+) -> None:
     template = tmp_path / "template.docx"
     build_template(PRESET.read_text(encoding="utf-8"), template)
-    rows = ['<tr><td rowspan="13">超长组</td><td>0</td></tr>']
-    rows.extend(f"<tr><td>{i}</td></tr>" for i in range(1, 13))
+    rows = [f'<tr><td rowspan="{span}">合并组</td><td>0</td></tr>']
+    rows.extend(f"<tr><td>{i}</td></tr>" for i in range(1, span))
     model = read_markdown("<table>\n" + "\n".join(rows) + "\n</table>\n")
-    out = tmp_path / "long-span.docx"
+    out = tmp_path / f"span-{span}.docx"
     write_docx(model, template, out, lang="zh", doc_lang="zh")
     with ZipFile(out) as archive:
         root = etree.fromstring(archive.read("word/document.xml"))
-    # 超过上限时不给分页器施加整组同页约束。
-    assert root.find(f".//{W}pPr/{W}keepNext") is None
+    assert root.find(f".//{W}tbl//{W}keepNext") is None
 
 
 def test_merged_column_widths_are_summed_from_logical_columns(tmp_path: Path) -> None:

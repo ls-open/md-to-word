@@ -115,7 +115,7 @@ def test_unsorted_numeric_citation_with_locators_preserves_numbers(tmp_path: Pat
         "@book{a, author={Alpha, A.}, title={First}, year={2020}}\n"
         "@book{b, author={Beta, B.}, title={Second}, year={2021}}\n"
     )
-    from md_to_word.transform.citations import CitationEngine
+    from tests.citation_helpers import CitationEngine
 
     engine = CitationEngine(bib, csl, "en", citation_lang="en")
     engine.reserve(["a", "b"])
@@ -137,11 +137,11 @@ def test_inspector_header_distance_without_margins(tmp_path: Path):
 
 
 def test_spec_parser_table_align_and_bright_font():
-    spec = parse_format("# schema: 1\nTable: table-align center\nBody-Text: Bright 12pt\n")
+    spec = parse_format("# schema: 1\nTable: center\nBody-Text: Bright 12pt\n")
     assert spec.table.get("align") == "center"
     assert spec.styles[0]["font_name"][0] == "Bright"
 
-    spec_zh = parse_format("# schema: 1\n表格：表格对齐 居中\n")
+    spec_zh = parse_format("# schema: 1\n表格：居中\n")
     assert spec_zh.table.get("align") == "center"
 
 

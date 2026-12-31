@@ -21,10 +21,10 @@ md-to-word hello.md -o hello.docx
 
 每次导出都在 Word 写入导出时间、构建标识和格式哈希。稿件在 Git 仓库时还会记录提交号和输入
 是否全部纳入提交；提交说明、路径、作者和分支名不写入。用 `md-to-word info 稿件.docx` 或
-`--json` 读取。Git 可选，反复改稿时推荐使用，可由 AI 在用户同意后初始化。公开仓库的提交号可
+`--json` 读取。Git 可选，反复改稿时推荐使用。初始化仓库或提交都在用户要求或明确同意后执行。公开仓库的提交号可
 被反查，需要隐藏关联时加 `--blind-review`，它会删批注并清身份属性与修订作者，但不匿名正文。旧 `.docx` 不迁移，改源文件重导。
 
-反复改稿时，把交付文件放到 `dist/` 并加入 `.gitignore`，每次真正交付前先提交稿件、格式、图片和文献，再显式指定输出路径：
+反复改稿时，把交付文件放到 `dist/` 并加入 `.gitignore`。用户要求或明确同意提交时，每次可追溯交付前先提交稿件、格式、图片和文献，再显式指定输出路径：
 
 ```bash
 mkdir -p dist
@@ -46,12 +46,12 @@ md-to-word info dist/paper-r23.docx --json
 | 摘要 / 关键词 / 表格题注 | 独占一行写 `%% 样式名 内容`；`format.txt` 只含本稿用到的样式，完整样式名用 `md-to-word --contract --json` 查询 |
 | 公式 | `$$…$$ {#eq-model1}` 独立成行；正文引用写 `@eq-model1`，**不加方括号** |
 | 图 | `![说明](图.png)` 必须独立成行，题注用 `%% 图片题注 …` 另起一段 |
-| 参考文献 | YAML 写 `bibliography: refs.json`；`csl:` 可选，不写则按文档语言选默认样式。正文写 `[@key]`；文献表位置另起一行写 `%% 参考文献标题 参考文献` |
+| 参考文献 | YAML 写 `bibliography: refs.json`；`csl:` 可选，写了只接受 `--contract --json` 的 `csl_styles`（30 份内置精确文件名），不写按文档语言取默认样式。正文写 `[@key]`；文献表位置另起一行写 `%% 参考文献标题 参考文献` |
 | 目录 / 分节 / 分页 | `%% 目录标题 目录`（需要可见标题时）+ `{{< toc >}}`、`{{< section 正文 >}}`（节名由格式文件声明）、`{{< pagebreak >}}` |
 
 普通表格直接写 Markdown 管道表。确需跨行或跨列时，把整张表换成 `md-to-word --contract` 打印的严格 HTML 表格样例；合法标签只有 `table/thead/tbody/tr/th/td/br`，属性只有 `th/td` 上的 `rowspan`/`colspan`。命令和文档仍只有这一套。
 
-参考文献**推荐优先用 CSL-JSON**（`.json`），也兼容 BibTeX / BibLaTeX（`.bib`）；工具按
+参考文献**推荐优先用 CSL-JSON**（`.json`），也支持 BibTeX / BibLaTeX（`.bib`）；工具按
 文件内容判断，不看扩展名。声明了 `bibliography:` 之后，文献表由引擎生成，
 正文不要再写一份：`%% 参考文献` 样式行会被预检拒绝；用普通段落写编号列表时预检会提醒
 `gate.bib.handwritten`，且生成的文献表仍会与它并存。
@@ -66,7 +66,7 @@ md-to-word info dist/paper-r23.docx --json
   导出在模板生成阶段报错，并指出缺哪一项）。
 - **只要一个通用的规范**：`--preset zh-academic`（中文期刊）、`zh-thesis`（学位论文通用版式，按学校要求改）、`zh-tw-academic`（繁體）、
   `zh-report`（现代技术报告，演示版式带品牌色）、`zh-gb9704`（党政机关公文正文版式，不含红头/版记）、
-  `en-nature`（通用英文期刊单栏，id 为历史命名）、`en-apa-student`（APA 7 学生论文）。
+  `en-nature`（通用英文期刊单栏）、`en-apa-student`（APA 7 学生论文）。
 - **手上有学校给的 `.docx`**：`--base-template 学校模板.docx --keep-until "作者签名"`
   写你希望保留的**最后一行**（含这一行）；单节和多节模板都在这一段之后切，之后的内容丢弃。
   要保留整节，改用 `--cover-sections N`。前置件原样留下，正文换成我们排的。

@@ -161,10 +161,10 @@ def detect_git_context(
 ) -> Optional[dict[str, object]]:
     """Return a privacy-safe Git summary, or ``None`` when unavailable.
 
-    Dirty state is scoped to the files that actually participated in this build.
-    Unrelated edits elsewhere in a monorepo do not make the document dirty, and
-    untracked build inputs do.  A repository with no commit is represented as an
-    absent commit plus ``dirty=True``.
+    Capture state is scoped to the files that actually participated in this
+    build. Unrelated edits elsewhere in a monorepo do not make the build
+    incomplete, and untracked build inputs do. A repository with no commit is
+    represented as an absent commit plus ``inputs_captured=False``.
     """
 
     root = _repository_root(start)
@@ -175,8 +175,12 @@ def detect_git_context(
         # The manuscript belongs to the repository, so this should not happen in
         # normal pipeline use.  Treat the state as unattested instead of claiming
         # a clean build.
-        return {"type": "git", "commit": _head(root), "dirty": True}
+        return {"type": "git", "commit": _head(root), "inputs_captured": False}
     if unattested:
-        return {"type": "git", "commit": _head(root), "dirty": True}
+        return {"type": "git", "commit": _head(root), "inputs_captured": False}
     commit, dirty = _status(root, rels)
-    return {"type": "git", "commit": commit, "dirty": dirty}
+    return {
+        "type": "git",
+        "commit": commit,
+        "inputs_captured": commit is not None and not dirty,
+    }

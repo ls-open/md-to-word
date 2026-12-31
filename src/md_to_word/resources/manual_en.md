@@ -39,8 +39,6 @@ diagnostics. Their transport and entry-specific operations differ.
 | Python package | `md_to_word.export()`, `md_to_word.validate()`, `md_to_word.read_export_info()` | In-process wrappers for a full export and for `--validate-only`, returning `ExportResult`, plus a reader for the embedded export record |
 | Skill | `SKILL.md` / `md-to-word --guide` | No separate engine. It tells an Agent how to choose CLI or MCP, run the gates and report the result |
 
-`md-to-word init [dir]` is CLI-only and creates a ready-to-edit `format.txt` and `hello.md`. Read embedded export information with CLI `md-to-word info paper.docx [--json]`, MCP `read_export_info` or Python `md_to_word.read_export_info()`; draft a format from a reference `.docx` with CLI `md-to-word-template reference.docx -o format.txt` or MCP `extract_format_from_docx`.
-
 ```bash
 md-to-word manuscript.md -o out.docx                     # automatic preset for the manuscript language
 md-to-word manuscript.md --preset en-apa-student -o out.docx  # explicit built-in preset
@@ -52,7 +50,7 @@ md-to-word --contract --json                                  # machine-readable
 md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx
 ```
 
-- **Format source, in order**: explicit `-f` > explicit `--preset` > `format.txt` beside the manuscript > built-in preset (Chinese: `zh-academic`; other languages: `en-nature`). Passing `-f` and `--preset` together is a usage error (exit `2`) instead of a guess; other `.txt` files are not picked up. `--json`'s `format_source` records which one was used (`file:` / `preset:`).
+- **Format source, in order**: explicit `-f` > explicit `--preset` > `format.txt` beside the manuscript > built-in preset (Simplified Chinese: `zh-academic`; other languages: `en-nature`). Traditional Chinese manuscripts must explicitly use `zh-tw-academic` or a format file. Passing `-f` and `--preset` together is a usage error (exit `2`) instead of a guess; other `.txt` files are not picked up. `--json`'s `format_source` records which one was used (`file:` / `preset:`).
 - **Output path**: an explicit `-o` / `output_path` is replaced atomically. Without one, an existing same-name `.docx` is left untouched and the output becomes `.out.docx`, `.out-2.docx`, and so on. The parent directory must already exist. CLI, Python and MCP share this rule.
 - **Three language settings are separate**: during export and validation, `--lang` changes only the message language; the default preset follows the manuscript's language; the default CSL, cross-reference prefixes and equation-number appearance follow `doc_lang` (format `Proofing language:` first, otherwise the prose). `init --lang` is the exception: it selects the starter preset and sample language.
 - **Encoding**: manuscripts, format files and `.bib` files must be UTF-8 (with or without BOM); other encodings fail with an error asking you to save the file as UTF-8.
@@ -76,7 +74,7 @@ The keys of the export and validation results below are fixed. `messages` holds 
 
 `diagnostics` has five fixed keys per finding: `severity`, `code`, `file`, `line`, `message`. **Branch on `code`**; use `message` for display. `--contract --json` returns version, paths, `sha256`, style names, YAML keys, markers and exit codes. `cli_json_keys` lists only the export/validate CLI `--json` top-level keys; MCP schemas come from `tools/list`, and Python returns `ExportResult`. A usage error (exit code `2`) produces no JSON.
 
-`info --json` has its own envelope: on success `{ok:true, file, file_sha256, ...record}`, on failure `{ok:false, error:{code, message}}`. It has no `returncode`, `diagnostics`, `errors` or `record`; read success from the process exit code.
+`info --json` returns its own envelope: `{ok, file, file_sha256, ...record}` on success, `{ok:false, error}` on failure. Other schemas come from `--contract --json` and MCP `tools/list`.
 
 **Python call**:
 
@@ -164,7 +162,7 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 - Refer to it in the body as `@eq-model1`; the rendered prefix follows the document language
   (`doc_lang`): `Equation` for English, 「式」 for Chinese. **The prefix is added by the engine**:
   write `see @eq-model1`, not `see Equation @eq-model1`, which would render `see Equation Equation 1`.
-  To override the prefix, write `crossref:` explicitly in YAML; YAML wins.
+  To override the prefix, set `crossref.eq-prefix` in YAML. The value is literal and gets no automatic space: the English default `Equation ` includes a trailing space, while a custom `Eq.` must be written as `"Eq. "`.
 - **No brackets on cross-references**: `[@eq-model1]` is citation syntax and would be looked up as a bibliography entry; pre-flight rejects it and asks for `@eq-model1`.
 - **Numbering by chapter** (a thesis `(2-1)` rather than `(1)`): in YAML, put `chapters: true` on
   an indented line under `crossref:`. **`crossref: chapters: true` on a single line is not valid
@@ -206,18 +204,8 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 | Image | `![](path/img.png){width=14cm}`; PDF figures are also supported | `Figure` |
 | Image caption | one line above or below the image: `%% Image-Caption Figure 1 System overview` | `Image-Caption` |
 
-- A caption is a **separate paragraph**, not a field attached to the table or image; a leading
-  `%%` is the only styling entry point. Export adds the keep-with-next constraint to an adjacent
-  caption or object regardless of what the caption style declares; if caption and object together
-  exceed one page, Word still cannot keep them together, so check before delivery.
-- A table note goes on the line after the table. Export tries to keep the last row and the note on one page, but Word may still push the note to the next page when a long table exactly fills a page; check it in Word before delivery.
-- The image line describes the image itself only: the square brackets hold the accessible
-  alternative text. Width may be absolute (`cm` / `mm` / `in` / `pt`) or a percentage of the text
-  block (`{width=50%}`); **without `width`, the image keeps its original physical size**. At the
-  resulting size, if its width exceeds the text-block width or its height exceeds the text-block
-  height, pre-flight blocks the export and reports the maximum allowed width. The tool does not
-  stretch, clamp, or shrink figures automatically; edit `width` or the format file as reported and
-  re-export.
+- Captions and table notes are **separate paragraphs** with `%%` as the only styling entry point; a table note goes on the line after the table. Export keeps them with their figure or table where possible; page-spanning cases still need a check in Word.
+- The image line describes the image itself only: the square brackets hold alternative text. `{width=…}` accepts absolute lengths (`cm` / `mm` / `in` / `pt`) or a percentage of the text block (`{width=50%}`); **without `width`, the image keeps its original physical size**. If the final width or height exceeds the text block, pre-flight blocks and reports the maximum allowed width; the tool never scales automatically. Edit `width` or the format file as reported and re-export.
 - **An image may point straight at a PDF** — the default export of matplotlib, MATLAB, Origin,
   Visio and TikZ. The export renders page 1 at 300 dpi for the declared width; a multi-page PDF
   uses page 1 with a reminder. Rasters may be `.png`, `.jpg/.jpeg/.jpe/.jfif`, `.gif`, `.bmp`,
@@ -225,8 +213,6 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
   pre-flight.
 - **Do not add a `{#fig-xxx}` label to an image line**: an image line accepts `width` only, so any
   other attribute is stopped by pre-flight. Type the figure number into the caption text instead.
-- Local formatting inside a caption is written directly in the text (`**Table 1**` for a bold
-  number, `*Title*` for an italic title) and is preserved faithfully in the export.
 - Column widths are left alone by default (sized by content). **To set column-width ratios, make
   the dashes in the separator row uneven** (`|:--|:--|:------|` ≈ 2:2:6, spread across the text
   block; only the dashes are counted). Identical dashes = not specified, which is also why equal
@@ -252,11 +238,9 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 </table>
 ```
 
-- Only `table`, `thead`, `tbody`, `tr`, `th`, `td` and `br` are accepted. Only `th` / `td` may carry `rowspan` or `colspan`, with integers from 1 to 256; tables are capped at 4096 rows and 256 columns. `style`, `class`, `align`, `width`, colours, CSS, scripts and every other tag are errors rather than silently ignored attributes.
-- Cells keep ordinary inline Markdown (bold, math, links, citations and so on); `<br>` inserts a line break inside a cell. Paragraphs, lists, images and nested tables are not allowed inside a cell. Write a literal `<` as `&lt;`, including in math and inline code; HTML entities such as `&amp;` decode to characters.
-- `thead` may contain multiple rows and only `th`; `tbody` contains `td`. Without `thead`, leading all-`th` rows are the header. Header rows must precede data rows, and a vertical span cannot cross the header/data boundary.
-- Every logical grid slot must be covered by exactly one cell. Missing cells, overlap and out-of-range spans fail with a line number. A multi-row header repeats on later pages when the format declares `repeat-header`.
-- HTML expresses table structure only; appearance comes from `format.txt`. Put whole-table alignment, borders, cell vertical alignment, padding, space after and no-row-split in the `Table:` row (for example `valign-bottom`, `no-row-split`), header formatting in `Table Header:`, and body-cell paragraphs in `Compact:`. Merged anchor cells inherit the `Table:` row's `valign` setting (`center` / `top` / `bottom`). Vertical span groups of up to 12 rows are kept together on one page when possible; longer groups may split across pages. Do not put `class`, `style`, `align` or `width` on table tags. Diagonal headers, shading, arbitrary column widths and per-cell fonts remain Word or template work.
+- Only `table`, `thead`, `tbody`, `tr`, `th`, `td` and `br` are accepted. Only `th` / `td` may carry `rowspan` or `colspan` (1–256); tables are capped at 4096 rows and 256 columns. Other tags and `style`, `class`, `align`, `width`, colours, CSS or scripts fail.
+- Cells accept inline Markdown and `<br>`, not paragraphs, lists, images or nested tables. `thead` holds `th` rows and `tbody` holds `td` rows; without `thead`, leading all-`th` rows form the header. A multi-row header repeats together with `repeat-header`.
+- HTML expresses structure only; appearance stays with `Table:`, `Table Header:` and `Compact:`. Diagonal headers, shading, arbitrary column widths and per-cell fonts remain Word or template work.
 
 ### 2.5 Block markers
 
@@ -282,7 +266,7 @@ declared stops the export and lists the declared ones.
 - **At the very start of the manuscript**, it names the first section directly and does not add a
   blank page.
 - **Do not put a `{{< pagebreak >}}` after it**: the section break already starts a new page, and
-  stacking them pushes out an extra page (the pre-flight check warns). A single-section document
+  stacking them pushes out an extra page. A single-section document
   (report, technical proposal) can use decimal numbering throughout and does not need this marker.
 
 - These three markers are this tool's own syntax and are valid only in this tool.
@@ -293,16 +277,6 @@ declared stops the export and lists the declared ones.
 - Entries come from the **outline level**: `#` headings have one natively (opt a single heading out
   by appending `{.unlisted}` or `{不入目录}`); non-heading section-title styles use `join-toc` /
   `no-toc` (not valid on body styles or `Heading-1–6`).
-
-**Which side must be blank** (varies by marker; each case was checked against the output):
-
-| Marker | Side where it breaks | Consequence |
-|:--|:--|:--|
-| `$$…$$` equation | after | the next heading or body line is merged into the same paragraph |
-| `{{< pagebreak >}}`, `{{< toc >}}`, `{{< section … >}}` | after | same merge consequence |
-| standalone image line | before, after | before: merged into the previous paragraph and inherits its style; after: the heading is merged into the image paragraph |
-| first table row | before | the table degrades to literal text |
-| headings, closing fence line, last table row | none | either way is harmless |
 
 ### 2.6 Lists, block quotes, code and inline formatting
 
@@ -323,9 +297,6 @@ declared stops the export and lists the declared ones.
 - **HTML comments**: `<!-- … -->` is removed before export and never reaches Word; comments
   inside fenced or inline code are kept verbatim. Apart from strict HTML table syntax, HTML tags themselves are not supported; HTML entities such
   as `&amp;` are decoded to characters.
-- **Inline code**: one to three backticks may delimit a span, and the content may contain shorter
-  runs of backticks (for example `` ``a ` b`` ``). HTML comments, citation brackets, `@key` and
-  repeated spaces inside code are literal and do not participate in pre-flight checks.
 - **Footnotes**: write `[^1]` in the body plus `[^1]: the note text`; **nothing has to be declared
   in the format file** (without it the style is inferred from the body: same font and
   alignment as the body, one size smaller, single line spacing, superscript number). Inline
@@ -344,9 +315,7 @@ declared stops the export and lists the declared ones.
   ```
 
   The later lines omit `%%`; they continue the first, and the result is still one paragraph with
-  one set of paragraph properties. Suspected wrapping (a line without closing punctuation followed
-  by another plain line) arrives as one grouped warning with the line numbers; leave it alone when
-  the lines really are short paragraphs.
+  one set of paragraph properties.
 - **Inline formatting is written directly in the text**: `**bold**`, `*italic*`,
   `~~strikethrough~~`, `[underline]{.underline}`, `H~2~O`, `x^2^` — the renderer writes them
   straight as character properties; no declaration in the format file is needed and they do
@@ -355,9 +324,8 @@ declared stops the export and lists the declared ones.
   place for it, and pre-flight rejects it.
 - **Asterisks are read on both ends**: `(1*S*,2*R*)` and `y = 4054.1*x*` are italic; only when
   **both** runs touch a letter or digit is it multiplication and printed literally (`2*3*4`,
-  `a*b*c`) — CommonMark reads that as italics, this engine deliberately does not. Write `\*` (a
-  backslash escape, available for any ASCII punctuation) for a literal asterisk; an asterisk that
-  looks like emphasis but is not parsed draws a reminder.
+  `a*b*c`). Write `\*` (a backslash escape, available for any ASCII punctuation) for a literal
+  asterisk.
 - **Fonts are free**: any font installed locally (`SimSun`/`宋体`, `FangSong`/`仿宋`,
   `仿宋_GB2312`, `方正小标宋简体`, `Microsoft YaHei`/`微软雅黑`, `KaiTi`/`楷体`).
 
@@ -392,7 +360,7 @@ csl: apa.csl
 
 > **`title` / `subtitle` / `author` / `date` / `abstract` / `keywords` / `reference-section-title`
 > in YAML are rejected by the pre-flight check**, and the error names the exact line to write
-> instead. This is not a compatibility gap.
+> instead.
 
 ### 2.8 Unsupported syntax
 
@@ -532,9 +500,10 @@ body, `Microsoft JhengHei` headings, `zh-TW` proofing, no punctuation compressio
 (modern technical report, demonstration layout: the level-1 heading carries a brand colour —
 drop the colour for formal reports), `zh-gb9704` (GB/T 9704-2012 official-document body: A4,
 16pt 仿宋, 22 lines per page — not the red-header letterhead or 版记),
-`en-nature` (default for other languages; generic single-column journal layout — the id is a
-historical name, not the Nature publisher template) and `en-apa-student` (APA 7 student paper). Without `--preset`, the default follows the
-manuscript's language only, never `--lang`.
+`en-nature` (default for other languages; generic single-column journal layout) and `en-apa-student`
+(APA 7 student paper). Without `--preset`, Simplified Chinese lands on `zh-academic` and other
+manuscripts land on `en-nature`, never governed by `--lang`. Traditional Chinese manuscripts must
+explicitly choose `zh-tw-academic` or provide a format file.
 
 ### 3.4 Style names (closed vocabulary)
 
@@ -549,14 +518,7 @@ every style name in both languages, and the built-in presets (`zh-academic.txt`,
 show the full spelling in context.
 
 There are no synonyms in either language: any name outside the listed vocabulary is an error.
-- The start of the document, every heading and every section break opens a scope. The first ordinary
-  unstyled paragraph in that scope uses `First-Paragraph`; later ones use `Body-Text`. Any explicitly
-  styled paragraph keeps that style and consumes the opening state. Figure captions, table captions
-  and table notes do not affect the state; tables, figures, equations, lists, code blocks, block
-  quotes, page breaks and the TOC preserve it.
-- `%% First-Paragraph …` remains available as an explicit style. Built-in presets usually give
-  `Body-Text` and `First-Paragraph` identical properties; the difference appears only in templates
-  that intentionally style them differently.
+- The start of the document, every heading and every `{{< section >}}` opens a scope: its first ordinary unstyled paragraph uses `First-Paragraph`, later ones `Body-Text`. Captions, notes, figures, tables, equations, lists, code, quotes, page breaks and the TOC do not count or open a scope. `%% First-Paragraph …` can be explicit; built-in presets usually style both identically.
 - Every property and style name also has a Chinese canonical spelling, so the two vocabularies can
   be mixed (`正文：宋体/Times New Roman 小四 行距1.5倍`). Negations must keep the hyphen:
   `not-bold`, `not-italic`. Error messages follow the message language `--lang` (`auto` uses the
@@ -565,8 +527,8 @@ There are no synonyms in either language: any name outside the listed vocabulary
 - **Required when used**: `Heading-2`–`Heading-6` by the actual heading depth; tables →
   `Table` + `Table Header` + `Compact`; figures → `Figure` + `Image-Caption`; TOC →
   `TOC-Heading` + `TOC-1/2/3` (4 and 5 are optional but must be consecutive); abstract →
-  `Abstract-Title` + `Abstract`; references → `References-Title` + `Bibliography` (when using
-  `.bib`); block quotes → `Block-Text`; `Header Content` requires `Header` (same for the footer,
+  `Abstract-Title` + `Abstract`; generated references → `References-Title` + `Bibliography`;
+  block quotes → `Block-Text`; `Header Content` requires `Header` (same for the footer,
   including section-level `… Header Content` rows).
 - `Table` and `Table Header` are table-configuration rows, not paragraph-style names; the
   style list contains paragraph and character styles.
@@ -597,7 +559,7 @@ compliant `.docx` first, then fine-tune from feedback.
 
 - **No references**: do not write `bibliography:` or `csl:` in YAML, and do not use `[@key]` in the
   body.
-- **With references**: write `bibliography: refs.json` (recommended) or `refs.bib` and `csl: <style>.csl` in YAML. The reference
+- **With references**: write `bibliography: refs.json` (recommended) or `refs.bib` in YAML. The reference
   list is generated by the engine; the user **does not write** the list and does not write
   `%% Bibliography` (the pre-flight check rejects it) — the engine inserts it after the references
   section title line.
@@ -605,29 +567,17 @@ compliant `.docx` first, then fine-tune from feedback.
   the top level is an array of items, or `{"items": [...]}`; every item needs an `id` (the
   `[@id]` key). CSL-JSON preserves `family`/`given` vs. `literal`, which avoids ambiguity for Chinese
   polyphonic surnames under pinyin sorting. The **content** decides, not the extension — a `.json`
-  file holding BibTeX works too. Malformed JSON is reported by pre-flight as `gate.bib.invalid` with
-  the file; CSL-JSON has no `crossref` inheritance.
+  file holding BibTeX works too. Malformed JSON is reported by pre-flight with the file name;
+  CSL-JSON has no `crossref` inheritance.
 - **`.bib` is also supported, with lenient parsing**: a small BibTeX syntax error (a missing brace, a
-  malformed entry) may be skipped, or may swallow later entries; it does not produce a
-  `gate.bib.invalid` error. Check hand-written `.bib` files with a BibTeX tool first; Zotero exports
+  malformed entry) may be skipped, or may swallow later entries, without a stable error.
+  Check hand-written `.bib` files with a BibTeX tool first; Zotero exports
   are usually fine.
 - **Hand-written reference lists are not supported**: if only hand-written entries exist, first turn
   them into `references.json` (CSL-JSON, recommended) or `references.bib`, then cite from it.
-- When `csl:` names a built-in file (such as `apa.csl`), the package looks it up automatically; it
-  also accepts a path relative to the manuscript's directory or an absolute path. **A CSL you bring
-  is normalised automatically**: `hanging-indent` and `line-spacing` are removed from
-  `<bibliography>`, and one line says so.
-- **Unsupported CSL constructs stop the export**: if a style uses an element or attribute this
-  tool does not implement, pre-flight names the construct and stops; it will not silently drop
-  content. Current hard boundaries are `class="note"` (note/ibid styles), `institution`,
-  `suppress-author` (style-level; the body's `[-@key]` is unaffected), `et-al-subsequent-*`,
-  `gender` / `gender-form`, `display="indent"`,
-  `givenname-disambiguation-rule="all-names"`, and
-  `subsequent-author-substitute-rule` rules other than `complete-all`.
 - **Numeric styles**: the engine puts a tab after `[n]`, which lands on the `Bibliography`
   hanging indent and lines the entry text up in a column.
-- **Without `csl:`**: Simplified Chinese manuscripts (`doc_lang=zh`) default to GB/T 7714-2015
-  numeric; Traditional Chinese (`zh-tw`) and other languages default to APA 7th.
+- **CSL style**: `csl:` names a built-in CSL file (such as `apa.csl`); the 30 exact file names are returned in `csl_styles` from `--contract --json`. Without it, Simplified Chinese (`doc_lang=zh`) uses GB/T 7714-2015 numeric, while Traditional Chinese (`zh-tw`) and other languages use APA 7th.
 - **Citation syntax**:
 
   | Syntax | Rendered as |
@@ -653,22 +603,18 @@ pre-flight check → build the style template → read into the document model �
 
 The style template is generated fresh on every export; styles come from the format file only.
 
-- Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` / `2`; `2` also covers combining it with `-o` or `--pdf`, which it does not accept. Add `--json` for CI or agents.
-- A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched; `warnings` reports `pipeline.stale_output`.
-- Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, content build identity, format hash (plus the public preset id when applicable), document language, and — when available — the Git commit id and whether every build input was captured by it. Commit messages, branches, tags, remotes, authors, paths, filenames and dirty-file lists are never written. `--blind-review` omits the entire Git block.
-- `build_id` hashes the actual manuscript, format, bibliography/CSL, assets, base template and relevant options: it is stable for the same inputs and options, excludes export time and final ZIP bytes, and is not a signature. `info --json` exposes both `vcs.dirty` and the positive `vcs.inputs_captured`. `info` prints the inspected file's path in the terminal, but never embeds paths in the document; a public repository's commit id can still be looked up, so use `--blind-review` when repository linkage itself must not travel.
-- An exported file is a snapshot of one build and is not a migration target for older versions. When requirements change, edit the Markdown or format and re-export. `info` reads only the current record format; `info.*` error codes distinguish a missing file, a non-product or damaged DOCX, and an obsolete or non-conforming record, so not every failure means the file should be re-exported.
+- Check without writing: `md-to-word manuscript.md --validate-only` runs the same format resolution, pre-flight and full trial export in a temporary directory. Exit `0` / `1` / `2`; add `--json` for CI or agents.
+- A failed export leaves no half-written `.docx`: it is written to a temporary file and swapped in only after every gate passes. An existing target is left untouched.
+- Every normal export writes a fixed allowlist into `customXml/mdw_meta.xml`: tool version, export time, `build_id`, format hash, document language, and — when available — the Git commit id and `inputs_captured`. Paths, branches, tags, remotes, authors and commit messages are never written; `--blind-review` omits the entire Git block.
+- `build_id` is derived from the actual input content and is stable for the same inputs, excluding export time and final ZIP bytes. `inputs_captured` is `true` only when that commit contains every build input. A public repository's commit id can still be looked up, so use `--blind-review` when repository linkage must not travel.
 
-For repeated revision, write retained deliveries to an explicit path such as `dist/paper-r23.docx` and put `dist/` in `.gitignore`. For a traceable delivery, commit the manuscript, format, figures, bibliography, CSL and base template before exporting:
+For repeated revision, write retained deliveries to an explicit path such as `dist/paper-r23.docx` and put `dist/` in `.gitignore`. Git is optional and affects provenance only; it never blocks a normal export. When the user requests or explicitly agrees to commit, a traceable delivery first commits the manuscript, format, figures, bibliography and any custom base template, then exports and reads the record back:
 
 ```bash
-git add paper.md format.txt figures references.bib
-git commit -m "round 23"
+git add paper.md format.txt figures references.bib && git commit -m "round 23"
 md-to-word paper.md -o dist/paper-r23.docx --json
 md-to-word info dist/paper-r23.docx --json
 ```
-
-Omitting `-o` produces `.out.docx` / `.out-N.docx` only to avoid overwriting an existing file; those names are not version labels. When `pipeline.git_inputs_incomplete` or `inputs_captured=false` appears, commit or move the missing external, ignored or uncommitted inputs and re-export. To rebuild an older revision, use `git worktree add --detach <dir> <commit>` and export in that directory with the same md-to-word version; the `.docx` itself is not the rollback store.
 
 The post-flight check compares every digit string, Chinese character and Latin-script word, counting occurrences: it catches losses, not additions, and ignores generated content (TOC, caption numbers, bibliography). It does not verify order, position, layout, the `.bib` library, headers or footers. Spot-check beyond that.
 
@@ -764,22 +710,12 @@ stop the export instead of dropping content.
 | List depth | Three levels; the fourth level and beyond block export | Split into a new three-level list, or demote to body paragraphs |
 | Image wider or taller than the text block | Export is blocked and the maximum allowed width for that image is reported | Reduce `width` as reported (add `width` if it was omitted), or change margins, gutter or page size in the format file |
 
-Pre-flight computes the real text block from the format file; an image wider or taller than the
-text block blocks the export. If the format file declares no page margins, the text block cannot
-be computed, and manuscripts with an explicit `width` receive a reminder that width was not checked.
-
 **Known CSL differences (not hard boundaries)**:
 
 | What you will see | What to do instead |
 |:--|:--|
-| Simplified Chinese author-date bibliographies sort Chinese entries by Hanyu Pinyin (enabled when `default-locale-sort` or `default-locale` is `zh`/`zh-CN`/`zh-SG`/`zh-Hans`, including common polyphonic surname readings and per-syllable tone tie-breaking; Traditional Chinese locales such as `zh-TW`/`zh-HK` still sort by code point) | Adjust rare polyphonic surnames or Traditional Chinese stroke order in Word if required, or use a numeric style |
+| Simplified Chinese author-date bibliographies sort entries by Hanyu Pinyin; Traditional Chinese sorts by code point | Adjust in Word if stroke order is required, or use a numeric style |
 | `left-margin` / `right-inline` drive the number column of numeric styles; other layouts flow inline | Adjust the layout in Word, or edit the style |
-
-CSL-JSON `literal` authors are read as organization/whole names without surname overrides.
-BibTeX has one untyped author field: comma form `author={单, 雄信}` becomes `family` / `given`,
-while other free text stays `literal` and is never guessed as personal by character count. Use
-comma form or CSL-JSON when personal surname readings are required. Readings absent from the
-built-in dictionary still need manual adjustment in Word.
 
 A narrative citation takes a **single `@key`** (optionally with a locator, `@a [p. 33]`) and puts
 the author outside the selected style's brackets (`(Smith, 2020)` → `Smith (2020)`); `[@a; @b]`
@@ -805,9 +741,7 @@ machines.
 
 ## 7. Built-in CSL
 
-`resources/csl/` inside the package holds 30 styles; every `<bibliography>` has been normalised
-(direct-formatting attributes removed, paragraph formatting controlled by the template's
-`Bibliography` style). The inventory:
+`csl:` accepts only the exact file names of these 30 built-in styles. The inventory:
 
 | Group | File name (write this in `csl:`) |
 |:--|:--|
@@ -817,9 +751,6 @@ machines.
 | Chinese national standard | `chinese-gb7714-2015-numeric.csl` (default for Simplified Chinese manuscripts), `chinese-gb7714-2015-author-date.csl`, `china-national-standard-gb-t-7714-2025-numeric.csl` |
 | Chinese social science journal | `shxyj.csl` (*Sociological Studies* / 《社会学研究》 author-date, by Zeping Lee, CC BY-SA 3.0) |
 | Other | `iso690-author-date-en.csl`, `iso690-numeric-en.csl` |
-
-If a journal is missing from the list, download its CSL from <https://www.zotero.org/styles> and
-point `csl:` at it; it is normalised automatically on export.
 
 **The three CSL disambiguation methods are implemented here** (the citation engine has none of
 them): initials for same-surname first authors (`(D. Zhang et al., 2024)`), extra names when a first
@@ -838,12 +769,9 @@ are the ones the visual check most often misses.
 | Symptom | Cause and fix |
 |:--|:--|
 | The font looks right but is wrong in Word | The reference template's theme attributes override the explicit font; the generator strips `asciiTheme` / `eastAsiaTheme` / `themeColor` / `themeFill` and the rest |
-| A table is set to centred but stays left | Whole-table alignment comes from the `Table:` row; `Compact:` and separator colons only affect cell text |
 | Inline equations make their line taller or get clipped | Inline math follows the paragraph's line spacing; under fixed spacing (`line-spacing 20pt`) the overflow is clipped, so use `min-line-spacing` or a larger value |
-| Page numbers continue from the front matter | The body restarts from the format file's `start` |
 | Appendix equations numbered (1-1) | The appendix heading was written as a level-2 heading (`## Appendix A`) and treated as an ordinary subsection; write it as a level-1 (`#`) heading |
 | Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |
-| Two exports of the same manuscript have different bytes | Expected across time because the export record includes a timestamp. Compare `info --json` values for `build_id` and the unpacked body/styles. A defect exists only when the same `build_id` produces different body content or styles |
 
 ---
 
@@ -917,7 +845,7 @@ crossref:
   chapters: true
 ```
 
-Use `Equation Number Format: ({c}-{n})` for body equations and `Appendix Equation Number Format: (App {c}.{n})` for appendices. `{c}` comes from the enclosing level-1 heading or appendix identifier. Appendix headings also use `#` and do not consume body chapter numbers.
+Use `Equation Number Format: ({c}-{n})` for body equations and `Appendix Equation Number Format: (App {c}.{n})` for appendices.
 
 ### 9.6 Double-ruled chapter headers
 

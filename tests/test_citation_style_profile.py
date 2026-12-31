@@ -6,10 +6,12 @@
 
 from __future__ import annotations
 
+import pytest
+
 from md_to_word.config import get_csl_dir
 from md_to_word.csl.frontend import CitationStylesStyle
 from md_to_word.csl.profile import StyleProfile
-from md_to_word.transform.citations import CiteRequest
+from md_to_word.transform.citations import CitationEngine, CiteRequest
 
 CSL = get_csl_dir()
 
@@ -60,16 +62,21 @@ def test_profile_records_initialize_with_and_name_sort_order() -> None:
     assert gbt.sort_separator == " "
 
 
-def test_cite_request_coerces_the_historical_tuple_shape() -> None:
-    request = CiteRequest.coerce(("smith2020", "12", "see", "chapter", True))
-    assert request == CiteRequest(
-        key="smith2020", locator="12", prefix="see",
-        label="chapter", suppress_author=True,
+def test_cite_accepts_named_requests_only() -> None:
+    engine = CitationEngine(
+        "@book{smith2020, author={Smith, John}, title={Book}, year={2020}}",
+        CSL / "apa.csl",
+        lang="en",
     )
-    assert CiteRequest.coerce(("smith2020",)) == CiteRequest(key="smith2020")
-    assert CiteRequest.coerce(("smith2020", None, None, None)) == CiteRequest(
-        key="smith2020")
-    assert CiteRequest.coerce(request) is request
+    request = CiteRequest(
+        "smith2020", "12", "see", "chapter", True,
+    )
+    assert request.key == "smith2020" and request.suppress_author
+    with pytest.raises(TypeError, match="CiteRequest"):
+        engine.cite([("smith2020", "")])
+    assert "".join(text for text, _fmt in engine.cite([CiteRequest("smith2020")])) == (
+        "(Smith, 2020)"
+    )
 
 
 def test_gbt_language_grouping_survives_a_localized_title(tmp_path) -> None:

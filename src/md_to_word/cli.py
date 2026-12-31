@@ -14,7 +14,6 @@ from md_to_word.diagnostics import Diagnostic
 from md_to_word.export_meta import (
     ExportInfoError,
     read_export_info_with_hash,
-    with_capture_state,
 )
 from md_to_word.i18n import SUPPORTED, resolve_lang, t
 from md_to_word.pipeline import (
@@ -347,7 +346,6 @@ def _run_info(args: list[str], lang: str) -> int:
             "file_sha256": digest,
             **record,
         }
-        payload = with_capture_state(payload)
         print(json.dumps(payload, ensure_ascii=False))
         return EXIT_OK
 
@@ -373,7 +371,7 @@ def _run_info(args: list[str], lang: str) -> int:
     elif vcs.get("commit") is None:
         line("info.vcs", t("info.git_no_commit", show_lang))
     else:
-        key = "info.git_dirty" if vcs.get("dirty") else "info.git_clean"
+        key = "info.git_clean" if vcs.get("inputs_captured") else "info.git_dirty"
         line("info.vcs", t(key, show_lang, commit=vcs["commit"]))
     return EXIT_OK
 

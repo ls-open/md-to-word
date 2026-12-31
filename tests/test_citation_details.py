@@ -16,7 +16,7 @@ import pytest
 
 from md_to_word.config import get_csl_dir
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 CSL = get_csl_dir()
 BIB = """
@@ -664,17 +664,24 @@ def test_block_join_keeps_the_seam_normalization() -> None:
 
 def test_block_display_becomes_a_word_line_break(tmp_path: Path) -> None:
     """OOXML 里段内换行是 `<w:br/>`，不能写进 `<w:t>` 当普通字符。"""
-    (tmp_path / "block.csl").write_text(
-        BLOCK_STYLE.replace("{display}", "block"), encoding="utf-8")
-    (tmp_path / "refs.bib").write_text(
+    from md_to_word.model.reader import read_markdown
+    from md_to_word.template.builder import build_template
+    from md_to_word.writer import write_docx
+
+    style = tmp_path / "block.csl"
+    style.write_text(BLOCK_STYLE.replace("{display}", "block"), encoding="utf-8")
+    bib = (
         "@book{b, author={Smith, John}, title={A Book}, publisher={Acme Press}, "
-        "address={London}, year={2020}}\n", encoding="utf-8")
-    (tmp_path / "m.md").write_text(
-        "---\nbibliography: refs.bib\ncsl: block.csl\n---\n\n# 一\n\n引用 [@b]。\n\n"
-        "%% 参考文献标题 参考文献\n", encoding="utf-8")
+        "address={London}, year={2020}}"
+    )
+    engine = CitationEngine(bib, style, lang="en")
+    engine.reserve(["b"])
+    preset = Path(__file__).resolve().parents[1] / "src/md_to_word/presets/zh-academic.txt"
+    template = tmp_path / "template.docx"
+    build_template(preset.read_text(encoding="utf-8"), template)
+    model = read_markdown("# 一\n\n引用 [@b]。\n\n%% 参考文献标题 参考文献\n")
     out = tmp_path / "m.docx"
-    result = run_export_pipeline(ExportOptions(input_path=tmp_path / "m.md", output_path=out))
-    assert result.returncode == 0, result.errors
+    write_docx(model, template, out, citations=engine, lang="zh", doc_lang="zh")
 
     xml = zipfile.ZipFile(out).read("word/document.xml").decode("utf-8")
     assert "A Book</w:t><w:br/><w:t" in xml, xml[xml.find("A Book")-80:xml.find("A Book")+300]

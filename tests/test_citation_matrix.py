@@ -14,7 +14,7 @@ import pytest
 
 from md_to_word.config import get_csl_dir
 from md_to_word.transform.bibtex import parse_bibtex
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 CSL_DIR = get_csl_dir()
 ALL_STYLES = sorted(p.name for p in CSL_DIR.glob("*.csl"))

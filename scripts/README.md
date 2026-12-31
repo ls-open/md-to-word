@@ -16,7 +16,7 @@
 | `read_reference_docx.py` | 从参考 `.docx` 反推 `format.txt` 草稿 | `md-to-word-template` |
 | `check_md.py` | 单独跑导前预检 | —（每次导出都会跑） |
 | `bib_lint.py` | 单独体检 `.bib`：重复键、缺字段、作者没用 `and` 分隔、缩写没保护 | —（导出前自查，不进导出流程） |
-| `normalize_csl.py` | 规范化 CSL（剥掉 `<bibliography>` 上的直接格式属性） | —（用户自带 CSL 时自动执行） |
+| `normalize_csl.py` | 规范化内置 CSL（剥掉 `<bibliography>` 上的直接格式属性） | —（维护新增或更新内置样式时执行，导出不接收外部 CSL） |
 | `docx_diff.py` | 语义级比对两份 docx：剥掉 `rsid`/`paraId` 这类随机 ID 后逐行 diff | —（排错专用） |
 | `create_pure_modern_base.py` | 重新生成 `src/md_to_word/resources/pure_modern_base.docx` | —（底模已随包发布） |
 

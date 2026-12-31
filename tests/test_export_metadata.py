@@ -68,7 +68,7 @@ def test_export_record_contains_only_allowlisted_metadata(tmp_path: Path) -> Non
 
     assert result.ok, result.errors
     info = read_export_info(out)
-    assert info["schema"] == 1
+    assert info["schema"] == 2
     assert "metadata_version" not in info
     assert "complete" not in info
     assert info["tool"] == {"name": "md-to-word", "version": __import__("md_to_word").__version__}
@@ -121,7 +121,7 @@ def test_git_context_records_commit_without_message_or_identity(git_repo: Path) 
 
     assert result.ok, result.errors
     info = read_export_info(out)
-    assert info["vcs"] == {"type": "git", "commit": commit, "dirty": False}
+    assert info["vcs"] == {"type": "git", "commit": commit, "inputs_captured": True}
     with zipfile.ZipFile(out) as archive:
         assert commit in archive.read("customXml/mdw_meta.xml").decode("utf-8")
         for name in archive.namelist():
@@ -174,9 +174,9 @@ def test_repeated_deliveries_keep_commit_history_and_stable_content_identity(
     info_a = md_to_word.read_export_info(first)
     info_dirty = md_to_word.read_export_info(dirty)
     info_b = md_to_word.read_export_info(second)
-    assert info_a["vcs"] == {"type": "git", "commit": commit_a, "dirty": False, "inputs_captured": True}
-    assert info_dirty["vcs"] == {"type": "git", "commit": commit_a, "dirty": True, "inputs_captured": False}
-    assert info_b["vcs"] == {"type": "git", "commit": commit_b, "dirty": False, "inputs_captured": True}
+    assert info_a["vcs"] == {"type": "git", "commit": commit_a, "inputs_captured": True}
+    assert info_dirty["vcs"] == {"type": "git", "commit": commit_a, "inputs_captured": False}
+    assert info_b["vcs"] == {"type": "git", "commit": commit_b, "inputs_captured": True}
     assert info_a["build_id"] != info_b["build_id"]
     assert info_dirty["build_id"] == info_b["build_id"]
     assert first.read_bytes() == first_bytes
@@ -199,7 +199,7 @@ def test_git_context_uses_one_root_probe_and_one_status_probe(
 
     monkeypatch.setattr(vcs, "_git", counted)
     assert vcs.detect_git_context(manuscript, [manuscript]) == {
-        "type": "git", "commit": commit, "dirty": False,
+        "type": "git", "commit": commit, "inputs_captured": True,
     }
     assert len(calls) == 2
     assert calls[0][:2] == ("rev-parse", "--show-toplevel")
@@ -223,7 +223,7 @@ def test_git_failures_degrade_instead_of_blocking_export(
 
     monkeypatch.setattr(vcs, "_git", status_fails)
     assert vcs.detect_git_context(manuscript, [manuscript]) == {
-        "type": "git", "commit": commit, "dirty": True,
+        "type": "git", "commit": commit, "inputs_captured": False,
     }
 
     def git_times_out(*_args, **_kwargs):
@@ -246,7 +246,7 @@ def test_git_clean_state_is_scoped_to_build_inputs(git_repo: Path) -> None:
         exported_at=FIXED_TIME,
     ))
     assert clean.ok, clean.errors
-    assert read_export_info(clean_out)["vcs"]["dirty"] is False
+    assert read_export_info(clean_out)["vcs"]["inputs_captured"] is True
     public = md_to_word.read_export_info(clean_out)
     assert public["vcs"]["inputs_captured"] is True
     assert not any(d.code == "pipeline.git_inputs_incomplete" for d in clean.diagnostics)
@@ -258,7 +258,7 @@ def test_git_clean_state_is_scoped_to_build_inputs(git_repo: Path) -> None:
         exported_at=FIXED_TIME,
     ))
     assert dirty.ok, dirty.errors
-    assert read_export_info(dirty_out)["vcs"]["dirty"] is True
+    assert read_export_info(dirty_out)["vcs"]["inputs_captured"] is False
     assert any(d.code == "pipeline.git_inputs_incomplete" for d in dirty.diagnostics)
     assert any("当前提交未包含全部导出输入" in w for w in dirty.warnings)
 
@@ -281,7 +281,7 @@ def test_git_context_marks_external_user_inputs_as_unattested(git_repo: Path) ->
     assert read_export_info(out)["vcs"] == {
         "type": "git",
         "commit": _git(git_repo, "rev-parse", "HEAD"),
-        "dirty": True,
+        "inputs_captured": False,
     }
 
 
@@ -315,57 +315,37 @@ def test_git_context_ignores_repository_override_environment(
 
     assert result.ok, result.errors
     assert read_export_info(out)["vcs"] == {
-        "type": "git", "commit": expected, "dirty": False,
+        "type": "git", "commit": expected, "inputs_captured": True,
     }
 
 
-def test_git_clean_state_checks_the_original_custom_csl(git_repo: Path) -> None:
+def test_git_clean_state_treats_builtin_csl_as_packaged_input(git_repo: Path) -> None:
     (git_repo / "refs.bib").write_text(
         "@article{a2020, author={Doe, Jane}, title={A Paper}, journal={J}, year={2020}}\n",
         encoding="utf-8",
     )
-    csl = git_repo / "private-style.csl"
-    csl.write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        '<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">\n'
-        "<info><title>Mine</title><id>http://example.com/mine</id></info>\n"
-        '<citation><layout><text variable="title"/></layout></citation>\n'
-        '<bibliography hanging-indent="true">\n'
-        '<layout><text variable="title"/></layout></bibliography></style>\n',
-        encoding="utf-8",
-    )
     manuscript = git_repo / "paper.md"
     manuscript.write_text(
-        "---\nbibliography: refs.bib\ncsl: private-style.csl\n---\n\n"
+        "---\nbibliography: refs.bib\ncsl: apa.csl\n---\n\n"
         "# 一 引言\n\n见 [@a2020]。\n\n%% 参考文献标题 参考文献\n",
         encoding="utf-8",
     )
-    _git(git_repo, "add", "paper.md", "refs.bib", "private-style.csl")
+    _git(git_repo, "add", "paper.md", "refs.bib")
     _git(git_repo, "commit", "-q", "-m", "initial")
+    commit = _git(git_repo, "rev-parse", "HEAD")
+    # 同名本地文件不是输入，也不能覆盖包内受测样式；即使未跟踪也不影响捕获状态。
+    (git_repo / "apa.csl").write_text("<style>local decoy", encoding="utf-8")
 
-    clean_out = git_repo / "clean.docx"
-    clean = run_export_pipeline(ExportOptions(
-        input_path=manuscript, output_path=clean_out, preset="zh-academic",
+    out = git_repo / "clean.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=out, preset="zh-academic",
         exported_at=FIXED_TIME,
     ))
-    assert clean.ok, clean.errors
-    assert read_export_info(clean_out)["vcs"]["dirty"] is False
-
-    # 规范化会剥掉 hanging-indent，临时副本甚至与修改前一致；Git 检查仍必须看源文件。
-    csl.write_text(
-        csl.read_text(encoding="utf-8").replace(
-            'hanging-indent="true"', 'hanging-indent="false"'
-        ),
-        encoding="utf-8",
-    )
-    dirty_out = git_repo / "dirty.docx"
-    dirty = run_export_pipeline(ExportOptions(
-        input_path=manuscript, output_path=dirty_out, preset="zh-academic",
-        exported_at=FIXED_TIME,
-    ))
-    assert dirty.ok, dirty.errors
-    assert read_export_info(dirty_out)["vcs"]["dirty"] is True
-
+    assert result.ok, result.errors
+    assert read_export_info(out)["vcs"] == {
+        "type": "git", "commit": commit, "inputs_captured": True,
+    }
+    assert not any(d.code == "pipeline.git_inputs_incomplete" for d in result.diagnostics)
 
 def test_git_clean_state_does_not_ignore_an_input_excluded_by_gitignore(
     git_repo: Path,
@@ -390,7 +370,7 @@ def test_git_clean_state_does_not_ignore_an_input_excluded_by_gitignore(
         exported_at=FIXED_TIME,
     ))
     assert result.ok, result.errors
-    assert read_export_info(out)["vcs"]["dirty"] is True
+    assert read_export_info(out)["vcs"]["inputs_captured"] is False
 
 
 def test_a_repository_without_commits_records_no_fake_hash(git_repo: Path) -> None:
@@ -402,7 +382,7 @@ def test_a_repository_without_commits_records_no_fake_hash(git_repo: Path) -> No
     ))
     assert result.ok, result.errors
     assert read_export_info(out)["vcs"] == {
-        "type": "git", "commit": None, "dirty": True,
+        "type": "git", "commit": None, "inputs_captured": False,
     }
     assert any(d.code == "pipeline.git_no_commit" for d in result.diagnostics)
 
@@ -465,7 +445,6 @@ def test_info_json_exposes_positive_input_capture_state(git_repo: Path, capsys) 
     assert dirty.ok, dirty.errors
     assert cli_main(["info", str(dirty_out), "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["vcs"]["dirty"] is True
     assert payload["vcs"]["inputs_captured"] is False
 
 
@@ -532,7 +511,7 @@ def test_export_record_survives_base_template_injection(tmp_path: Path) -> None:
     ))
     assert result.ok, result.errors
     info = read_export_info(out)
-    assert info["schema"] == 1
+    assert info["schema"] == 2
     assert info["exported_at"] == FIXED_TIME
     assert info["build_id"].startswith("sha256:")
 
@@ -575,16 +554,19 @@ def test_export_record_is_a_closed_current_schema(tmp_path: Path) -> None:
     assert exc.value.code == "info.invalid_metadata"
     assert "do-not-echo" not in str(exc.value)
 
-    future = variant("future.docx", lambda text: text.replace('"schema":1', '"schema":2'))
-    with pytest.raises(ExportInfoError) as exc:
-        read_export_info(future)
-    assert exc.value.code == "info.unsupported_schema"
+    for name, schema in (("legacy.docx", 1), ("future.docx", 3)):
+        unsupported = variant(
+            name, lambda text, value=schema: text.replace('"schema":2', f'"schema":{value}'),
+        )
+        with pytest.raises(ExportInfoError) as exc:
+            read_export_info(unsupported)
+        assert exc.value.code == "info.unsupported_schema"
 
     impossible_vcs = variant(
         "impossible-vcs.docx",
         lambda text: text.replace(
             '"vcs":null',
-            '"vcs":{"type":"git","commit":null,"dirty":false}',
+            '"vcs":{"type":"git","commit":null,"inputs_captured":true}',
         ),
     )
     with pytest.raises(ExportInfoError) as exc:
@@ -660,7 +642,7 @@ def test_word_renamed_customxml_part_is_still_readable(tmp_path: Path) -> None:
             dst.writestr(name, data)
 
     info = read_export_info(renamed)
-    assert info["schema"] == 1
+    assert info["schema"] == 2
     assert info["exported_at"] == FIXED_TIME
     assert read_meta_kind(renamed) == "product"
     assert read_header_styles_meta(renamed) is not None

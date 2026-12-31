@@ -460,15 +460,6 @@ def test_a_word_failure_is_a_stable_code_with_details_in_the_log(
     assert "AppleScript failed" in caplog.text
 
 
-def test_traditional_manuscript_gets_a_preset_hint(tmp_path: Path) -> None:
-    manuscript = _md(tmp_path, "# 緒論\n\n這是一份繁體中文稿件，討論學術排版與資料處理。\n")
-    result = run_export_pipeline(ExportOptions(
-        input_path=manuscript, output_path=tmp_path / "o.docx"
-    ))
-    assert result.ok, result.errors
-    assert any(d.code == "pipeline.traditional_preset" for d in result.diagnostics)
-
-
 def test_yaml_duplicate_keys_block_with_both_lines(tmp_path: Path) -> None:
     manuscript = _md(
         tmp_path,

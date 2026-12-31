@@ -9,9 +9,10 @@ BSD-2-Clause-Views attribution and license text are kept in `LICENSE`.
   groups, choose/substitute, sorting and layout.
 - `profile.py` reads style facts once (`StyleProfile`).
 - `disambiguation.py` implements the CSL disambiguation stages.
-- `output.py` contains run-level output normalization (numeric/year collapsing,
+- `output.py` contains run-level output normalization (year collapsing,
   punctuation, year suffix, narrative conversion, page-range expansion and the
-  number column).
+  number column). Numeric citation ranges are assembled structurally in
+  `structured_output.py`.
 - `sort_policy.py` contains GB/T 7714 language grouping, which CSL itself does
   not express.
 - `formatter/segments.py` is the structured `(text, format)` output path; the

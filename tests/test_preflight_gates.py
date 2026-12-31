@@ -386,7 +386,7 @@ def test_math_errors_follow_the_language() -> None:
 
 def test_citation_errors_follow_the_language(tmp_path: Path) -> None:
     from md_to_word.config import default_csl_path
-    from md_to_word.transform.citations import CitationEngine, CitationError
+    from tests.citation_helpers import CitationEngine, CitationError
 
     csl = default_csl_path("# Introduction\n\nBody.\n")
     for lang, fragment in (("en", "the bibliography has no usable entries"),

@@ -71,28 +71,25 @@ Workflow:
    channel's validation tool, after structural edits or to diagnose a failure. Fix every blocking
    diagnostic by line number. Once validation passes and nothing changed, export directly: the
    formal export runs the same pre-flight and trial write again.
-4. **Prepare version history before the first traceable export (Git optional)**: finish edits first.
-   If the manuscript is already in Git, use that context without explanation. If it is not and
-   repeated revisions are likely, explain that versioning makes later deliveries easier to recover
-   and offer once to initialize a repository; create it only after the user agrees. Never configure
-   Git identity, commit unrelated files, or make Git a prerequisite. When a repository exists and
-   commits are allowed, commit the manuscript, format, images, bibliography, CSL and base template.
-   Keep generated deliveries out of Git and use an explicit delivery path such as
-   `dist/paper-r23.docx`; omitted output only avoids overwriting and its `.out-N` suffix is not a
-   version name. If inputs remain external or uncommitted, continue and report that provenance is
-   incomplete; for a traceable delivery, commit or move them and re-export.
+4. **Optional Git provenance**: finish edits first. If the manuscript is already in Git, use that
+   context without explanation. If it is not and repeated revisions are likely, explain that
+   versioning makes later deliveries easier to recover and offer once to initialize a repository;
+   create it only after the user agrees. Never configure Git identity, commit unrelated files,
+   stage or commit without the user's request or explicit agreement, or make Git a prerequisite.
+   For a requested or agreed traceable commit, include the manuscript, format, images,
+   bibliography and any custom base template. Keep generated deliveries out of Git and use an
+   explicit delivery path such as `dist/paper-r23.docx`; omitted output only avoids overwriting and
+   its `.out-N` suffix is not a version name. If inputs remain external or uncommitted, continue
+   and report that provenance is incomplete. On later deliveries, repeat the same workflow without
+   re-explaining Git once the user has accepted it.
 5. **Export**: run the pipeline. Add `--base-template` only when required, together with exactly
    one of `--keep-until` or `--cover-sections`. Parse structured results by keys and diagnostic
    `code` values, never by prose.
 6. **Read the result**: use the channel status fields above. Return code `0` means the gates
    passed, possibly with warnings. Return code `3` means the `.docx` exists and only the optional
    PDF was skipped. `1` or `2` is failure. Validation cannot predict the final output path's
-   writability, final post-flight/audit findings or Git provenance; handle warnings from the real
-   export, especially `pipeline.git_inputs_incomplete`.
-7. **Continue version history on later deliveries**: when the repository already exists, commit
-   the changed inputs before each traceable re-export. Omit further Git explanations when the user
-   already accepted the workflow, and never let versioning block a non-traceable export.
-8. **Report**: state the format source, citation style, return state and every warning. Say that
+   writability, final post-flight/audit findings or Git provenance.
+7. **Report**: state the format source, citation style, return state and every warning. Say that
    visual layout still needs a check in Word.
 
 Nothing here accepts arbitrary Markdown and returns a finished document. A preset supplies
@@ -115,8 +112,9 @@ uncertain. The stable shape is:
   whole table with the strict HTML table syntax (`rowspan` / `colspan`; `md-to-word --contract`
   prints a minimal example); do not invent merge markers or add CSS, styling attributes or other
   HTML.
-- Citations use `[@key]` or `@key` and require `bibliography:`. `csl:` selects a style; without it,
-  the default follows the document language. CSL-JSON is recommended; BibTeX is supported.
+- Citations use `[@key]` or `@key` and require `bibliography:`. `csl:` selects one of the 30
+  bundled styles by exact filename; without it, the default follows the document language.
+  CSL-JSON is recommended; BibTeX is supported.
   Hand-written reference lists are not supported.
 - YAML carries position-independent configuration only. Title, author, abstract and keywords are
   body style lines.
@@ -135,7 +133,7 @@ Choose the format source by what the user supplied:
 |:--|:--|
 | An explicit format file or written requirements | Use that file, or copy a preset and edit only the requested properties |
 | A reference `.docx` template | Run `md-to-word-template target.docx -o format.txt`, then compare the draft with the original; it is a starting point, not an automatic match |
-| No format requirements | Use the preset selected by manuscript language, or `md-to-word init` to create an editable starting pair |
+| No format requirements | Simplified Chinese defaults to `zh-academic`, other languages to `en-nature`. Traditional Chinese must explicitly use `zh-tw-academic` or a format file. `md-to-word init` can create an editable starting pair |
 
 Without `-f`, the only file picked up is one named exactly `format.txt` beside the manuscript.
 During export and validation, `--lang` changes only the message language; it never changes the
@@ -153,10 +151,10 @@ md-to-word info manuscript.docx --json
 md-to-word --contract --json
 ```
 
-Paths written inside the manuscript (images, bibliography, CSL) resolve against the manuscript's
+Paths written inside the manuscript (images, bibliography) resolve against the manuscript's
 directory. CLI argument paths and explicit `-o` resolve against the current process directory;
 an omitted output is placed beside the manuscript. MCP raw Markdown has no manuscript directory, so
-send a path when relative image, bibliography or CSL references must resolve. Prefer absolute paths
+send a path when relative image or bibliography references must resolve. Prefer absolute paths
 and do not `chdir` for parallel jobs. Add `--pdf` on macOS with Word to expand fields and spot-check
 the result. Use `--json` for programmatic results and branch on stable keys and diagnostic codes,
 never on prose.

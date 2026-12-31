@@ -576,7 +576,7 @@ def scenario_git_repository(workspace: Path, ctx: Context) -> str:
     result_layers(clean_payload, "Git 干净导出")
     clean_record = ctx.module.read_export_info(clean_out)
     need(
-        clean_record["vcs"] == {"type": "git", "commit": head, "dirty": False, "inputs_captured": True},
+        clean_record["vcs"] == {"type": "git", "commit": head, "inputs_captured": True},
         f"干净提交 vcs 记录异常：{clean_record['vcs']!r}",
     )
     secrets = (b"CONFIDENTIAL REVIEWER SUBJECT", b"Sensitive Author", b"secret@example.invalid")
@@ -599,7 +599,7 @@ def scenario_git_repository(workspace: Path, ctx: Context) -> str:
     )
     dirty_record = ctx.module.read_export_info(dirty_out)
     need(
-        dirty_record["vcs"] == {"type": "git", "commit": head, "dirty": True, "inputs_captured": False},
+        dirty_record["vcs"] == {"type": "git", "commit": head, "inputs_captured": False},
         f"未提交导出 vcs 记录异常：{dirty_record['vcs']!r}",
     )
     need(dirty_record["build_id"] != clean_record["build_id"], "内容改变后 build_id 未变化")
@@ -625,7 +625,7 @@ def scenario_git_repository(workspace: Path, ctx: Context) -> str:
     next_record = ctx.module.read_export_info(next_out)
     need(
         next_record["vcs"] == {
-            "type": "git", "commit": next_head, "dirty": False, "inputs_captured": True,
+            "type": "git", "commit": next_head, "inputs_captured": True,
         },
         f"第二次交付 vcs 记录异常：{next_record['vcs']!r}",
     )
@@ -640,7 +640,7 @@ def scenario_git_repository(workspace: Path, ctx: Context) -> str:
                 need(secret not in data, f"第二次交付成员 {name} 泄漏敏感修订信息")
     return (
         f"干净提交 {head[:10]} 记录为 inputs_captured=true，且不泄漏提交标题/作者/邮箱；"
-        "未提交输入仍可导出并标记 dirty=true；再次提交修订后的第二次交付独立可追溯"
+        "未提交输入仍可导出并标记 inputs_captured=false；再次提交修订后的第二次交付独立可追溯"
     )
 
 

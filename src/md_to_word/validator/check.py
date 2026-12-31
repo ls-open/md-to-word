@@ -24,11 +24,11 @@ from docx.image.exceptions import (
 from docx.image.image import Image as DocxImage
 from docx.shared import Emu
 
-from md_to_word.config import get_csl_dir
+from md_to_word.config import resolve_builtin_csl
 from md_to_word.diagnostics import Diagnostic
 from md_to_word.i18n import style_name, t
 # 残符提醒与解析器共用同一条行内判据：预检另写一套，迟早对不上。
-from md_to_word.model.document import inline_plain_text
+from md_to_word.model.document import Math, inline_plain_text
 from md_to_word.model.numbering import appendix_label, chapter_number_in_title
 from md_to_word.model.reader import (
     MarkdownError, inline_residue, parse_inlines, read_markdown,
@@ -536,6 +536,16 @@ def _warn_polyphonic_literal_authors(
             )
 
 
+def _contains_math(nodes) -> bool:
+    for node in nodes:
+        if isinstance(node, Math):
+            return True
+        children = getattr(node, "children", None)
+        if children and _contains_math(children):
+            return True
+    return False
+
+
 def validate_manuscript(
     md_path: Path | str,
     *,
@@ -544,7 +554,6 @@ def validate_manuscript(
     manuscript_text: Optional[str] = None,
     format_text: Optional[str] = None,
     bibliography_data=None,
-    csl_dir: Optional[Path] = None,
     lang: str = "zh",
 ) -> ValidationReport:
     """对稿件进行全套严格校验，返回 ValidationReport。
@@ -589,8 +598,6 @@ def validate_manuscript(
     # 注释在导出时会被无条件剔除；预检若还拿原文字面量去查图片、脚注、引文、样式行，
     # 合法稿件会被误拦。先挖掉、保留换行与行号，后面所有判据共用这一份。
     md_text = mask_html_comments(md_text)
-
-    csl_dir = csl_dir or get_csl_dir()
 
     # 只看「作者真写的正文」的那几条判据用这个：围栏代码块与行内代码都掩成点号，
     # 行号与长度不变。稿件里用反引号演示语法（``` 里的 `![x](y.png)`、`%%注释`、
@@ -670,6 +677,7 @@ def validate_manuscript(
             line=reported_line,
         )
     fm_data = {}
+    fm_key_lines: dict[str, int] = {}
     if fm_raw:
         # PyYAML 对重复键是「后者胜」，不报错。YAML 层面的重复键通常是合并两份配置
         # 留下的残渣，采用哪一条用户看不出来；直接阻断，不猜。
@@ -679,6 +687,7 @@ def validate_manuscript(
             if not m:
                 continue
             key, line_no = m.group(1), 2 + offset
+            fm_key_lines.setdefault(key, line_no)
             if key in seen_keys:
                 report.error(
                     "gate.yaml.duplicate_key",
@@ -718,7 +727,7 @@ def validate_manuscript(
             report.error(
                 "gate.bib.single_path",
                 t("gate.bib.single_path", lang),
-                line=None,
+                    line=fm_key_lines.get("bibliography"),
             )
         elif bib_value:
             bib_path, how = resolve_manuscript_path(bib_value, md_path)
@@ -726,23 +735,20 @@ def validate_manuscript(
                 report.error(
                     "gate.bib.missing",
                     t("gate.bib.missing", lang, path=bib_value),
-                    line=None,
+                    line=fm_key_lines.get("bibliography"),
                 )
 
-        # 1b. csl 路径 + 能力门：样式文件存在不等于能渲染。note 类等未实现构造
-        # 若放到导出期才在引擎里炸，预检就会放行一份导不出的稿——两处共用
-        # csl/features.check_style，与 CitationEngine 同一判据。
+        # 1b. 只接受包内 30 份内置 CSL，按精确文件名匹配。外部/自定义样式没有经过
+        # citeproc-js 差分与规范化，不允许悄悄进入成品；内置样式仍过同一能力门。
         if fm_data.get("csl"):
-            csl_path, how = resolve_manuscript_path(str(fm_data["csl"]), md_path, csl_dir)
-            if not how:
+            csl_path = resolve_builtin_csl(str(fm_data["csl"]))
+            if csl_path is None:
                 report.error(
-                    "gate.csl.missing",
-                    t("gate.csl.missing", lang, path=fm_data["csl"]),
-                    line=None,
+                    "gate.csl.not_builtin",
+                    t("gate.csl.not_builtin", lang, path=fm_data["csl"]),
+                    line=fm_key_lines.get("csl"),
                 )
             elif fm_data.get("bibliography"):
-                # 有文献库才会建 CitationEngine，样式才会真的被用到；只写 csl: 而没有
-                # bibliography 时它不参与排版，不该因为「未实现的构造」拦住整份稿件。
                 from md_to_word.csl.features import (
                     CslFeatureError, CslParseError, check_style,
                 )
@@ -913,11 +919,7 @@ def validate_manuscript(
                 elif not problem and known_keys:
                     active_csl: Path | None = None
                     if fm_data.get("csl"):
-                        cand, how = resolve_manuscript_path(
-                            str(fm_data["csl"]), md_path, csl_dir
-                        )
-                        if how:
-                            active_csl = Path(cand)
+                        active_csl = resolve_builtin_csl(str(fm_data["csl"]))
                     else:
                         from md_to_word.config import (
                             default_csl_path,
@@ -1111,6 +1113,12 @@ def validate_manuscript(
             )
         else:
             defined[label] = i
+        if _contains_math(parse_inlines(line[m.end():])):
+            report.error(
+                "gate.footnote.math",
+                t("gate.footnote.math", lang, line=i),
+                line=i,
+            )
         # 下一行若缩进，Markdown 会把它当成这条脚注的续行；本引擎只读单行，
         # 续行会被排成正文——宁可报错，也不能让注释的后半句悄悄跑到正文里。
         if i < len(lines) and lines[i].strip() and lines[i][:1] in (" ", "\t"):

@@ -121,12 +121,30 @@ def test_runtime_only_advisory_is_not_copied_into_manuals() -> None:
     """Rare, self-explanatory warnings live at runtime and in design notes."""
     from md_to_word.i18n import t
 
-    code = "gate.bib.literal_polyphonic"
-    assert "literal" in t(code, "zh")
-    for path in MANUALS.values():
-        assert code not in path.read_text(encoding="utf-8")
+    runtime_only = (
+        "gate.bib.literal_polyphonic",
+        "gate.csl.not_builtin",
+        "pipeline.git_inputs_incomplete",
+        "pipeline.stale_output",
+    )
+    assert all(t(code, "zh") and t(code, "en") for code in runtime_only)
+    runtime_only_text = {
+        "zh": ("按运行时提示补齐未提交", "词典未覆盖的专名读音", "历史命名"),
+        "en": (
+            "follow the runtime notice to commit or move",
+            "Readings absent from the built-in dictionary",
+            "historical name",
+        ),
+    }
+    for lang, path in MANUALS.items():
+        text = path.read_text(encoding="utf-8")
+        assert not [code for code in runtime_only if code in text], path.name
+        assert not [phrase for phrase in runtime_only_text[lang] if phrase in text], path.name
+        assert "外部 CSL" not in text and "external CSL" not in text.lower()
     design = Path(md_to_word.__file__).resolve().parents[2] / "references" / "design.md"
-    assert code in design.read_text(encoding="utf-8")
+    design_text = design.read_text(encoding="utf-8")
+    assert "gate.bib.literal_polyphonic" in design_text
+    assert "gate.csl.not_builtin" in design_text
 
 
 def test_contract_points_at_real_files() -> None:

@@ -126,5 +126,6 @@ def test_math_in_a_footnote_fails_loudly_instead_of_being_dropped(tmp_path: Path
         input_path=manuscript, output_path=out, format_path=PRESET,
     ))
     assert result.returncode != 0
-    assert any("脚注里的 Math" in error for error in result.errors), result.errors
+    bad = next(d for d in result.diagnostics if d.code == "gate.footnote.math")
+    assert bad.line == 5 and bad.severity == "error", bad
     assert not out.exists(), "失败时不能留下半份产物"

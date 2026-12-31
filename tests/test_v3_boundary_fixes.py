@@ -10,7 +10,7 @@ from lxml import etree
 
 from md_to_word.model.reader import read_markdown
 from md_to_word.pipeline import ExportOptions, run_export_pipeline
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 from md_to_word.transform.mathml2omml import latex_to_omml
 from md_to_word.utils.skill_utils import dialect_issues, malformed_table_issues
 from md_to_word.writer.docx_writer import write_docx

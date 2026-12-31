@@ -39,8 +39,8 @@ def normalize_csl(input_path, output_path=None, check_only=False):
                "没看懂这个文件"打印成 "✓ 无需修改"，调用方据此认为已核查通过。
       removed_attrs: 被去掉的属性列表
 
-    清理逻辑只有一份，在 `md_to_word.transform.csl_clean`：导出时用户自带的 CSL 走的是
-    同一段代码，脚本只是给它一个批量入口。
+    清理逻辑只有一份，在 `md_to_word.transform.csl_clean`。导出只接受已经规范化的
+    内置样式；新增或更新内置 CSL 时由维护者运行本脚本完成规范化。
     """
     if output_path is None:
         output_path = input_path

@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from md_to_word.transform import citations
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 
 BIB = """
@@ -77,34 +77,25 @@ def test_numeric_ranges_use_known_numbers_and_style_delimiter(tmp_path: Path) ->
     assert _text(engine, ("a", ""), ("b", "")) == "1 / 2"
 
 
-def test_structured_numeric_path_does_not_call_text_collapse(
-    tmp_path: Path, monkeypatch,
-) -> None:
-    """标准数字制在正常路径根本不进入旧的最终字符串正则。"""
+def test_numeric_collapsing_has_no_text_regex_fallback() -> None:
+    """连续编号只能按结构化引用事实组装，最终文本正则回退已删除。"""
+    assert not hasattr(citations, "_collapse_numeric_segments")
+
+
+def test_structured_numeric_path_preserves_style_delimiter(tmp_path: Path) -> None:
     style = _style(tmp_path, "structured", delimiter=", ")
     engine = CitationEngine(BIB, style, lang="en")
-
-    def fail(*_args, **_kwargs):
-        raise AssertionError("numeric text-regex fallback should not run")
-
-    monkeypatch.setattr(citations, "_collapse_numeric_segments", fail)
     assert _text(engine, ("a", ""), ("b", ""), ("c", "")) == "[1–3]"
 
 
-def test_every_bundled_collapsing_style_uses_the_structured_path(
-    monkeypatch,
-) -> None:
-    """All shipped numeric styles move off the final-text regex, not only a toy style."""
+def test_every_bundled_collapsing_style_uses_the_structured_path() -> None:
+    """Every shipped numeric style must reconstruct through structured output."""
     styles = sorted(
         (Path(__file__).resolve().parents[1] / "src/md_to_word/resources/csl")
         .glob("*.csl")
     )
     checked = 0
 
-    def fail(*_args, **_kwargs):
-        raise AssertionError("bundled numeric style fell back to final-text regex")
-
-    monkeypatch.setattr(citations, "_collapse_numeric_segments", fail)
     for style in styles:
         engine = CitationEngine(BIB, style, lang="en")
         if not engine._numeric:
@@ -259,16 +250,3 @@ def test_punctuation_in_quote_remains_a_final_text_pass(tmp_path: Path) -> None:
     engine = _engine(style)
     entry = dict(engine.bibliography_entries())["a"]
     assert "".join(part for part, _fmt in entry) == "Alpha, Ann. “An Article.”"
-
-
-def test_mixed_run_fallback_rejects_duplicate_numbers() -> None:
-    """兼容用的旧 helper 也不能在带格式 run 的重复编号里局部并区间。"""
-    from md_to_word.csl.output import _collapse_numeric_segments
-
-    italic = {"italic": True}
-    segments = [
-        ("1", italic), (", ", {}), ("2", italic), (", ", {}),
-        ("2", italic), (", ", {}), ("3", italic), (", ", {}),
-        ("4", italic),
-    ]
-    assert _collapse_numeric_segments(segments, bare=True) == segments

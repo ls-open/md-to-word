@@ -8,8 +8,7 @@ from __future__ import annotations
 
 from md_to_word.config import get_csl_dir
 from md_to_word.transform.bibtex import parse_bibtex
-from md_to_word.csl.output import _collapse_numeric_runs
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 
 def _entry(text: str, key: str) -> dict:
@@ -83,15 +82,6 @@ def test_printed_book_keeps_type_marker() -> None:
     engine.cite([("k", "")])
     text = engine.bibliography()[0]
     assert "[M]" in text, text
-
-
-def test_consecutive_numbers_collapse_to_range() -> None:
-    """数字制里连续三条以上要压成区间（GB/T 7714 与 IEEE 的硬要求）。"""
-    assert _collapse_numeric_runs("[4,5,6]") == "[4–6]"
-    assert _collapse_numeric_runs("[1,2,3,7,8,9]") == "[1–3,7–9]"
-    # 两条不压：只有三条及以上才合并
-    assert _collapse_numeric_runs("[4,5]") == "[4,5]"
-    assert _collapse_numeric_runs("[4,6]") == "[4,6]"
 
 
 def test_braced_and_and_compound_surname_preserved() -> None:

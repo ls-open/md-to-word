@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from md_to_word.transform.citations import CitationEngine
+from tests.citation_helpers import CitationEngine
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CSL_DIR = REPO_ROOT / "src" / "md_to_word" / "resources" / "csl"

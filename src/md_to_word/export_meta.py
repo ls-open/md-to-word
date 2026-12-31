@@ -22,7 +22,7 @@ from md_to_word.utils.xml import parse_xml
 
 META_PART = "customXml/mdw_meta.xml"
 EXPORT_INFO_ELEMENT = "export-info"
-EXPORT_INFO_SCHEMA = 1
+EXPORT_INFO_SCHEMA = 2
 
 _SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _RAW_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -182,21 +182,23 @@ def validate_export_info(raw: Any) -> dict[str, Any]:
     if vcs is not None:
         if (
             not isinstance(vcs, dict)
-            or set(vcs) != {"type", "commit", "dirty"}
+            or set(vcs) != {"type", "commit", "inputs_captured"}
             or vcs.get("type") != "git"
         ):
             raise ExportInfoError("info.invalid_metadata")
         commit = vcs.get("commit")
-        dirty = vcs.get("dirty")
+        inputs_captured = vcs.get("inputs_captured")
         if commit is not None and (
             not isinstance(commit, str) or not _COMMIT_RE.fullmatch(commit)
         ):
             raise ExportInfoError("info.invalid_metadata")
-        if not isinstance(dirty, bool):
+        if not isinstance(inputs_captured, bool):
             raise ExportInfoError("info.invalid_metadata")
-        if commit is None and not dirty:
+        if commit is None and inputs_captured:
             raise ExportInfoError("info.invalid_metadata")
-        clean_vcs = {"type": "git", "commit": commit, "dirty": dirty}
+        clean_vcs = {
+            "type": "git", "commit": commit, "inputs_captured": inputs_captured,
+        }
 
     return {
         "schema": EXPORT_INFO_SCHEMA,
@@ -206,22 +208,6 @@ def validate_export_info(raw: Any) -> dict[str, Any]:
         "format": clean_format,
         "doc_lang": doc_lang,
         "vcs": clean_vcs,
-    }
-
-
-def with_capture_state(info: dict[str, Any]) -> dict[str, Any]:
-    """给读取结果补上便于程序判断的正向字段 `vcs.inputs_captured`。"""
-    vcs = info.get("vcs")
-    if not isinstance(vcs, dict):
-        return info
-    return {
-        **info,
-        "vcs": {
-            **vcs,
-            "inputs_captured": (
-                vcs.get("commit") is not None and not bool(vcs.get("dirty"))
-            ),
-        },
     }
 
 

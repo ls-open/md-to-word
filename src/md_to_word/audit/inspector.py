@@ -207,7 +207,6 @@ def audit(
     `lang` 决定类别与说明的语言（中文/英文）；判据与阈值与语言无关。
     流水线传入本次构建已经解析的 `spec`，避免对账阶段重读可能已被改写的格式文件。
     """
-    problems = []
     if spec is None:
         fmt_text, _ = read_text_file(fmt_path)
         spec = parse_format(fmt_text, lang=lang)

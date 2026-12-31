@@ -74,8 +74,15 @@ class FootnoteMixin:
                     yield from citations_in(getattr(node, field.name))
 
         for node in citations_in(footnote.blocks):
-            keys = [(item.key, item.locator, item.prefix, item.label, item.suppress_author) for item in node.items]
-            self.citations.cite(keys, narrative=node.narrative)
+            from md_to_word.transform.citations import CiteRequest
+
+            requests = [
+                CiteRequest(
+                    item.key, item.locator, item.prefix, item.label, item.suppress_author,
+                )
+                for item in node.items
+            ]
+            self.citations.cite(requests, narrative=node.narrative)
 
     def _write_footnotes(self) -> None:
         """生成 word/footnotes.xml 并挂上关系。
@@ -218,10 +225,17 @@ class FootnoteMixin:
         """脚注里的引文：与正文用同一个 CitationEngine，编号/作者-年份保持一致。"""
         if self.citations is None:
             raise UnsupportedFeature(t("writer.citation_without_bibliography", self.lang))
-        keys = [(item.key, item.locator, item.prefix, item.label, item.suppress_author) for item in node.items]
-        segments = self.citations.cite(keys, narrative=node.narrative)
+        from md_to_word.transform.citations import CiteRequest
+
+        requests = [
+            CiteRequest(
+                item.key, item.locator, item.prefix, item.label, item.suppress_author,
+            )
+            for item in node.items
+        ]
+        segments = self.citations.cite(requests, narrative=node.narrative)
         inner = "".join(self._segment_run_xml(text, fmt) for text, fmt in segments)
         if self.model.meta.link_citations:
-            anchor = _bookmark_name(keys[0][0])
+            anchor = _bookmark_name(requests[0].key)
             return f'<w:hyperlink w:anchor="{anchor}">{inner}</w:hyperlink>'
         return inner

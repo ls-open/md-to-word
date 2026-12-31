@@ -24,8 +24,8 @@ from md_to_word.audit.postflight import (
     DocxPartDecodeError, verify_integrity,
 )
 from md_to_word.config import (
-    default_csl_path_for_lang, default_preset_name, get_csl_dir,
-    lang_from_proofing, looks_traditional, resolve_preset_path,
+    default_csl_path_for_lang, default_preset_name,
+    lang_from_proofing, resolve_builtin_csl, resolve_preset_path,
 )
 from md_to_word.diagnostics import Diagnostic
 from md_to_word.export_meta import (
@@ -269,16 +269,6 @@ def prepare_manuscript(options: ExportOptions) -> PreparedManuscript:
         return PreparedManuscript(res, in_p, ok=False)
     res.lang = options.lang if options.lang in ("zh", "en") else doc_lang
     res.doc_lang = doc_lang
-    # 繁体稿在自动选预设时会落到简体 zh-academic；这不改变默认行为，但必须说一声。
-    # 显式给了 --preset 或 -f 时用户已经做了选择，不再打扰。
-    if (
-        not options.preset
-        and not options.format_path
-        and not (in_p.parent / "format.txt").is_file()
-        and looks_traditional(text)
-    ):
-        _warn(res, "pipeline.traditional_preset",
-              t("pipeline.traditional_preset", res.lang), file=in_p)
     return PreparedManuscript(res, in_p, text, encoding, doc_lang)
 
 
@@ -682,39 +672,6 @@ def _absorb_report(res: ExportResult, report) -> None:
     res.errors.extend(report.errors)
 
 
-def _normalized_csl(path: Path, temp_dir: Path, res: ExportResult) -> tuple[Path, Optional[str]]:
-    """把 CSL 里的 direct formatting 去掉，返回 `(可用路径, 原文件 sha256)`。
-
-    同时基于本次实际读取的原始字节计算哈希，保证构建记录里的 `csl_sha256`
-    与进入引擎的是同一份输入，且避免后续重复读盘。
-    """
-    from md_to_word.transform.csl_clean import is_csl, strip_direct_formatting
-
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return path, None  # 读不出来就交给 CSL 引擎去报错，不在这里吞掉
-    digest = hash_bytes(raw)
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        try:
-            text, _ = read_text_file(path)
-        except (OSError, TextDecodeError):
-            return path, digest
-    if not is_csl(text):
-        return path, digest
-    cleaned, removed = strip_direct_formatting(text)
-    if not removed:
-        return path, digest
-    target = temp_dir / "csl-normalized.csl"
-    target.write_text(cleaned, encoding="utf-8")
-    res.messages.append(
-        t("pipeline.csl_normalized", res.lang, name=path.name, attrs=", ".join(removed))
-    )
-    return target, digest
-
-
 def _model_asset_paths(model, base_dir: Path) -> list[Path]:
     """Figure files in document order, including blocks nested in lists/quotes."""
 
@@ -758,7 +715,6 @@ def _build_export_info(
     bib_path: Optional[Path],
     bib_text: str,
     csl_path: Optional[Path],
-    csl_sha256: Optional[str] = None,
     base_path: Optional[Path],
     base_sha256: Optional[str] = None,
 ) -> dict:
@@ -787,7 +743,7 @@ def _build_export_info(
         "bibliography_sha256": (
             hash_bytes(bib_text.encode("utf-8")) if bib_path is not None else None
         ),
-        "csl_sha256": csl_sha256 if csl_sha256 is not None else _optional_file_hash(csl_path),
+        "csl_sha256": _optional_file_hash(csl_path),
         "assets_sha256": [_cached_asset_hash(p) for p in assets],
         "base_template_sha256": (
             base_sha256 if base_sha256 is not None else _optional_file_hash(base_path)
@@ -812,7 +768,7 @@ def _build_export_info(
             manuscript_path,
             inputs,
             # 安装包自带的预设/默认 CSL 是工具输入，不应让用户仓库变脏。
-            # 其余仓库外来源无法由这个 commit 证明，统一标为 dirty。
+            # 其余仓库外来源无法由这个 commit 证明，统一记 inputs_captured=false。
             trusted_roots=(Path(__file__).resolve().parent,),
         )
 
@@ -1082,7 +1038,7 @@ def _run_export_pipeline(
         # 属于把批注当正文。这里无条件剔除，不给开关——代码块里的内容不受影响。
         contract_text = strip_html_comments(manuscript_text)
 
-        # frontmatter 只解析这一次；`csl:` 的路径解析放到真正建引文引擎时。
+        # frontmatter 只解析这一次；`csl:` 的内置样式解析放到真正建引文引擎时。
         # 预检正常时会先报 YAML 错误；关闭预检或直接调库时也要给出结构化失败，
         # 不能 `except Exception: pass` 后悄悄换默认样式。
         fm_data: dict = {}
@@ -1103,6 +1059,17 @@ def _run_export_pipeline(
                         kind=type(loaded).__name__), file=in_p)
                 return res
             fm_data = loaded or {}
+
+        csl_path: Optional[Path] = None
+        if fm_data.get("csl"):
+            csl_path = resolve_builtin_csl(str(fm_data["csl"]))
+            if csl_path is None:
+                # 只接受内置样式；即使稿件没有引用或预检被关闭，也不允许
+                # 非法 csl: 留在输入里静默绕过。
+                _fail(res, "gate.csl.not_builtin",
+                      t("gate.csl.not_builtin", res.lang, path=fm_data["csl"]),
+                      file=in_p)
+                return res
 
         # 临时模板生成
         if not fmt_content:
@@ -1141,9 +1108,6 @@ def _run_export_pipeline(
         bib_text = ""
         bib_path: Optional[Path] = None
         bib_data = None
-        csl_path: Optional[Path] = None
-        csl_input_path: Optional[Path] = None
-        csl_input_sha256: Optional[str] = None
         if isinstance(fm_data, dict) and fm_data.get("bibliography"):
             bib_path, how = resolve_manuscript_path(str(fm_data["bibliography"]), in_p)
             if how:
@@ -1172,26 +1136,8 @@ def _run_export_pipeline(
         if citation_keys:
             from md_to_word.transform.citations import CitationEngine, CitationError
 
-            if fm_data.get("csl"):
-                resolved, how = resolve_manuscript_path(
-                    str(fm_data["csl"]), in_p, skill_csl_dir=get_csl_dir()
-                )
-                if not how:
-                    # 写了 csl: 就必须找到。预检关闭时在这里兜底报错，
-                    # 不许无声回退默认样式——那会印出错误的引用体例还不留痕。
-                    _fail(res, "gate.csl.missing",
-                          t("gate.csl.missing", res.lang, path=fm_data["csl"]),
-                          file=in_p)
-                    return res
-                csl_path = resolved
             if csl_path is None:
                 csl_path = default_csl_path_for_lang(doc_lang)
-            # 先记住稿件实际引用的源文件。CSL 规范化会另写临时副本；Git 是否干净
-            # 必须检查仓库里的原文件，构建标识也应指向原始输入。
-            csl_input_path = csl_path
-            # 用户自带的 CSL：现场剥掉会覆盖模板的 direct formatting（内置样式发布前已规范化）。
-            # 不这么做的话，同一份要求文件换个 CSL，悬挂缩进与行距就跟着变。
-            csl_path, csl_input_sha256 = _normalized_csl(csl_path, Path(temp_dir), res)
             inherited = bib_data.crossrefs if bib_data is not None else ()
             if inherited:
                 _warn(res, "bib.crossref_not_inherited", t(
@@ -1243,8 +1189,7 @@ def _run_export_pipeline(
                 model=model,
                 bib_path=bib_path,
                 bib_text=bib_text,
-                csl_path=csl_input_path,
-                csl_sha256=csl_input_sha256,
+                csl_path=csl_path,
                 base_path=base_plan.base if base_plan is not None else None,
                 base_sha256=base_plan.base_sha256 if base_plan is not None else None,
             )
@@ -1254,7 +1199,7 @@ def _run_export_pipeline(
                     _warn(res, "pipeline.git_no_commit", t(
                         "pipeline.git_no_commit", res.lang,
                     ))
-                elif recorded_vcs.get("dirty"):
+                elif not recorded_vcs.get("inputs_captured"):
                     _warn(res, "pipeline.git_inputs_incomplete", t(
                         "pipeline.git_inputs_incomplete", res.lang,
                     ))

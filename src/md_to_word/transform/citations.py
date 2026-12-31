@@ -38,7 +38,7 @@ from md_to_word.csl.source.json import CiteProcJSON
 from md_to_word.transform.biblio import parse_bibliography
 from md_to_word.csl.profile import StyleProfile
 from md_to_word.csl.output import (
-    _as_narrative_segments, _collapse_numeric_segments,
+    _as_narrative_segments,
     _expand_range, _join_dates, _merge_period_segments,
     _normalize_spaces_segments, _punctuation_in_quote_segments,
     _strip_author_segments, separate_first_field,
@@ -70,39 +70,13 @@ class CitationError(RuntimeError):
 
 @dataclasses.dataclass(frozen=True)
 class CiteRequest:
-    """One citation item: the key plus what the author wrote around it.
-
-    The public API still accepts the historical positional tuple
-    `(key, locator, prefix, label, suppress-author)`, but inside the engine
-    there is one named shape. `len(pair) > 3` scattered through the renderer is
-    how a label silently became a prefix.
-    """
+    """One citation item: the key plus what the author wrote around it."""
 
     key: str
     locator: str = ""
     prefix: str = ""
     label: str = "page"
     suppress_author: bool = False
-
-    @classmethod
-    def coerce(cls, value) -> "CiteRequest":
-        if isinstance(value, cls):
-            return value
-        parts = tuple(value)
-        if not parts:
-            raise CitationError("citation item has no key")
-        def text(index: int, default: str = "") -> str:
-            if len(parts) <= index or parts[index] is None:
-                return default
-            return str(parts[index])
-
-        return cls(
-            key=text(0),
-            locator=text(1),
-            prefix=text(2),
-            label=text(3, "page"),
-            suppress_author=bool(parts[4]) if len(parts) > 4 else False,
-        )
 
 
 class CitationEngine:
@@ -522,8 +496,8 @@ class CitationEngine:
         The complete layout runs once. While it renders each item, it captures
         that item's independently formatted layout value in the same ContextVar
         list. Rebuilding the uncollapsed citation from those known pieces and
-        comparing it with the complete render is the compatibility check: an
-        unusual style falls back to the old helper instead of changing output.
+        comparing it with the complete render verifies that the structured path
+        preserves the style.
         """
         captured: list[tuple[int, object]] = []
         token = CITATION_ITEM_OUTPUTS.set(captured)
@@ -534,7 +508,9 @@ class CitationEngine:
 
         baseline = merge_segments(to_segments(rendered_output))
         if len(captured) != len(citation.cites):
-            return _collapse_numeric_segments(baseline, bare=True, enabled=True)
+            raise RuntimeError(
+                "numeric citation render did not expose one output per citation item"
+            )
         rendered = [
             rendered_item(number, to_segments(output))
             for number, output in captured
@@ -550,10 +526,12 @@ class CitationEngine:
         )
         uncollapsed = assemble_numeric_citation(rendered, collapse=False, **kwargs)
         if uncollapsed is None or merge_segments(uncollapsed) != baseline:
-            return _collapse_numeric_segments(baseline, bare=True, enabled=True)
+            raise RuntimeError(
+                "structured numeric citation does not match the CSL layout"
+            )
         collapsed = assemble_numeric_citation(rendered, collapse=True, **kwargs)
         if collapsed is None:
-            return baseline
+            raise RuntimeError("numeric citation could not be collapsed from known numbers")
         return collapsed
 
     def _split_author(self, key: str, segments: list[tuple[str, dict]],
@@ -714,9 +692,9 @@ class CitationEngine:
     def has(self, key: str) -> bool:
         return key in self._known
 
-    def cite(self, keys: Sequence[CiteRequest | tuple],
+    def cite(self, keys: Sequence[CiteRequest],
              narrative: bool = False) -> list[tuple[str, dict]]:
-        """`keys` 是 CiteRequest 或 (key, locator[, prefix[, label[, -@]]]) 序列。
+        """`keys` 是一组 CiteRequest。
 
         同一组只注册一次，避免重复计入编号。
 
@@ -725,7 +703,9 @@ class CitationEngine:
 
         返回 (文本, 格式) 片段序列——上标/斜体这类格式由 CSL 决定，不能丢成纯文本。
         """
-        requests = tuple(CiteRequest.coerce(pair) for pair in keys)
+        requests = tuple(keys)
+        if not all(isinstance(request, CiteRequest) for request in requests):
+            raise TypeError("citation items must be CiteRequest instances")
         cache_key = (requests, narrative)
         if cache_key in self._rendered:
             return self._rendered[cache_key]
@@ -746,7 +726,6 @@ class CitationEngine:
         narrative_names: list[str] = []
         capture_names = narrative and len(requests) == 1
         names_token = FIRST_NAMES.set(narrative_names) if capture_names else None
-        numeric_structured = False
         try:
             with self._disambiguation_context():
                 # 样式没显式渲染 `year-suffix` 时，后缀由 `_render` 补；单条引用也必须走
@@ -775,7 +754,6 @@ class CitationEngine:
                     )
                 ):
                     segments = self._render_structured_numeric(citation)
-                    numeric_structured = True
                 elif (
                     needs_suffix
                     or any(
@@ -810,18 +788,6 @@ class CitationEngine:
                 narrative_names[0] if narrative_names else "",
                 prefix=prefix, suffix=suffix, and_word=and_word,
             )
-        # 前缀/定位符里的数字不是引用编号：有它们时不合并，避免把 `see 2019, 2020`
-        # 或页码 `1, 2, 3` 并成区间。
-        has_extra = any(
-            request.locator or request.prefix for request in requests
-        )
-        # Structured numeric rendering already folded known citation-number
-        # runs. Extra locator/prefix content must stay verbatim; other numeric
-        # styles without collapse semantics never enter the structured branch.
-        if not numeric_structured:
-            segments = _collapse_numeric_segments(
-                segments, bare=self._numeric,
-                enabled=self._numeric and not has_extra)
         segments = self._finish(segments)
         self._rendered[cache_key] = segments
         return segments
