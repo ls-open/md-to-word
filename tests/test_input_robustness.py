@@ -123,6 +123,15 @@ def test_contract_points_every_language_to_the_single_manual() -> None:
         assert "guide.md" not in output and "manual_en.md" not in output
 
 
+def test_contract_section_marker_examples_match_builtin_roles() -> None:
+    """英文默认预设没有 body 角色；速查不能给出抄用即报错的命名节示例。"""
+    en = contract_cheatsheet("en")
+    zh = contract_cheatsheet("zh")
+    assert "{{< section body >}}" not in en
+    assert "{{< section name >}}" in en and "declared in the format file" in en
+    assert "节名须在格式文件中声明" in zh
+
+
 def test_contract_includes_a_copyable_merged_table_example_in_each_language() -> None:
     zh = contract_cheatsheet("zh")
     en = contract_cheatsheet("en")

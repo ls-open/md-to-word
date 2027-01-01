@@ -9,7 +9,7 @@
 | `export.sh` | 导出。先用仓库里的 `src/`，没有源码时退回已安装的 `md-to-word` | `md-to-word` / `python3 -m md_to_word` |
 | `acceptance.sh` | **发版前的安装验收**：建 wheel → 干净 venv 安装 → 跑 --version/--contract/init/导出/--json/--pdf/反推与 AI 操作员黑盒场景 | —（这一步只有安装后才成立） |
 | `ai_operator_acceptance.py` | **AI 操作员黑盒回归**：多模板重复导出、罕见格式、分层诊断、失败保旧、CLI/Python/MCP 身份、Git 与 `info` 读回 | —（可用 `--cli` 指向任意已安装入口） |
-| `release.sh` | **发版一条命令**：升版本号 → 重出七份样例 → 重建样张页 → 跑门禁 → 提交并打 tag。推远端/发 PyPI/建 GitHub Release 要显式加 `--push` / `--publish` / `--release`；发布说明用 `--notes-file` 给，不给则按提交标题自动生成 | —（编排上面这些步骤） |
+| `release.sh` | **发版一条命令**：升版本号 → 重出七份样例 → 重建样张页 → 跑门禁 → 提交并打 tag。推远端/发 PyPI/建 GitHub Release 要显式加 `--push` / `--publish` / `--release`；对外发布先推 main，等同一提交的远端 CI 全绿，再推 tag；`--publish` 自动跑安装验收。发布说明用 `--notes-file` 给，不给则按提交标题自动生成 | —（编排上面这些步骤） |
 | `runtime_dependencies.py` | 从 `pyproject.toml` 读取依赖下限：检查当前解释器，或输出 CI 最低版本安装清单 | —（`export.sh`、`release.sh` 与 CI 共用） |
 | `pdf_pages.py` | PDF 逐页转 PNG（pypdfium2，确定性写出），供发版与样例页图使用 | —（与导出时 PDF 图栅格化同一渲染器） |
 | `coverage.sh` | 本地覆盖率诊断：跑默认测试集并输出包内模块的 term-missing 报告（跳过已全覆盖的模块），不设阈值 | —（诊断工具，不是门禁） |

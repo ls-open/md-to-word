@@ -107,8 +107,8 @@ whose formatting was never mapped. When an accepted alternative exists, the diag
   in YAML is rejected.
 - Body headings start with `#`; levels run consecutively through `######` and never skip.
 - Append `{.unlisted}` or `{不入目录}` to a heading to keep its `#` hierarchy and equation chapter
-  numbering while excluding it from the TOC. It then does not switch a `{style-title:Heading 1}`
-  running header; use `{{< section >}}` when that heading needs a different header.
+  numbering while excluding it from the TOC. It does not switch a `{style-title:Heading 1}` header;
+  to give its section a different header, use a named section role that declares `header:`.
 - If headings carry Arabic numbers (`1.`, `2.1`, `2.1.1`), the numbering depth must equal the
   number of `#` characters.
 
@@ -133,9 +133,8 @@ To style a paragraph, start the line with `%% Style Name content`:
   header only when declared with `join-toc`/`no-toc` and `join-header`/`no-header`. `join-header`
   maps the paragraph to Word's `Heading 1` while preserving its declared look; `no-toc` and
   `join-header` cannot be combined.
-- Every block-level element (equation, first table row, standalone image, code block, `%%` line)
-  must be separated from adjacent body text by a blank line. A `%% Table-Caption` may sit directly
-  above the first table row.
+- Use blank lines between block-level elements and surrounding prose; a `%% Table-Caption` may sit
+  directly above the first table row.
 
 ### 2.3 Equations
 There is one numbering syntax: `$$…$$ {#eq-label}`. The writer numbers equations in order of
@@ -208,18 +207,22 @@ form the header. A multi-row header repeats with `repeat-header`. Appearance bel
 belong in Word or a template.
 
 ### 2.5 Block markers
-Only these three markers are recognised, each on its own line with blank lines around it:
+Three shortcode types are recognised, in the four forms below: pagebreak, TOC, plain section and
+named section. `toc` takes an optional depth. Each marker must occupy its own line and be followed
+by a blank line before prose or a heading:
 
 | Marker | Effect |
 |:--|:--|
 | `{{< pagebreak >}}` | Page break |
-| `{{< toc >}}` / `{{< toc 2 >}}` | TOC field; depth follows declared `TOC-1/2/3` styles or the number (1–5; N requires matching `TOC N` style) |
+| `{{< toc >}}` / `{{< toc N >}}` | TOC field. Without N, depth is the highest declared `TOC-1`–`TOC-5` style; with N (1–5), every level through N must be declared. Levels 1–3 are always required |
 | `{{< section >}}` | Plain section break using the format file's global settings |
-| `{{< section body >}}` | Names the section below it; numbering, header and footer come from that name's declarations |
+| `{{< section body >}}` | Names the section below it; declared role settings override the global page numbering, header and footer |
 
 - A section name must be declared in the format file (`Section: body`, then `body page-number:
   lowerRoman start 1`, `body header: none`, `body footer: {page}`). `zh-academic`, `zh-thesis`
   and `zh-tw-academic` declare `封面` / `前置` / `正文` / `附录`. An undeclared name stops export.
+- Omitted role settings keep the global page-number format, header and footer and continue the
+  current numbering. Write `none` to clear a role's header or footer explicitly.
 - The marker names the section **below** it. At the top of the manuscript it names the first
   section and adds no blank page. Do not put `{{< pagebreak >}}` after a section marker; the break
   already starts a new page.
@@ -654,4 +657,4 @@ Set `crossref.chapters: true` on nested YAML lines. Use
 Write `Header Content: {style-title:Heading 1}` in the format file. Every chapter must use `#`
 (`##` does not supply the title); `References-Title` and any declared `Abstract-Title` must use
 `join-toc join-header` or explicitly `no-header`; `{.unlisted}` headings do not switch the running
-header—use `{{< section >}}` when they need one.
+header—give their section a different header with a named section role that declares `header:`.

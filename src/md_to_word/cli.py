@@ -102,8 +102,9 @@ and no-row-split in the format file's `Table:` row, for example:
 A break inside one paragraph: end the line with a backslash or two spaces (otherwise every
 line is its own paragraph).
 
-Block markers (one per line, blank lines around): `{{{{< pagebreak >}}}}`, `{{{{< toc 2 >}}}}`,
-`{{{{< section body >}}}}`.
+Block markers (one per line; leave a blank line before following prose or a heading):
+`{{{{< pagebreak >}}}}`, `{{{{< toc 2 >}}}}`, `{{{{< section >}}}}` or `{{{{< section name >}}}}`
+for a role declared in the format file.
 
 Check without writing a file: `md-to-word manuscript.md --validate-only`.
 
@@ -147,8 +148,8 @@ HTML 只表达表格结构；边框、单元格垂直对齐、内边距、表后
 
 同一段落内换行：行尾写一个 `\\` 或两个空格（不写标记时，每一行各自成段）。
 
-块级标记（独占一行，前后留空行）：`{{{{< pagebreak >}}}}`、`{{{{< toc 2 >}}}}`、
-`{{{{< section 正文 >}}}}`。
+块级标记（独占一行，后接正文或标题前留空行）：`{{{{< pagebreak >}}}}`、`{{{{< toc 2 >}}}}`、
+`{{{{< section 正文 >}}}}`（节名须在格式文件中声明）。
 
 只检查不导出：`md-to-word 稿件.md --validate-only`。
 

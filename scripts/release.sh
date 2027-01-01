@@ -7,11 +7,13 @@
 # 用法:
 #   bash scripts/release.sh 3.6.1 --dry-run          # 只报告将做什么，不落任何改动
 #   bash scripts/release.sh 3.6.1                    # 改造 + 提交 + 打 tag（不推、不发）
-#   bash scripts/release.sh 3.6.1 --push --publish   # 再加推送与上传
+#   bash scripts/release.sh 3.6.1 --push --publish   # 推送、等远端 CI 全绿、验收后上传
 #   bash scripts/release.sh 3.6.1 --push --publish --release
 #   bash scripts/release.sh 3.6.1 --full             # 提交前额外跑 acceptance.sh（建 wheel、干净 venv 装一遍）
 #
 # GitHub Release：`--release` 在推送后用 gh 创建（tag 必须已在远端，所以默认要求同时加 `--push`）。
+# 上传 PyPI 或创建 GitHub Release 时，先在推进远端 main 后等该提交的 CI 全绿，再推 tag；
+# `--publish` 自动包含 `--full` 安装验收，且必须同时加 `--push`。
 # 发布说明优先用 `--notes-file <文件>`；没给就按上一个 tag 到本版的提交标题生成一份草稿。
 # 标题可用 `--title <文字>` 覆盖，默认是 `v<版本号>`。--release 需要本机 gh 已登录。
 #
@@ -63,6 +65,10 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
+if [ "$PUBLISH" = 1 ]; then
+    FULL=1
+fi
+
 if [ -n "$NOTES_FILE" ]; then
     case "$NOTES_FILE" in
         /*) ;;
@@ -84,6 +90,35 @@ DEMOS=(
 
 die() { echo "✗ $*" >&2; exit 1; }
 step() { echo; echo "── $* ──"; }
+
+CI_WAIT_SECONDS="${CI_WAIT_SECONDS:-1800}"
+CI_POLL_SECONDS="${CI_POLL_SECONDS:-10}"
+
+wait_for_ci() {
+    local sha="$1" deadline line run_id status conclusion
+    deadline=$(( $(date +%s) + CI_WAIT_SECONDS ))
+    echo "   等待 $sha 的 CI 结果…"
+    while [ "$(date +%s)" -lt "$deadline" ]; do
+        line="$(gh run list --workflow CI --event push --commit "$sha" --limit 1 \
+            --json databaseId,status,conclusion \
+            --jq '.[0] | "\(.databaseId)|\(.status)|\(.conclusion // "")"' \
+            2>/dev/null || true)"
+        if [ -n "$line" ]; then
+            IFS='|' read -r run_id status conclusion <<< "$line"
+            if [ "$status" = "completed" ]; then
+                if [ "$conclusion" = "success" ]; then
+                    echo "   CI #$run_id 通过"
+                    return 0
+                fi
+                echo "   CI #$run_id 未通过：${conclusion:-unknown}" >&2
+                return 1
+            fi
+        fi
+        sleep "$CI_POLL_SECONDS"
+    done
+    echo "   等待 CI 超时（${CI_WAIT_SECONDS}s）" >&2
+    return 1
+}
 
 # PyPI 发布工具：显式 PUBLISHER 优先；否则按现有凭据选。
 if [ "$PUBLISH" = 1 ] && [ -z "${PUBLISHER:-}" ]; then
@@ -125,12 +160,19 @@ if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
     die "tag v$VERSION 已存在"
 fi
 
+if [ "$PUBLISH" = 1 ] && [ "$PUSH" != 1 ]; then
+    die "上传 PyPI 前必须推送候选提交并等远端 CI：请同时加 --push"
+fi
+
 if [ "$RELEASE" = 1 ]; then
     [ "$PUSH" = 1 ] || die "创建 GitHub Release 需要 tag 已在远端：请同时加 --push"
-    command -v gh >/dev/null 2>&1 || die "创建 GitHub Release 需要 gh CLI"
-    gh auth status >/dev/null 2>&1 || die "gh 未登录：先 gh auth login"
     [ -z "$NOTES_FILE" ] || [ -f "$NOTES_FILE" ] || die "--notes-file 指向的文件不存在：$NOTES_FILE"
     [ -n "$RELEASE_TITLE" ] || RELEASE_TITLE="v$VERSION"
+fi
+
+if [ "$PUBLISH" = 1 ] || [ "$RELEASE" = 1 ]; then
+    command -v gh >/dev/null 2>&1 || die "远端 CI 门禁需要 gh CLI"
+    gh auth status >/dev/null 2>&1 || die "gh 未登录：先 gh auth login"
 fi
 
 if [ "$PUBLISH" = 1 ]; then
@@ -151,7 +193,13 @@ if [ "$DRY_RUN" = 1 ]; then
         echo "  4. 跑 pytest"
     fi
     echo "  5. git commit「release: ${VERSION}」并打 tag v${VERSION}"
-    if [ "$PUSH" = 1 ]; then echo "  6. git push origin main --tags"; fi
+    if [ "$PUSH" = 1 ]; then
+        if [ "$PUBLISH" = 1 ] || [ "$RELEASE" = 1 ]; then
+            echo "  6. git push origin main；等该提交远端 CI 全绿后推送 tag v${VERSION}"
+        else
+            echo "  6. git push origin main --tags"
+        fi
+    fi
     if [ "$PUBLISH" = 1 ]; then echo "  7. 构建产物并用 ${PUBLISHER} 上传 PyPI"; fi
     if [ "$RELEASE" = 1 ]; then
         echo "  8. gh release create v${VERSION} --title「${RELEASE_TITLE}」"
@@ -240,7 +288,14 @@ echo "   变动 $(git show --stat --format='' HEAD | tail -1)"
 # ── 7. 推送 / 上传（都要显式要求） ─────────────────────────────────────────────
 if [ "$PUSH" = 1 ]; then
     step "推送到 origin"
-    git push origin main --tags
+    if [ "$PUBLISH" = 1 ] || [ "$RELEASE" = 1 ]; then
+        git push origin main
+        step "等待远端 CI"
+        wait_for_ci "$(git rev-parse HEAD)" || die "远端 CI 未通过；未上传 PyPI，也未创建 GitHub Release"
+        git push origin "v$VERSION"
+    else
+        git push origin main --tags
+    fi
 fi
 
 if [ "$PUBLISH" = 1 ]; then

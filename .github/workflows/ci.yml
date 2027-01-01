@@ -119,6 +119,7 @@ jobs:
               "md_to_word/presets/zh-academic.txt",
               "md_to_word/presets/en-nature.txt",
               "md_to_word/resources/pure_modern_base.docx",
+              "md_to_word/resources/manual.md",
               "md_to_word/resources/csl/nature.csl",
               "md_to_word/csl/data/locales/locales.json",
               "md_to_word/csl/data/locales/locales-en-US.xml",

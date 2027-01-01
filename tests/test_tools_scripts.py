@@ -52,3 +52,18 @@ def test_release_resolves_notes_file_before_changing_directory() -> None:
     script = (ROOT / "scripts" / "release.sh").read_text(encoding="utf-8")
     assert 'CALLER_PWD="$PWD"' in script
     assert 'NOTES_FILE="$CALLER_PWD/$NOTES_FILE"' in script
+
+
+def test_release_gates_external_publication_on_acceptance_and_remote_ci() -> None:
+    """PyPI 上传前必须验收安装包，并等推送提交的远端全平台 CI 全绿。"""
+    script = (ROOT / "scripts" / "release.sh").read_text(encoding="utf-8")
+    assert 'if [ "$PUBLISH" = 1 ]; then\n    FULL=1\nfi' in script
+    assert '[ "$PUBLISH" = 1 ] && [ "$PUSH" != 1 ]' in script
+    assert 'gh run list --workflow CI --event push --commit "$sha"' in script
+    assert 'BUILD_PYTHON="$PYTHON" bash scripts/acceptance.sh' not in script
+
+    push_main = script.index('git push origin main\n', script.index('step "推送到 origin"'))
+    wait_ci = script.index('wait_for_ci "$(git rev-parse HEAD)"', push_main)
+    push_tag = script.index('git push origin "v$VERSION"', wait_ci)
+    upload = script.index('uv publish', push_tag)
+    assert push_main < wait_ci < push_tag < upload
