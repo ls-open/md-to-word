@@ -738,7 +738,7 @@ def validate_manuscript(
                     line=fm_key_lines.get("bibliography"),
                 )
 
-        # 1b. 只接受包内 30 份内置 CSL，按精确文件名匹配。外部/自定义样式没有经过
+        # 1b. 只接受包内内置 CSL，按精确文件名匹配。外部/自定义样式没有经过
         # citeproc-js 差分与规范化，不允许悄悄进入成品；内置样式仍过同一能力门。
         if fm_data.get("csl"):
             csl_path = resolve_builtin_csl(str(fm_data["csl"]))
@@ -767,7 +767,7 @@ def validate_manuscript(
                         "gate.csl.unsupported",
                         t("gate.csl.unsupported", lang,
                           feature="; ".join(exc.errors), path=fm_data["csl"]),
-                        line=None,
+                        line=fm_key_lines.get("csl"),
                     )
 
         # 1b2. 写在 YAML 里的内容性字段：引擎只认正文的样式行，这里不静默丢。
@@ -786,7 +786,7 @@ def validate_manuscript(
                 report.error(
                     "gate.yaml.key_unused",
                     t("gate.yaml.key_unused", lang, key=key, form=t(form_key, lang)),
-                    line=None,
+                    line=fm_key_lines.get(key),
                 )
 
         # 1c. 未写 csl 的提示（默认样式由格式的校对语言决定；格式没写才看正文）
@@ -819,10 +819,15 @@ def validate_manuscript(
             if key not in known and key not in blocked
         ]
         if unknown:
+            first_line = next(
+                (fm_key_lines[str(key)] for key in unknown
+                 if str(key) in fm_key_lines),
+                None,
+            )
             report.error(
                 "gate.yaml.unknown",
                 t("gate.yaml.unknown", lang, keys=", ".join(sorted(map(str, unknown)))),
-                line=None,
+                line=first_line,
             )
 
         # 1b2. crossref 是一个封闭的小配置：只认 eq-prefix 与 chapters，
@@ -832,7 +837,7 @@ def validate_manuscript(
             report.error(
                 "gate.crossref.not_mapping",
                 t("gate.crossref.not_mapping", lang, kind=type(_cr).__name__),
-                line=None,
+                line=fm_key_lines.get("crossref"),
             )
         elif isinstance(_cr, dict):
             unknown_crossref = sorted(set(map(str, _cr)) - {"eq-prefix", "chapters"})
@@ -896,7 +901,12 @@ def validate_manuscript(
                     bibliography_data = load_bibliography(bib_text, lang)
                 problem = bibliography_data.problem
                 if problem:
-                    report.error("gate.bib.invalid", problem, file=str(bib_path))
+                    report.error(
+                        "gate.bib.invalid",
+                        problem,
+                        file=str(bib_path),
+                        line=bibliography_data.problem_line,
+                    )
                 known_keys = set() if problem else set(bibliography_data.keys)
                 if not known_keys and not problem:
                     bare = citations_without_bibliography(body_text, fm_offset)
@@ -905,7 +915,7 @@ def validate_manuscript(
                             "gate.bib.empty",
                             t("gate.bib.empty", lang,
                               name=Path(bib_path).name, count=len(bare)),
-                            line=None,
+                    line=bare[0],
                         )
                 cite_issues = citation_key_issues(body_text, known_keys, fm_offset, lang)
                 if cite_issues:
@@ -945,7 +955,7 @@ def validate_manuscript(
                     "gate.citation.no_bibliography",
                     t("gate.citation.no_bibliography", lang,
                       count=len(bare_cites), shown=shown),
-                    line=None,
+                    line=bare_cites[0],
                 )
 
     # 1d. 手写文献列表：不在样式表里，格式无从谈起。不阻断（可能是未完成的草稿），

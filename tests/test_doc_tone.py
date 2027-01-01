@@ -25,9 +25,7 @@ DOCS = (
     REPO / "README.md",
     REPO / "README_EN.md",
     REPO / "SKILL.md",
-    RESOURCES / "guide.md",
     RESOURCES / "manual.md",
-    RESOURCES / "manual_en.md",
     # 展示页的文案有两处来源：页面模板（page.html）与样张数据（catalog.py）。它们都不在
     # 包内文档里，却是用户最先读到的那一段。改了 catalog 里的「企业级技术报告」，页面上
     # 那句照样在——所以两份都得进这张网。

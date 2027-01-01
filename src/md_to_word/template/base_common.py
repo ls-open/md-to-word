@@ -80,6 +80,9 @@ class BaseOutcome:
     cover_sections: int
     layout_verified: bool
     notes: list[str] = field(default_factory=list)
+    # 未做版面验真的原因："unavailable"（无 Word）或 "markup"（底模带批注/修订）。
+    # 进度日志据此说实情，不能把主动跳过说成环境缺依赖。
+    layout_skip_reason: str | None = None
 
 
 @dataclass

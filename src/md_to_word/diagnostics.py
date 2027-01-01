@@ -1,10 +1,10 @@
 """md_to_word.diagnostics — 机器可读的诊断条目。
 
 `errors` / `warnings` 是给人读的句子，`diagnostics` 是给程序读的同一条信息：
-稳定的 `code`、严重度、文件与行号。两条出口（CLI `--json`、MCP）都从这里取，
+机器可读的 `code`、严重度、文件与行号。两条出口（CLI `--json`、MCP）都从这里取，
 不在各自那里再拼一遍。
 
-`code` 用 i18n 键或类别名，一经发布不再改名——改 `code` 等于改 Agent 的分支条件。
+`code` 用 i18n 键或类别名；当前版本内不随手改名，契约与测试负责锁住实际出口。
 """
 
 from __future__ import annotations

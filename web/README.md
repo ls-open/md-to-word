@@ -56,7 +56,7 @@ GitHub Pages 的源是 **`main` 分支的 `/docs` 目录**（仓库 Settings →
 ## 已知局限
 
 - 预览图是**第一页**。样张都是单页稿；想看学位论文的九页，去仓库 `demo/01_chinese_thesis/`。
-- 页面只做展示，不能改内容。想试自己的稿子：`pip install md-to-word-docx`，或把 Markdown 交给
+- 页面只做展示，不能改内容。想试自己的稿子：`pip install "md-to-word-docx>=6.2.0"`，或把 Markdown 交给
   装了本技能的 Agent。
 - PDF 是 Word 在 macOS 上渲染的，Windows 下的分页没有验证过；`docs/index.html` 的措辞不要写成
   「任何机器上都长这样」。

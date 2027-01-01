@@ -47,6 +47,13 @@ SIZE_MAP: dict[str, Pt] = {
 # ── YAML 键（与位置无关的配置；标题、作者、摘要写在正文样式行里）──
 YAML_KEYS = ("bibliography", "csl", "crossref", "link-citations")
 
+# 稿件契约接受的块标记：解析器认 name，对外契约给出一条可直接解析的最小写法。
+BLOCK_MARKERS = (
+    ("pagebreak", "{{< pagebreak >}}"),
+    ("toc", "{{< toc >}}"),
+    ("section", "{{< section >}}"),
+)
+
 # ── 样式正典表（Word 内部样式名 → 中文正典名、英文正典名）──
 # 每个 Word 样式只有两个可写名字：一个中文、一个英文。不接受同语言别名——
 # 词表是封闭的，写错就报错并提示正典名，不猜「最接近的那一个」。
@@ -286,6 +293,9 @@ HEADING_STYLES: dict[str, str] = {
     f"Heading {i}": f"{'一二三四五六'[i - 1]}级标题" for i in range(1, 7)
 }
 HEADING_STYLE_NAMES = frozenset(HEADING_STYLES)
+
+# 由引擎生成的段落样式，不接受稿件用 `%%` 手写。
+GENERATED_STYLES = frozenset({"Bibliography"})
 
 
 # ── 页码格式（中英支持）──

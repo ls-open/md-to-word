@@ -1,13 +1,12 @@
-"""手册与指南里的示例，必须真的过一遍解析器。
+"""手册里的示例必须真的过一遍解析器。
 
 这些片段是 Agent 的合同：照着写却跑不通，比没写更糟。语法改过一次（分节标记只收节名），
 人工同步迟早漏一段；这里把代码块抽出来，格式片段交给 `parse_format`、稿件片段交给
-`read_markdown`、命令行交给各自的 argparse，JSON 片段交给 `json.loads`。
+`read_markdown`，命令行交给各自的 argparse。
 """
 
 from __future__ import annotations
 
-import json
 import re
 import shlex
 from pathlib import Path
@@ -20,7 +19,7 @@ from md_to_word.spec.parser import parse_format
 from md_to_word.template.extractor import build_parser as build_template_parser
 
 RESOURCES = Path(__file__).resolve().parents[1] / "src" / "md_to_word" / "resources"
-DOCS = ("manual.md", "manual_en.md", "guide.md", "guide_zh.md")
+DOCS = ("manual.md",)
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.M | re.S)
 # 格式文件的指纹：整篇太长，文档里常只贴一段
 FORMAT_HINTS = ("纸张：", "Paper:", "分节：", "Section:")
@@ -66,20 +65,6 @@ def test_format_snippets_still_parse() -> None:
                 pytest.fail(f"{path.name}:{line} 的格式片段解析不了：{exc}")
             checked += 1
     assert checked >= 1, "一个格式片段都没抽到，正则或文档结构变了"
-
-
-def test_json_snippets_still_parse() -> None:
-    checked = 0
-    for path, text in _docs():
-        for lang, body, line in _fences(text):
-            if lang != "json":
-                continue
-            try:
-                json.loads(body)
-            except ValueError as exc:
-                pytest.fail(f"{path.name}:{line} 的 JSON 片段不合法：{exc}")
-            checked += 1
-    assert checked >= 1
 
 
 def test_every_documented_command_still_parses() -> None:

@@ -107,6 +107,23 @@ def test_public_python_surface_cannot_disable_export_gates() -> None:
         assert not hasattr(md_to_word, internal), internal
 
 
+def test_cli_can_inspect_a_base_template_without_exporting(capsys) -> None:
+    import json
+
+    from md_to_word.cli import main
+    from md_to_word.config import get_base_template_path
+
+    source = get_base_template_path()
+    before = source.read_bytes()
+    code = main(["inspect-base", str(source), "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["ok"] is True
+    assert payload["section_count"] == 1
+    assert payload["compat_mode"] == "15"
+    assert source.read_bytes() == before
+
+
 def test_python_reads_export_info_without_shelling_out(tmp_path: Path) -> None:
     manuscript = _manuscript(tmp_path)
     result = md_to_word.export(manuscript, preset="zh-academic")

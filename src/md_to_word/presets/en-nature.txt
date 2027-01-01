@@ -4,8 +4,8 @@
 # Usage: md-to-word manuscript.md --preset en-nature
 #
 # This is a generic single-column journal/preprint layout, not a reproduction of any
-# publisher's template. The preset id `en-nature` is kept stable for existing scripts;
-# the layout itself is generic. Tune per journal: the body is set to 1.5 line spacing
+# publisher's template; `en-nature` names this generic default. Tune per journal:
+# the body is set to 1.5 line spacing
 # for readable review copies; journals that require double spacing only need
 # `line-spacing 1.5` -> `line-spacing 2.0` on the body lines.
 #

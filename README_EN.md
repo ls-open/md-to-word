@@ -53,7 +53,7 @@ npx skills add ls-open/md-to-word
 #### 2. CLI (Generating `.docx` does not require Pandoc, Quarto, or Office)
 
 ```bash
-pip install md-to-word-docx
+pip install "md-to-word-docx>=6.2.0"
 md-to-word init --preset en-nature --lang en
 md-to-word hello.md -f format.txt -o hello.docx
 ```
@@ -82,7 +82,7 @@ info = read_export_info("hello.docx")                # embedded build and Git re
   "mcpServers": {
     "md-to-word": {
       "command": "uvx",
-      "args": ["--from", "md-to-word-docx[mcp]", "md-to-word-mcp"]
+      "args": ["--from", "md-to-word-docx[mcp]>=6.2.0", "md-to-word-mcp"]
     }
   }
 }
@@ -94,17 +94,17 @@ info = read_export_info("hello.docx")                # embedded build and Git re
 
 - **Content and layout separation**: prose lives in Markdown; typography rules live in plain-text `format.txt` (or a built-in preset). When switching journals or templates, update the rules and re-export.
 - **Native Word objects**: editable OMML equations (centered with right-aligned numbers), three-line tables with opt-in repeated headers across page breaks, per-section Roman/Arabic page numbering, dynamic TOC fields, and chapter running headers.
-- **30 CSL citation styles**: ships with 30 tested styles including GB/T 7714, APA, Nature, IEEE, and *Sociological Studies* (`shxyj.csl`); `csl:` accepts only these built-in exact file names. `CSL-JSON` is preferred (direct Zotero/Mendeley/Crossref export); `.bib` is also supported. Simplified Chinese author-date styles sort by Hanyu Pinyin.
+- **Built-in CSL citation styles**: covers commonly used styles including GB/T 7714, APA, Nature, IEEE, and *Sociological Studies*. `CSL-JSON` is preferred (direct Zotero export; Crossref metadata through its API); `.bib` is also supported. Simplified Chinese author-date styles sort by Hanyu Pinyin.
 - **Deterministic compilation & quality gates**: pre-flight validation, post-export content-loss checks, and XML reconciliation when using a base template; syntax and format violations stop with line numbers for closed-loop fixes; the same inputs produce the same text, styles and objects, while each export embeds privacy-safe build information without paths or commit messages.
-- **Self-describing Word output**: `md-to-word info paper.docx` reads the export time, build identity, format hash and optional Git commit with whether every build input was captured by it. Commit messages, authors, paths and branch names are never embedded.
+- **Self-describing Word output**: `md-to-word info paper.docx` reads the export time, build identity, format hash and optional Git commit with whether every user-provided input file was captured by it; bundled presets and default styles are fixed by the tool version and hashes. Commit messages, authors, paths and branch names are never embedded.
 
 ---
 
 ### Documentation & Boundaries
 
-- **Guides & full specification**: [Agent guide](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/guide.md) · [Full manual](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual_en.md) (complete vocabulary, preserving an existing `.docx` cover with `--base-template`, reverse-engineering style drafts, `--validate-only` / `--json` / `--contract`).
-- **Boundaries**: ordinary tables use Markdown pipes and merged cells use strict HTML table syntax through the same export command. Visual layout, Word-native operations and citation limits are specified in the [manual](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual_en.md). Verify final layout in Microsoft Word.
-- **Requesting another CSL style**: if a journal or publisher style you need is missing, open a [GitHub Issue](https://github.com/ls-open/md-to-word/issues) with the journal name and a style link or CSL file plus sample citations. New styles enter the built-in set and pass testing before release, because an untested CSL can produce typesetting deviations without warning. For an immediate task, use the closest built-in style and adjust locally in Word after export.
+- **Full specification**: [Manual](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md) (English; complete syntax, preserving an existing `.docx` cover with `--base-template`, reverse-engineering style drafts, `--validate-only` / `--json` / `--contract`). After installation, `md-to-word --contract` prints the local manual and preset paths, and `md-to-word --contract --json` returns the style, CSL, preset and contract lists.
+- **Boundaries**: ordinary tables use Markdown pipes and merged cells use strict HTML table syntax through the same export command. Visual layout, Word-native operations and citation limits are specified in the [manual](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md). Verify final layout in Microsoft Word.
+- **Requesting another CSL style**: untested external styles can fail silently on complex citations, so the tool loads only bundled, verified styles. If a journal or publisher style you need is missing, open a [GitHub Issue](https://github.com/ls-open/md-to-word/issues) with the journal name and a style link or CSL file plus sample citations; new styles enter the built-in set after testing. For an immediate task, use the closest built-in style and adjust locally in Word after export.
 
 ---
 

@@ -53,7 +53,7 @@ npx skills add ls-open/md-to-word
 #### 2. 终端命令行（生成 `.docx` 不依赖 Pandoc / Quarto / Office）
 
 ```bash
-pip install md-to-word-docx
+pip install "md-to-word-docx>=6.2.0"
 md-to-word init
 md-to-word hello.md -f format.txt -o hello.docx
 ```
@@ -82,7 +82,7 @@ info = read_export_info("hello.docx")                 # 读取成品内嵌的构
   "mcpServers": {
     "md-to-word": {
       "command": "uvx",
-      "args": ["--from", "md-to-word-docx[mcp]", "md-to-word-mcp"]
+      "args": ["--from", "md-to-word-docx[mcp]>=6.2.0", "md-to-word-mcp"]
     }
   }
 }
@@ -94,17 +94,17 @@ info = read_export_info("hello.docx")                 # 读取成品内嵌的构
 
 - **内容与格式分离**：正文写在 Markdown，排版规则写在纯文本 `format.txt`（或内置预设）。换刊或换模板时，改规则后重新导出即可。
 - **输出 Word 原生对象**：双击可编辑的 OMML 数学公式（绝对居中、编号右对齐）、可声明跨页重复表头的三线表、独立分节页码（罗马/阿拉伯）、动态目录域与随章页眉。
-- **30 套 CSL 引文样式**：内置 GB/T 7714、APA、Nature、IEEE、《社会学研究》等 30 份经测试的样式，`csl:` 只接受这些内置样式的精确文件名；优先推荐 `CSL-JSON`（Zotero 等直接导出），也支持 `.bib`；简体中文著者—出版年制支持汉语拼音排序。
+- **内置 CSL 引文样式**：覆盖 GB/T 7714、APA、Nature、IEEE、《社会学研究》等常用样式；优先推荐 `CSL-JSON`（Zotero 等直接导出），也支持 `.bib`；简体中文著者—出版年制支持汉语拼音排序。
 - **确定性编译与质量门禁**：导前语法预检、导后防丢核对、使用底模时的 XML 对账；语法与格式不合规时带行号报错中止，方便人类与 AI Agent 闭环修正；同一输入的正文、样式与对象确定性生成，每次导出嵌入不含路径和提交说明的构建信息。
-- **自描述的 Word 成品**：`md-to-word info 稿件.docx` 可读取导出时间、构建标识、格式哈希，以及可选的 Git 提交号和所用输入是否全部纳入该提交。提交说明、作者、路径和分支等敏感信息不写入。
+- **自描述的 Word 成品**：`md-to-word info 稿件.docx` 可读取导出时间、构建标识、格式哈希，以及可选的 Git 提交号和用户提供的输入文件是否全部纳入该提交；包内预设与默认样式由工具版本和哈希确定。提交说明、作者、路径和分支等敏感信息不写入。
 
 ---
 
 ### 文档与适用边界
 
-- **上手与完整规则**：[中文快速指引](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/guide_zh.md) · [完整使用手册](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)（含全部语法、已有学校 `.docx` 模板保留封面/反推草稿、`--validate-only` / `--json` / `--contract` 等完整接口）。
+- **完整规则**：[使用手册](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)（英文，含全部语法、已有学校 `.docx` 模板保留封面与反推草稿、`--validate-only` / `--json` / `--contract` 等接口）。安装后可运行 `md-to-word --contract` 查看本机手册与预设路径，或用 `--contract --json` 获取样式、CSL、预设和契约清单。
 - **适用边界**：普通表格用 Markdown 管道表，合并单元格改用严格 HTML 表格语法，仍走同一个导出命令。视觉版式、Word 原生操作和引文能力边界以[使用手册](https://github.com/ls-open/md-to-word/blob/main/src/md_to_word/resources/manual.md)为准；正式交付前用 Microsoft Word 打开核对版面。
-- **需要其他 CSL 样式**：若常用期刊或出版社样式不在清单内，可在 [GitHub Issues](https://github.com/ls-open/md-to-word/issues) 提交需求，注明期刊名称，并附样式链接或 CSL 文件与典型引文。新增样式会先纳入内置清单并完成测试再发布，因为未经完整测试的 CSL 可能在没有提示的情况下产生排版偏差；急用时可先选最接近的内置样式，导出后在 Word 中局部调整。
+- **需要其他 CSL 样式**：未经测试的外部样式可能在复杂引文上静默偏差，因此工具只加载随包验证的样式。若常用期刊或出版社样式不在内置清单内，可在 [GitHub Issues](https://github.com/ls-open/md-to-word/issues) 提交需求，注明期刊名称，并附样式链接或 CSL 文件与典型引文；新增样式完成测试后再作为正式支持发布。急用时可先选最接近的内置样式，导出后在 Word 中局部调整。
 
 ---
 

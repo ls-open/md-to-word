@@ -450,7 +450,10 @@ def scenario_layered_diagnostics(workspace: Path, ctx: Context) -> str:
 
     mcp_note = "，MCP 不可用已跳过"
     if ctx.mcp_available:
-        mcp = mcp_call("validate_manuscript", {"markdown": str(bad), "preset": "zh-academic"})
+        mcp = mcp_call(
+            "validate_manuscript",
+            {"manuscript_path": str(bad), "preset": "zh-academic"},
+        )
         need(mcp["valid"] is False and mcp["returncode"] == 1, "MCP validate 漏报失败")
         need(mcp["format_source"] == "preset:zh-academic", "MCP validate 格式来源异常")
         mcp_diags = check_layers(mcp["errors"], mcp["warnings"], None, mcp["diagnostics"], "MCP validate")
@@ -512,7 +515,11 @@ def scenario_entrances_and_info(workspace: Path, ctx: Context) -> str:
     if ctx.mcp_available:
         mcp = mcp_call(
             "compile_markdown",
-            {"markdown": str(manuscript), "output_path": str(mcp_out), "preset": "zh-academic"},
+            {
+                "manuscript_path": str(manuscript),
+                "output_path": str(mcp_out),
+                "preset": "zh-academic",
+            },
         )
         need(mcp["success"] is True and mcp["returncode"] == 0, f"MCP 导出失败：{mcp['errors']}")
         need(mcp["format_source"] == "preset:zh-academic", "MCP 格式来源异常")

@@ -67,7 +67,7 @@ def resolve_preset_path(preset_name: str) -> Optional[Path]:
 
 
 def resolve_builtin_csl(name: str) -> Optional[Path]:
-    """Return one of the 30 packaged CSL styles by exact file name, else None.
+    """Return one packaged CSL style by exact file name, else None.
 
     The product surface accepts built-in styles only: they are normalised and
     covered by the citeproc-js differential. Paths, subdirectories and local

@@ -1,6 +1,6 @@
 """CSL-JSON 文献库输入。
 
-Zotero / Mendeley / Crossref 直接导出的就是 CSL-JSON。`bibliography:` 只认一个键，
+Zotero 可直接导出 CSL-JSON，Crossref 元数据可由 API 取得。`bibliography:` 只认一个键，
 文件内容决定解析方式——扩展名不可靠，内容才可靠。这里锁三件事：能读、能渲染、
 坏文件有带位置的明确错误而不是 traceback。
 """

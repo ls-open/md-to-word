@@ -80,11 +80,34 @@ _GENRE_TYPES = {"report", "thesis", "patent", "manuscript"}
 
 # BibTeX 标准允许 `{}` 与 `()` 两种定界符；只认前者会把整份括号式文献库静默吞掉。
 _ENTRY_HEAD_RE = re.compile(r"@(?P<kind>\w+)\s*(?P<open>[{(])\s*(?P<key>[^,\s]+)\s*,", re.S)
-_FIELD_NAME_RE = re.compile(r"(\w+)\s*=\s*", re.S)
+# BibTeX/JabRef 的导出器会写 `bdsk-file-1` 一类别名。字段名不是样式词汇表，
+# 未知名字本来就会忽略；这里必须完整吃掉连字符，不能把后缀误当字段名。
+_FIELD_NAME_RE = re.compile(r"([\w][\w:-]*)\s*=\s*", re.S)
 
 
-def _read_field_value(body: str, start: int) -> tuple[str, int]:
-    r"""从 `=` 之后读一个字段值，返回 (值, 下一个位置)。
+class BibtexParseError(ValueError):
+    """Structural damage that would otherwise turn into a plausible wrong entry."""
+
+    def __init__(self, key: str, line: int):
+        self.key = key
+        self.line = line
+        super().__init__(f"unclosed BibTeX entry {key!r} starting at line {line}")
+
+
+class BibtexFieldSyntaxError(ValueError):
+    """A field that cannot be parsed without guessing where its value ends."""
+
+    def __init__(self, key: str, line: int, detail: str):
+        self.key = key
+        self.line = line
+        self.detail = detail
+        super().__init__(
+            f"malformed field in BibTeX entry {key!r} at line {line}: {detail}"
+        )
+
+
+def _read_field_value(body: str, start: int) -> tuple[str, int, bool]:
+    r"""从 `=` 之后读一个字段值，返回 (值, 下一个位置, 是否闭合)。
 
     必须按**配对括号**读，不能用非贪婪正则：中文名常写成 `{{王伟伟} and {顾炎辉}}`，
     `\{.*?\}` 只会吃到第一个 `}`，作者就只剩第一位——一条文献丢三位作者，且不报错。
@@ -93,7 +116,7 @@ def _read_field_value(body: str, start: int) -> tuple[str, int]:
     while i < n and body[i] in " \t\n\r":
         i += 1
     if i >= n:
-        return "", i
+        return "", i, False
     opener = body[i]
     closer = {"{": "}", "(": ")", '"': '"'}.get(opener)
     if closer is None:  # 裸值：数字或宏名
@@ -102,7 +125,7 @@ def _read_field_value(body: str, start: int) -> tuple[str, int]:
         # 不停在这里就会整段当一个值，拼接分支永远轮不到
         while j < n and body[j] not in ",\n}#":
             j += 1
-        return body[i:j].strip(), j
+        return body[i:j].strip(), j, j > i
     if opener == closer:
         # 引号包裹的值没有嵌套：找到下一个同样的引号就结束。走下面的配对逻辑，
         # 开符与闭符是同一个字符，每遇到一个都算"加深"，值会一路吞到条目末尾。
@@ -112,9 +135,9 @@ def _read_field_value(body: str, start: int) -> tuple[str, int]:
                 j += 2
                 continue
             if body[j] == closer:
-                return body[i : j + 1], j + 1
+                return body[i : j + 1], j + 1, True
             j += 1
-        return body[i:], n
+        return body[i:], n, False
 
     depth, j = 0, i
     while j < n:
@@ -127,9 +150,9 @@ def _read_field_value(body: str, start: int) -> tuple[str, int]:
         elif ch == closer:
             depth -= 1
             if depth == 0:
-                return body[i : j + 1], j + 1
+                return body[i : j + 1], j + 1, True
         j += 1
-    return body[i:], n
+    return body[i:], n, False
 
 
 def _parse_strings(text: str) -> dict[str, str]:
@@ -208,15 +231,36 @@ def _strip_percent_comments(body: str) -> str:
     return "".join(out)
 
 
-def _parse_fields(body: str, macros: dict[str, str] | None = None) -> dict:
+def _parse_fields(
+    body: str,
+    macros: dict[str, str] | None = None,
+    *,
+    context: tuple[str, int] | None = None,
+) -> dict:
+    def syntax_error(offset: int, detail: str) -> BibtexFieldSyntaxError:
+        assert context is not None
+        key, base_line = context
+        line = base_line + body.count("\n", 0, offset)
+        return BibtexFieldSyntaxError(key, line, detail)
+
     body = _strip_percent_comments(body)
     fields: dict[str, str] = {}
     pos = 0
     while pos < len(body):
         m = _FIELD_NAME_RE.search(body, pos)
         if not m:
+            if context is not None:
+                leftover = body[pos:].strip(" ,\t\r\n")
+                if leftover:
+                    raise syntax_error(pos, leftover[:40])
             break
-        value, pos = _read_field_value(body, m.end())
+        if context is not None:
+            between = body[pos:m.start()].strip(" ,\t\r\n")
+            if between:
+                raise syntax_error(pos, between[:40])
+        value, pos, closed = _read_field_value(body, m.end())
+        if context is not None and not closed:
+            raise syntax_error(m.start(), m.group(1))
         parts = [_expand(value, macros)]
         # BibTeX 的 `#` 是字符串拼接：`publisher = "ACM" # " Press"`。不认它，后面的
         # `# " Press", year = …` 会被当成同一个值吞进去，整条条目跟着坏掉。
@@ -226,7 +270,9 @@ def _parse_fields(body: str, macros: dict[str, str] | None = None) -> dict:
                 ahead += 1
             if ahead >= len(body) or body[ahead] != "#":
                 break
-            extra, pos = _read_field_value(body, ahead + 1)
+            extra, pos, closed = _read_field_value(body, ahead + 1)
+            if context is not None and not closed:
+                raise syntax_error(ahead + 1, m.group(1))
             parts.append(_expand(extra, macros))
         if any(parts):
             name = m.group(1).lower()
@@ -655,7 +701,7 @@ def _issued(raw_date: str, year: str) -> dict | None:
     return None
 
 
-def _iter_entries(text: str):
+def _iter_entries_located(text: str):
     """逐条切出 (类型, key, 字段正文)。
 
     按配对花括号找条目结尾，不用 `.*?\n}`：后者要求收尾的 `}` 独占一行，
@@ -669,32 +715,59 @@ def _iter_entries(text: str):
         head = _ENTRY_HEAD_RE.search(text, pos)
         if not head:
             return
+        line = text.count("\n", 0, head.start()) + 1
         opener = head.group("open")
         closer = "}" if opener == "{" else ")"
         depth, brace, i = 1, 0, head.end()
+        in_quote = False
         while i < len(text) and depth:
             ch = text[i]
+            top_level = depth == 1 if opener == "{" else brace == 0
+            if top_level and not in_quote and ch == "%":
+                newline = text.find("\n", i)
+                i = len(text) if newline < 0 else newline
+                continue
             if ch == "\\":
                 i += 2
                 continue
             if opener == "{":
-                if ch == opener:
+                if depth == 1 and ch == '"':
+                    in_quote = not in_quote
+                elif not in_quote and ch == "{":
                     depth += 1
-                elif ch == closer:
+                elif not in_quote and ch == closer:
                     depth -= 1
             else:
                 # 括号式条目：花括号里的 `(` `)` 属于字段值，不参与条目定界计数
-                if ch == "{":
+                if brace == 0 and ch == '"':
+                    in_quote = not in_quote
+                elif brace == 0 and not in_quote and ch == "{":
+                    brace = 1
+                elif brace > 0 and ch == "{":
                     brace += 1
-                elif ch == "}":
+                elif brace > 0 and ch == "}":
                     brace = max(0, brace - 1)
-                elif brace == 0 and ch == "(":
+                elif brace == 0 and not in_quote and ch == "(":
                     depth += 1
-                elif brace == 0 and ch == ")":
+                elif brace == 0 and not in_quote and ch == ")":
                     depth -= 1
             i += 1
-        yield head.group("kind").lower(), head.group("key"), text[head.end() : i - 1]
+        if depth:
+            raise BibtexParseError(head.group("key"), line)
+        yield (
+            head.group("kind").lower(),
+            head.group("key"),
+            text[head.end() : i - 1],
+            text.count("\n", 0, head.end()) + 1,
+        )
         pos = i
+
+
+def _iter_entries(text: str):
+    """Three-field view used by compatibility callers and the standalone linter."""
+
+    for kind, key, body, _line in _iter_entries_located(text):
+        yield kind, key, body
 
 
 def crossref_keys(text: str) -> list[str]:
@@ -708,7 +781,7 @@ def crossref_keys(text: str) -> list[str]:
     if looks_like_csl_json(text):
         return []  # CSL-JSON 没有 crossref 继承这回事
     keys: list[str] = []
-    for kind, key, body in _iter_entries(text or ""):
+    for kind, key, body, _body_line in _iter_entries_located(text or ""):
         if kind in _SKIP_KINDS:
             continue
         if _parse_fields(body).get("crossref"):
@@ -721,10 +794,10 @@ def parse_bibtex_with_crossrefs(text: str) -> tuple[list[dict], list[str]]:
     entries: list[dict] = []
     crossrefs: list[str] = []
     macros = _parse_strings(text or "")
-    for kind, key, body in _iter_entries(text or ""):
+    for kind, key, body, body_line in _iter_entries_located(text or ""):
         if kind in _SKIP_KINDS:
             continue
-        fields = _parse_fields(body, macros)
+        fields = _parse_fields(body, macros, context=(key, body_line))
         if fields.get("crossref"):
             crossrefs.append(key)
         entry_type = _TYPE_MAP.get(kind, "article")

@@ -5,8 +5,8 @@ directly as first-party code in this repository. Its historical starting point
 was [citeproc-py 0.12.2](https://github.com/brechtm/citeproc-py); the
 BSD-2-Clause-Views attribution and license text are kept in `LICENSE`.
 
-- `model.py` contains the CSL evaluation model: variables, names, dates,
-  groups, choose/substitute, sorting and layout.
+- `model_base.py` holds the shared CSL element base; evaluation, names, dates,
+  groups, choose/substitute, sorting and layout are split across `model_*.py`.
 - `profile.py` reads style facts once (`StyleProfile`).
 - `disambiguation.py` implements the CSL disambiguation stages.
 - `output.py` contains run-level output normalization (year collapsing,

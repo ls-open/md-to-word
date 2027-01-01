@@ -9,7 +9,7 @@ import traceback
 from pathlib import Path
 
 from md_to_word import __version__
-from md_to_word.contract import contract_payload, style_names
+from md_to_word.contract import RESULT_JSON_KEYS, contract_payload, style_names
 from md_to_word.diagnostics import Diagnostic
 from md_to_word.export_meta import (
     ExportInfoError,
@@ -65,14 +65,10 @@ def contract_cheatsheet(lang: str = "zh") -> str:
     from md_to_word.model.html_table import HTML_TABLE_EXAMPLE, HTML_TABLE_EXAMPLE_EN
     from md_to_word.spec.presets import list_available_presets
 
-    # 手册按语言各一份：中文版 manual.md，英文版 manual_en.md。两份都随包发布。
+    # 只有一册英文手册；Agent 技能入口不随 pip 包分发。
     resources = Path(__file__).resolve().parent / "resources"
-    manual = resources / ("manual_en.md" if lang == "en" else "manual.md")
-    # Agent guide 与技能入口 SKILL.md 是同一份流程（tests/test_resource_sync.py 盯着
-    # 两者不许分叉）；中文速览仍随包发布，供 README 与人类读者使用。
-    guide = resources / "guide.md"
-    human_guide = resources / "guide_zh.md"
-    # 名单来自预设目录，不手写：加了第五个预设，这里自动出现。
+    manual = resources / "manual.md"
+    # 名单来自预设目录，不手写：新增预设后这里自动出现。
     # 英文预设排在最后——这是中文速查，先给中文稿的选项。
     names = sorted(list_available_presets(), key=lambda n: (n.startswith("en-"), n))
     presets = "\n".join(
@@ -122,7 +118,6 @@ used, otherwise the built-in preset chosen by the manuscript's language (zh-acad
 en-nature otherwise). One style per line, for example
 `Body-Text: Times New Roman 12pt not-bold not-italic justify line-spacing 1.5 space-before 0pt space-after 0pt indent 0`.
 
-Agent guide: {guide}
 Manual: {manual}
 Built-in presets:
 {presets}
@@ -164,9 +159,7 @@ HTML 只表达表格结构；边框、单元格垂直对齐、内边距、表后
 格式要求：不传 -f 时只认同目录的 format.txt，没有则用内置预设（按稿件语种：中文 zh-academic、其他 en-nature），
 每一行一种样式，如 `正文：宋体/Times New Roman 小四 不加粗 不倾斜 两端对齐 行距1.5倍 段前0磅 段后0磅 首行缩进2字符`。
 
-Agent 操作指南：{guide}
-中文速览：{human_guide}
-手册：{manual}
+手册（英文）：{manual}
 内置预设：
 {presets}
 相关命令：md-to-word info 稿件.docx [--json] · md-to-word --contract --json
@@ -176,16 +169,6 @@ Agent 操作指南：{guide}
 def contract_json(lang: str = "zh") -> str:
     """`--contract --json`：给 Agent 的一屏结构化契约。"""
     return json.dumps(contract_payload(lang), ensure_ascii=False)
-
-
-def guide_document(lang: str = "zh") -> str:
-    """Agent 操作指南；`--guide` 不再按消息语言切换成人类速览。
-
-    `guide.md` 与技能入口 `SKILL.md` 同一份正文，测试盯着两者不许分叉。中文人读速览
-    `guide_zh.md` 保留在 README 和 `--contract` 的路径里，供真人用户按需打开。
-    """
-    resources = Path(__file__).resolve().parent / "resources"
-    return (resources / "guide.md").read_text(encoding="utf-8")
 
 
 def _non_negative_int(text: str) -> int:
@@ -243,7 +226,6 @@ def build_parser(lang: str = "zh") -> argparse.ArgumentParser:
     parser.add_argument("-v", "--verbose", action="store_true", help=t("cli.verbose", lang))
     parser.add_argument("--contract", action="store_true", help=t("cli.contract", lang))
     parser.add_argument("--json", dest="as_json", action="store_true", help=t("cli.json", lang))
-    parser.add_argument("--guide", action="store_true", help=t("cli.guide", lang))
     parser.add_argument(
         "--version",
         action="version",
@@ -376,6 +358,37 @@ def _run_info(args: list[str], lang: str) -> int:
     return EXIT_OK
 
 
+def _run_inspect_base(args: list[str], lang: str) -> int:
+    """Read-only inspection of a school or journal base template."""
+    from md_to_word.template.base_inspect import inspect_base_details
+
+    parser = argparse.ArgumentParser(
+        prog="md-to-word inspect-base",
+        description=t("inspect_base.desc", lang),
+    )
+    parser.add_argument("file", help=t("inspect_base.file_arg", lang))
+    parser.add_argument("--json", dest="as_json", action="store_true", help=t("cli.json", lang))
+    parser.add_argument("--lang", choices=["auto", *SUPPORTED], default="auto")
+    parsed = parser.parse_args(args)
+    message_lang = lang if parsed.lang == "auto" else parsed.lang
+    payload = inspect_base_details(parsed.file, message_lang)
+    if parsed.as_json:
+        print(json.dumps(payload, ensure_ascii=False))
+    else:
+        count = payload["section_count"]
+        print(t(
+            "inspect_base.summary", message_lang,
+            path=payload["path"], count=("-" if count is None else count),
+        ))
+        for item in payload["blocking"]:
+            print(f"❌ {item}", file=sys.stderr)
+        for item in payload["notes"]:
+            print(f"⚠️ {item}")
+        for index, section in enumerate(payload["sections"], start=1):
+            print(f"  {index}. {section}")
+    return EXIT_OK if payload["ok"] else EXIT_ERROR
+
+
 def _make_output_never_crash() -> None:
     """让中文输出在任何 Windows 终端上都不会把命令打成 traceback。
 
@@ -407,6 +420,8 @@ def main(args: list[str] | None = None) -> int:
     lang = _message_lang(argv)
     if argv and argv[0] == "info":
         return _run_info(argv[1:], lang)
+    if argv and argv[0] == "inspect-base":
+        return _run_inspect_base(argv[1:], lang)
     if argv and argv[0] == "init":
         return _run_init(argv[1:], lang)
     # Accept the intuitive global-before-subcommand form for both subcommands:
@@ -420,16 +435,17 @@ def main(args: list[str] | None = None) -> int:
             lead += 1
         else:
             break
-    if lead < len(argv) and argv[lead] in ("init", "info"):
+    if lead < len(argv) and argv[lead] in ("init", "info", "inspect-base"):
         rest = [*argv[:lead], *argv[lead + 1:]]
-        return _run_init(rest, lang) if argv[lead] == "init" else _run_info(rest, lang)
+        if argv[lead] == "init":
+            return _run_init(rest, lang)
+        if argv[lead] == "inspect-base":
+            return _run_inspect_base(rest, lang)
+        return _run_info(rest, lang)
     parser = build_parser(lang)
     parsed = parser.parse_args(argv)
     configure_logging("DEBUG" if parsed.verbose else "INFO", force=True)
 
-    if parsed.guide:
-        print(guide_document(lang))
-        return EXIT_OK
     if parsed.contract:
         print(contract_json(lang) if parsed.as_json else contract_cheatsheet(lang))
         return EXIT_OK
@@ -492,7 +508,7 @@ def _emit_result(result: ExportResult, parsed) -> int:
         # 给程序与 Agent 用：stdout 只有这一行，键名是契约（不随版本改），值原样透传——
         # 消息按稿件语种可能中可能英，解析方读键不读措辞。进度日志走 stderr；门禁错误已在
         # JSON 的 errors/diagnostics 内，不重复写 stderr。用法错误在上面的分支只走 stderr。
-        print(json.dumps({
+        values = {
             "ok": result.ok,
             "returncode": result.returncode,
             "input": str(parsed.input),
@@ -506,7 +522,8 @@ def _emit_result(result: ExportResult, parsed) -> int:
             "warnings": list(result.warnings),
             "errors": list(result.errors),
             "diagnostics": [d.as_dict() for d in result.diagnostics],
-        }, ensure_ascii=False))
+        }
+        print(json.dumps({key: values[key] for key in RESULT_JSON_KEYS}, ensure_ascii=False))
         return result.returncode
 
     for msg in result.messages:

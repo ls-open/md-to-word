@@ -11,8 +11,8 @@ pytest.importorskip("mcp", reason="MCP 是可选依赖：pip install 'md-to-word
 
 from md_to_word.mcp.server import (
     create_mcp_server,
+    McpInputError,
     _resolve_markdown_source,
-    RESOURCES_DIR,
 )
 
 
@@ -40,7 +40,6 @@ def test_mcp_tools_declare_annotations_and_parameter_descriptions():
     expected_annotations = {
         "compile_markdown": (False, True, False),
         "validate_manuscript": (True, False, True),
-        "get_guide": (True, False, True),
         "get_manual": (True, False, True),
         "get_contract": (True, False, True),
         "extract_format_from_docx": (False, True, True),
@@ -73,6 +72,10 @@ def test_mcp_tools_declare_annotations_and_parameter_descriptions():
         validate = tools["validate_manuscript"]
         assert "read-only" in validate.description.lower()
         assert "valid=false" in validate.description
+
+        manual = tools["get_manual"]
+        assert "get_contract" in manual.description
+        assert "every accepted syntax" not in manual.description.lower()
 
         presets = tools["list_presets"]
         lang = presets.input_schema["properties"]["lang"]["description"]
@@ -112,7 +115,7 @@ def test_mcp_tools_publish_concrete_output_schemas():
             "format_source", "lang", "doc_lang",
         },
         "get_contract": {
-                "version", "lang", "guides", "manuals", "presets", "csl_styles", "styles",
+                "version", "lang", "manual", "presets", "csl_styles", "styles",
             "yaml_keys", "block_markers", "style_line_prefix", "tables", "figure_formats",
             "exit_codes", "cli_json_keys",
         },
@@ -150,7 +153,9 @@ def test_mcp_tools_publish_concrete_output_schemas():
         assert set(contract_defs["ContractPreset"]["properties"]) == {
             "id", "path", "sha256", "default_for",
         }
-        assert set(contract_defs["StylePair"]["properties"]) == {"style", "zh", "en"}
+        assert set(contract_defs["StylePair"]["properties"]) == {
+            "style", "zh", "en", "manuscript",
+        }
 
         presets_schema = tools["list_presets"].output_schema
         result = presets_schema["properties"]["result"]
@@ -169,6 +174,7 @@ def test_mcp_get_contract():
         assert not res.is_error
         payload = res.structured_content
         assert payload["version"]
+        assert Path(payload["manual"]).is_file()
         assert any(p["id"] == "zh-academic" for p in payload["presets"])
         assert any(s["style"] == "Body-Text" for s in payload["styles"])
         assert set(payload["exit_codes"]) == {"0", "1", "2", "3"}
@@ -346,17 +352,6 @@ def test_mcp_reports_why_the_pdf_was_skipped(tmp_path: Path):
     asyncio.run(_run())
 
 
-def test_mcp_guide_is_the_packaged_guide():
-    """MCP 不能再维护另一份契约；get_guide 必须原样返回包内 guide.md。"""
-    async def _run():
-        server = create_mcp_server()
-        res = await server.call_tool("get_guide", {})
-        assert not res.is_error
-        expected = (RESOURCES_DIR / "guide.md").read_text(encoding="utf-8")
-        assert res.structured_content["result"] == expected
-    asyncio.run(_run())
-
-
 def test_mcp_extract_format_from_docx(tmp_path: Path):
     """模板反推是 MCP 的核心入口之一，不能只有 CLI 能用。"""
     from md_to_word.config import resolve_preset_path
@@ -466,7 +461,7 @@ def test_mcp_rejects_format_and_preset_together(tmp_path: Path):
         server = create_mcp_server()
         res = await server.call_tool("compile_markdown", {
             "markdown": "# 一\n\n正文。\n",
-            "format": str(fmt),
+            "format_path": str(fmt),
             "preset": "zh-academic",
         })
         assert not res.is_error
@@ -485,7 +480,7 @@ def test_mcp_compile_does_not_overwrite_existing(tmp_path: Path):
 
     async def _run():
         server = create_mcp_server()
-        res = await server.call_tool("compile_markdown", {"markdown": str(md)})
+        res = await server.call_tool("compile_markdown", {"manuscript_path": str(md)})
         assert not res.is_error
         data = res.structured_content
         assert data["success"] is True
@@ -498,13 +493,13 @@ def test_single_line_content_with_a_slash_is_not_a_missing_path(tmp_path: Path):
     """`Accuracy 3/4.` 与含 `/` 的字体对都不是文件路径。"""
     from md_to_word.mcp.server import _resolve_format_source
 
-    path, is_tmp = _resolve_markdown_source("Accuracy improved to 3/4.")
+    path, is_tmp = _resolve_markdown_source("Accuracy improved to 3/4.", None)
     try:
         assert is_tmp is True and path.is_file()
     finally:
         path.unlink()
 
-    fmt, fmt_tmp = _resolve_format_source("正文：宋体/Times New Roman 小四 行距1.5倍")
+    fmt, fmt_tmp = _resolve_format_source("正文：宋体/Times New Roman 小四 行距1.5倍", None)
     try:
         assert fmt_tmp is True and fmt.is_file()
     finally:
@@ -519,6 +514,72 @@ def test_single_line_content_with_a_slash_is_not_a_missing_path(tmp_path: Path):
         )
         assert res.structured_content["success"] is True, res.structured_content
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [r"$\alpha$", "a line ending in a markdown break\\", r"C: not a drive path"],
+)
+def test_single_line_markdown_with_backslashes_is_raw_content(raw: str):
+    """LaTeX 与段内换行符不能被当成 Windows 文件路径。"""
+    path, is_tmp = _resolve_markdown_source(raw, None)
+    try:
+        assert is_tmp is True and path.is_file()
+        assert path.read_text(encoding="utf-8") == raw
+    finally:
+        path.unlink()
+
+
+def test_mcp_file_paths_must_be_absolute():
+    with pytest.raises(McpInputError, match="absolute path"):
+        _resolve_markdown_source(None, r"drafts\paper.md")
+
+
+def test_mcp_requires_explicit_manuscript_and_format_modes():
+    async def _run():
+        server = create_mcp_server()
+        for params in (
+            {},
+            {"markdown": "text", "manuscript_path": "/tmp/paper.md"},
+            {"markdown": "text", "format": "x", "format_path": "/tmp/f.txt"},
+            {"markdown": "text", "output_path": "relative.docx"},
+        ):
+            res = await server.call_tool("compile_markdown", params)
+            assert res.structured_content["success"] is False
+            assert res.structured_content["returncode"] == 2
+            assert res.structured_content["diagnostics"][0]["code"] == "mcp.invalid_argument"
+
+    asyncio.run(_run())
+
+
+def test_mcp_read_and_inspect_tools_reject_relative_paths():
+    async def _run():
+        server = create_mcp_server()
+        info = await server.call_tool("read_export_info", {"docx_path": "paper.docx"})
+        assert info.structured_content["ok"] is False
+        assert info.structured_content["error"]["code"] == "mcp.invalid_argument"
+
+        inspected = await server.call_tool(
+            "inspect_base_template", {"docx_path": "base.docx"}
+        )
+        assert inspected.structured_content["ok"] is False
+        assert any("absolute path" in item for item in inspected.structured_content["blocking"])
+
+        extracted = await server.call_tool(
+            "extract_format_from_docx", {"docx_path": "reference.docx"}
+        )
+        assert extracted.structured_content["success"] is False
+        assert any("absolute path" in item for item in extracted.structured_content["errors"])
+
+    asyncio.run(_run())
+
+
+def test_single_line_sentence_ending_in_a_filename_is_raw_content():
+    path, is_tmp = _resolve_markdown_source("See notes.md", None)
+    try:
+        assert is_tmp is True and path.is_file()
+    finally:
+        path.unlink()
 
 
 def test_mcp_failure_does_not_report_a_previous_output_as_this_run(tmp_path: Path):
@@ -551,7 +612,7 @@ def test_mcp_validate_keeps_the_same_keys_on_success_and_failure(tmp_path: Path)
             "validate_manuscript", {"markdown": "# 一\n\n正文。\n", "preset": "zh-academic"}
         )
         bad = await server.call_tool(
-            "validate_manuscript", {"markdown": str(tmp_path / "missing.md")}
+            "validate_manuscript", {"manuscript_path": str(tmp_path / "missing.md")}
         )
         assert set(ok.structured_content) == set(bad.structured_content)
         assert bad.structured_content["valid"] is False
@@ -562,13 +623,13 @@ def test_mcp_validate_keeps_the_same_keys_on_success_and_failure(tmp_path: Path)
 def test_resolve_markdown_source_file(tmp_path: Path):
     f = tmp_path / "doc.md"
     f.write_text("# Test", encoding="utf-8")
-    p, is_tmp = _resolve_markdown_source(str(f))
+    p, is_tmp = _resolve_markdown_source(None, str(f))
     assert p == f.resolve()
     assert is_tmp is False
 
 
 def test_resolve_markdown_source_raw_content():
-    p, is_tmp = _resolve_markdown_source("# Raw content\nline 2")
+    p, is_tmp = _resolve_markdown_source("# Raw content\nline 2", None)
     assert is_tmp is True
     assert p.is_file()
     assert p.read_text(encoding="utf-8") == "# Raw content\nline 2"
@@ -582,7 +643,7 @@ def test_mcp_missing_markdown_path_is_an_error() -> None:
         # 语种显式给：稿件不存在时没有正文可判语种，默认按项目主语言中文。
         res = await server.call_tool(
             "compile_markdown",
-            {"markdown": "/definitely/missing/paper.md", "lang": "en"},
+            {"manuscript_path": "/definitely/missing/paper.md", "lang": "en"},
         )
         assert not res.is_error
         data = res.structured_content
@@ -630,7 +691,7 @@ def test_mcp_gbk_file_is_rejected_with_utf8_message(tmp_path: Path) -> None:
         server = create_mcp_server()
         res = await server.call_tool(
             "validate_manuscript",
-            {"markdown": str(manuscript), "preset": "zh-academic", "lang": "zh"},
+            {"manuscript_path": str(manuscript), "preset": "zh-academic", "lang": "zh"},
         )
         assert not res.is_error
         data = res.structured_content
@@ -647,7 +708,7 @@ def test_mcp_notice_uses_the_actual_preset_not_message_language(tmp_path: Path) 
         server = create_mcp_server()
         res = await server.call_tool(
             "compile_markdown",
-            {"markdown": str(manuscript), "lang": "en"},
+            {"manuscript_path": str(manuscript), "lang": "en"},
         )
         assert not res.is_error
         data = res.structured_content
@@ -734,7 +795,7 @@ def test_mcp_returns_the_whole_manual_including_the_thesis_part() -> None:
     """手册只有一份：远端调用方拿到的那份里，学位论文那一章也得在。"""
     async def _run():
         server = create_mcp_server()
-        out = await server.call_tool("get_manual", {"lang": "zh"})
+        out = await server.call_tool("get_manual", {})
         text = out.structured_content["result"]
         assert "--base-template" in text and "## 9. " in text
     asyncio.run(_run())
@@ -809,7 +870,7 @@ def test_cli_python_and_mcp_produce_the_same_build_identity(tmp_path, capsys):
     async def export_via_mcp() -> dict:
         server = create_mcp_server()
         result = await server.call_tool("compile_markdown", {
-            "markdown": str(manuscript),
+            "manuscript_path": str(manuscript),
             "output_path": str(mcp_out),
             "preset": "zh-academic",
         })
@@ -880,10 +941,20 @@ def test_the_manual_is_readable_as_a_resource() -> None:
     """资源模板也要能取到：工具（get_manual）和资源是两条路，只测一条等于没测。"""
     async def _run():
         server = create_mcp_server()
-        out = await server.read_resource("manual://zh")
+        out = await server.read_resource("manual://full")
         text = out[0].content if isinstance(out, list) else str(out)
         assert "--base-template" in text
         assert "--keep-until" in text
+
+    asyncio.run(_run())
+
+
+def test_unknown_preset_resource_is_a_protocol_error() -> None:
+    """不存在的资源不能以成功文本返回，否则客户端会把错误说明当格式规范。"""
+    async def _run():
+        server = create_mcp_server()
+        with pytest.raises(Exception):
+            await server.read_resource("preset://not-a-preset")
 
     asyncio.run(_run())
 

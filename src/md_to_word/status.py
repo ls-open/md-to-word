@@ -1,7 +1,7 @@
 """md_to_word.status — 退出码。
 
-技能与脚本靠这几个数字判断结果（`SKILL.md` §8 把它们列在冻结面里），
-所以在代码里只写一次：改数字等于改契约。
+技能与脚本靠这几个数字判断结果；`--contract --json` 的 `exit_codes` 从这里生成，
+代码里只写一次：改数字等于改契约。
 """
 
 from __future__ import annotations

@@ -116,10 +116,11 @@ def test_language_detection_ignores_code_urls_and_math() -> None:
     assert resolve_lang(text) == "zh"
 
 
-def test_contract_points_chinese_readers_to_the_chinese_guide() -> None:
-    assert "guide_zh.md" in contract_cheatsheet("zh")
-    assert "guide_zh.md" not in contract_cheatsheet("en")
-    assert "guide.md" in contract_cheatsheet("en")
+def test_contract_points_every_language_to_the_single_manual() -> None:
+    for lang in ("zh", "en"):
+        output = contract_cheatsheet(lang)
+        assert "manual.md" in output
+        assert "guide.md" not in output and "manual_en.md" not in output
 
 
 def test_contract_includes_a_copyable_merged_table_example_in_each_language() -> None:

@@ -12,24 +12,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PKG_RESOURCES = REPO_ROOT / "src" / "md_to_word" / "resources"
 
 
-def test_packaged_guide_is_the_skill_entry() -> None:
-    """只装了 pip 包的 Agent 也要有“先读哪一份”的入口。
-
-    技能入口是仓库根的 `SKILL.md`（带 frontmatter），包内是同一份正文的 `guide.md`。
-    两处内容必须一字不差，否则 pip 用户读到的流程与技能用户读到的会分叉。
-    """
-    skill = (REPO_ROOT / "SKILL.md").read_text(encoding="utf-8")
-    body = skill.split("---", 2)[2].lstrip("\n")
-    guide = (PKG_RESOURCES / "guide.md").read_text(encoding="utf-8")
-    assert guide == body, "SKILL.md 正文与包内 guide.md 不一致：改了一处要同步另一处"
-
-
 def test_plugin_skill_entry_is_the_same_file() -> None:
-    """插件按 `skills/<名>/SKILL.md` 的目录形态分发，仓库根那份是技能入口。
-
-    同一份事实存两处，改一处忘另一处，装进插件市场的那份就会落后于包内流程——而它恰恰
-    是用户最先读到的那一份。
-    """
+    """插件按 `skills/<名>/SKILL.md` 的目录形态分发，仓库根那份是技能入口。"""
     root = (REPO_ROOT / "SKILL.md").read_bytes()
     plugin = (REPO_ROOT / "skills" / "md-to-word" / "SKILL.md").read_bytes()
     assert plugin == root, (
@@ -37,12 +21,32 @@ def test_plugin_skill_entry_is_the_same_file() -> None:
     )
 
 
-def test_marketplace_entry_matches_the_plugin_manifest() -> None:
-    """仓库同时当插件和当市场：市场条目是 plugin.json 的摘要，两处不能分叉。
+def test_package_ships_one_manual_and_no_duplicate_entry_docs() -> None:
+    """包内只有一册英文手册；guide、中文速览和双语副本不再随包分发。"""
+    assert (PKG_RESOURCES / "manual.md").is_file()
+    assert not (PKG_RESOURCES / "SKILL.md").exists(), "技能入口不随 Python 包分发"
+    for removed in ("manual_en.md", "guide.md", "guide_zh.md"):
+        assert not (PKG_RESOURCES / removed).exists(), f"已删除的 {removed} 不应回到包内"
 
-    `/plugin marketplace add ls-open/md-to-word` 读的是市场清单，装下来的却是 plugin.json
-    描述的插件。摘要写旧了，用户在列表里看到的就不是装进去的那个。
-    """
+
+def test_skill_stays_a_thin_workflow_entry() -> None:
+    """语法和动态清单属于手册与契约；技能入口只保留 Agent 完成工作所需的决策。"""
+    text = (REPO_ROOT / "SKILL.md").read_text(encoding="utf-8")
+    assert len(text.splitlines()) < 150
+    for required in (
+        "--contract --json",
+        "--validate-only",
+        "--base-template",
+        "`exit_codes`",
+        "visual layout check",
+    ):
+        assert required in text
+    for duplicated in ("manuals[", "guide.md", "guide_zh.md", "manual_en.md"):
+        assert duplicated not in text
+
+
+def test_marketplace_entry_matches_the_plugin_manifest() -> None:
+    """仓库同时当插件和当市场：市场条目是 plugin.json 的摘要，两处不能分叉。"""
     import json
 
     manifest = json.loads((REPO_ROOT / ".codebuddy-plugin" / "plugin.json").read_text(encoding="utf-8"))
@@ -63,12 +67,7 @@ def test_marketplace_entry_matches_the_plugin_manifest() -> None:
 
 
 def test_plugin_manifest_version_matches_the_package() -> None:
-    """插件清单里的版本号是手写的第二份，全仓只有它在管自己。
-
-    `__version__` 是权威：页面、`docProps`、`--version` 都从它算。但 `.codebuddy-plugin/
-    plugin.json` 是静态 JSON，市场清单直接从它读——发版时只改 `__init__.py` 的话，市场里
-    挂着的还是旧版本号，装下来却是新的。这条把两处钉在一起。
-    """
+    """插件清单里的版本号是手写的第二份，全仓只有它在管自己。"""
     import json
 
     import md_to_word
@@ -80,49 +79,3 @@ def test_plugin_manifest_version_matches_the_package() -> None:
         f"plugin.json 写着 {manifest['version']}，包是 {md_to_word.__version__}："
         "发版要两处一起改"
     )
-
-
-def test_skill_frozen_surface_exists_in_the_code() -> None:
-    """技能文件里的「版本契约」必须兑现：写了要冻结的东西，代码里就得真有。
-
-    这份技能会被拷进别人的 `~/.claude/skills`，`pip install -U` 不会更新它。所以它列进
-    §8 的每一样都是承诺——命令、参数、退出码、预设名、`format.txt`。承诺与实现对不上时，
-    用户看到的是「按文档敲，命令不存在」，而我们要等下一次有人手动去翻才会知道。
-    """
-    import re
-
-    from md_to_word.cli import build_parser
-    from md_to_word.config import resolve_preset_path
-
-    text = (REPO_ROOT / "SKILL.md").read_text(encoding="utf-8")
-    section = text[text.index("## 8. "):]   # 小节标题可改，编号是契约
-
-    parser = build_parser("zh")
-    known = {opt for action in parser._actions for opt in action.option_strings}
-    flags = set(re.findall(r"`(--[a-z][a-z0-9-]+)`", section))
-    assert flags, "§8 没列出任何参数"
-    missing_flags = sorted(flags - known - {"--force"})   # --force 属于 init 子命令
-    assert not missing_flags, f"§8 冻结的参数在 CLI 里不存在：{missing_flags}"
-
-    for preset in ("zh-academic", "en-nature"):
-        assert f"`{preset}`" in section, f"§8 没冻结预设名 {preset}"
-        path = resolve_preset_path(preset)
-        assert path is not None and path.is_file(), f"预设 {preset} 解析不到文件"
-
-    assert "`format.txt`" in section
-    assert "`init`" in section and "md-to-word init" in text
-
-
-def test_the_chinese_quickstart_is_chinese_and_actionable() -> None:
-    """中文人读速览通过 README 与 `--contract` 路径分发，必须保持中文且可操作。
-
-    它不再占用默认 `--guide`（那是 Agent 指南）；这里锁两件事：它真的是中文，且最短路径里的命令都在。
-    """
-    import re
-
-    text = (PKG_RESOURCES / "guide_zh.md").read_text(encoding="utf-8")
-    assert len(text.splitlines()) > 30, "中文速览被削得太薄，撑不起「从零到一份」"
-    chinese = len(re.findall(r"[一-鿿]", text))
-    assert chinese > len(text) / 4, "中文速览里中文太少"
-    for command in ("md-to-word init", "--preset", "--base-template", "format.txt"):
-        assert command in text, f"中文速览里没提 {command}"

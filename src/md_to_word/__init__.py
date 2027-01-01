@@ -17,7 +17,7 @@ from md_to_word.pipeline import (
 )
 
 # 包元数据从这里取这一行（pyproject 的 version 是 dynamic），不维护第二份
-__version__ = "6.1.1"
+__version__ = "6.2.0"
 
 
 def export(

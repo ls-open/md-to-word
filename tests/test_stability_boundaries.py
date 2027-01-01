@@ -503,3 +503,269 @@ def test_validate_only_reports_the_same_doc_lang_as_export(tmp_path: Path) -> No
         preset="en-nature",
     ))
     assert validated.doc_lang == exported.doc_lang == "en"
+
+
+def test_validate_only_keeps_warnings_from_the_trial_export(tmp_path: Path) -> None:
+    """试导出真实产生的提醒不能被成功状态吞掉。"""
+    manuscript = _md(tmp_path, "# 引言\n\n这是一段测试正文。\n")
+
+    validated = run_validation(ExportOptions(
+        input_path=manuscript,
+        preset="zh-gb9704",
+        lang="zh",
+    ))
+    exported = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "out.docx",
+        preset="zh-gb9704",
+        lang="zh",
+    ))
+
+    assert validated.ok, validated.errors
+    assert exported.ok, exported.errors
+    assert any(d.code == "pipeline.optional_font" for d in validated.diagnostics)
+    assert any(d.code == "pipeline.optional_font" for d in exported.diagnostics)
+    assert any("方正小标宋简体" in warning for warning in validated.warnings)
+    assert len(validated.diagnostics) == len(set(validated.diagnostics))
+    assert len(validated.messages) == len(set(validated.messages))
+
+
+def test_pdf_review_copy_cannot_overwrite_a_manuscript_figure(tmp_path: Path) -> None:
+    """--pdf 的默认同名 PDF 若也是图片输入，必须在写任何成品前拒绝。"""
+    source = REPO_ROOT / "demo/00_quickstart/hello.pdf"
+    figure = tmp_path / "paper.pdf"
+    figure.write_bytes(source.read_bytes())
+    before = figure.read_bytes()
+    manuscript = _md(
+        tmp_path,
+        "# 引言\n\n![](paper.pdf){width=5cm}\n\n正文。\n",
+        "paper.md",
+    )
+
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "paper.docx",
+        preset="zh-academic",
+        make_pdf=True,
+        lang="zh",
+    ))
+
+    assert not result.ok
+    assert any(d.code == "pipeline.output_pdf_is_dependency" for d in result.diagnostics)
+    assert figure.read_bytes() == before
+    assert not (tmp_path / "paper.docx").exists()
+
+
+def test_export_refuses_to_publish_when_an_asset_changes_mid_build(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    """build_id 与 Git 声明指向旧快照时，不能把按新字节写出的文件发布出去。"""
+    import md_to_word.writer as writer
+
+    figure = tmp_path / "figure.png"
+    figure.write_bytes((REPO_ROOT / "tests/fixtures/images/tiny.png").read_bytes())
+    manuscript = _md(
+        tmp_path,
+        "# 引言\n\n![](figure.png){width=2cm}\n\n正文。\n",
+        "paper.md",
+    )
+    real_write = writer.write_docx
+
+    def write_then_mutate(*args, **kwargs):
+        output = real_write(*args, **kwargs)
+        figure.write_bytes(figure.read_bytes() + b"\0")
+        return output
+
+    monkeypatch.setattr(writer, "write_docx", write_then_mutate)
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "paper.docx",
+        preset="zh-academic",
+        lang="zh",
+    ))
+
+    assert not result.ok
+    assert any(d.code == "pipeline.input_changed" for d in result.diagnostics)
+    assert not (tmp_path / "paper.docx").exists()
+
+
+def test_implicit_output_claims_a_free_name_atomically(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    """路径预选后若另一进程先写了同名文件，发布时必须顺延而不是覆盖。"""
+    import md_to_word.writer as writer
+
+    manuscript = _md(tmp_path, "# 引言\n\n正文。\n", "paper.md")
+    real_write = writer.write_docx
+    competing = b"another process won this name"
+
+    def write_then_race(*args, **kwargs):
+        output = real_write(*args, **kwargs)
+        (tmp_path / "paper.docx").write_bytes(competing)
+        return output
+
+    monkeypatch.setattr(writer, "write_docx", write_then_race)
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        preset="zh-academic",
+        lang="zh",
+    ))
+
+    assert result.ok, result.errors
+    assert result.output_docx == tmp_path / "paper.out.docx"
+    assert (tmp_path / "paper.docx").read_bytes() == competing
+
+
+def test_implicit_output_race_skips_a_candidate_whose_pdf_is_an_input(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    """竞争顺延后的 `--pdf` 目标也不能覆盖稿件引用的 PDF。"""
+    import md_to_word.pipeline as pipeline_mod
+    import md_to_word.writer as writer
+
+    source = REPO_ROOT / "demo/00_quickstart/hello.pdf"
+    figure = tmp_path / "paper.out.pdf"
+    figure.write_bytes(source.read_bytes())
+    before = figure.read_bytes()
+    manuscript = _md(
+        tmp_path,
+        "# 引言\n\n![](paper.out.pdf){width=5cm}\n\n正文。\n",
+        "paper.md",
+    )
+    real_write = writer.write_docx
+
+    def write_then_race(*args, **kwargs):
+        output = real_write(*args, **kwargs)
+        (tmp_path / "paper.docx").write_bytes(b"competing process")
+        return output
+
+    def render_stub(_docx: Path, pdf: Path):
+        Path(pdf).write_bytes(b"%PDF-stub")
+        return True, ""
+
+    monkeypatch.setattr(writer, "write_docx", write_then_race)
+    monkeypatch.setattr(pipeline_mod, "render_pdf_via_word", render_stub)
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        preset="zh-academic",
+        make_pdf=True,
+        lang="zh",
+    ))
+
+    assert result.ok, result.errors
+    assert result.output_docx == tmp_path / "paper.out-2.docx"
+    assert result.output_pdf == tmp_path / "paper.out-2.pdf"
+    assert figure.read_bytes() == before
+
+
+def test_output_cannot_overwrite_a_bibliography_with_a_docx_name(tmp_path: Path) -> None:
+    refs = tmp_path / "refs.docx"
+    refs.write_text(
+        "@article{a, author={One, A}, title={Alpha}, year={2020}}\n",
+        encoding="utf-8",
+    )
+    before = refs.read_bytes()
+    manuscript = _md(
+        tmp_path,
+        "---\nbibliography: refs.docx\n---\n\n# 一\n\n引用 [@a]。\n\n"
+        "%% 参考文献标题 参考文献\n",
+        "paper.md",
+    )
+
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=refs,
+        preset="zh-academic",
+        lang="zh",
+    ))
+
+    assert not result.ok
+    assert any(d.code == "pipeline.output_is_dependency" for d in result.diagnostics)
+    assert refs.read_bytes() == before
+
+
+def test_output_cannot_overwrite_a_format_file_with_a_docx_name(tmp_path: Path) -> None:
+    rules = tmp_path / "rules.docx"
+    rules.write_text(PRESET.read_text(encoding="utf-8"), encoding="utf-8")
+    before = rules.read_bytes()
+    manuscript = _md(tmp_path, "# 一\n\n正文。\n", "paper.md")
+
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=rules,
+        format_path=rules,
+        lang="zh",
+    ))
+
+    assert not result.ok
+    assert any(d.code == "pipeline.output_is_dependency" for d in result.diagnostics)
+    assert rules.read_bytes() == before
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 符号链接权限不稳定")
+def test_swapping_an_asset_symlink_cannot_break_the_build_snapshot(
+    tmp_path: Path, monkeypatch, make_solid_png,
+) -> None:
+    import md_to_word.writer as writer
+
+    old = make_solid_png(tmp_path / "old.png", 16, 16, color=(220, 30, 30))
+    new = make_solid_png(tmp_path / "new.png", 16, 16, color=(30, 30, 220))
+    link = tmp_path / "figure.png"
+    os.symlink(old.name, link)
+    manuscript = _md(
+        tmp_path,
+        "# 引言\n\n![](figure.png){width=2cm}\n\n正文。\n",
+        "paper.md",
+    )
+    real_write = writer.write_docx
+
+    def swap_then_write(*args, **kwargs):
+        link.unlink()
+        os.symlink(new.name, link)
+        return real_write(*args, **kwargs)
+
+    monkeypatch.setattr(writer, "write_docx", swap_then_write)
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "paper.docx",
+        preset="zh-academic",
+        lang="zh",
+    ))
+
+    assert not result.ok
+    assert any(d.code == "pipeline.input_changed" for d in result.diagnostics)
+    assert not (tmp_path / "paper.docx").exists()
+
+
+def test_implicit_race_reports_stale_pdf_under_the_actual_output_name(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    import md_to_word.pipeline as pipeline_mod
+    import md_to_word.writer as writer
+
+    (tmp_path / "paper.out.docx").write_bytes(b"occupied")
+    stale = tmp_path / "paper.out-2.pdf"
+    stale.write_bytes(b"old pdf")
+    manuscript = _md(tmp_path, "# 引言\n\n正文。\n", "paper.md")
+    real_write = writer.write_docx
+
+    def write_then_race(*args, **kwargs):
+        output = real_write(*args, **kwargs)
+        (tmp_path / "paper.docx").write_bytes(b"competing process")
+        return output
+
+    monkeypatch.setattr(writer, "write_docx", write_then_race)
+    monkeypatch.setattr(pipeline_mod, "render_pdf_via_word", lambda *_: (False, "word-error"))
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        preset="zh-academic",
+        make_pdf=True,
+        lang="zh",
+    ))
+
+    assert result.returncode == 3
+    assert result.output_docx == tmp_path / "paper.out-2.docx"
+    assert any(
+        d.code == "pipeline.stale_pdf" and d.file == str(stale)
+        for d in result.diagnostics
+    )

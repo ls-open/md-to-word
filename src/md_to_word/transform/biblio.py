@@ -4,8 +4,9 @@
 判断放这里一处：管道、预检、引文引擎都走同一个入口，不各认各的扩展名——
 扩展名不可靠（`.json` 里放 BibTeX、`.bib` 里放 JSON 都见过），内容才可靠。
 
-CSL-JSON 是 Zotero / Mendeley / Crossref 直接导出的格式；本工具内部本来就把 `.bib`
-转成 CSL-JSON 条目，所以这条输入路径只是把「转换」换成「直接读」。
+Zotero 可直接导出 CSL-JSON，Crossref 元数据可由 API 取得；其他管理器通常先导出
+BibTeX 或 RIS 再转换。本工具内部本来就把 `.bib` 转成 CSL-JSON 条目，所以这条
+输入路径只是把「转换」换成「直接读」。
 """
 
 from __future__ import annotations
@@ -15,7 +16,12 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from md_to_word.i18n import t
-from md_to_word.transform.bibtex import parse_bibtex, parse_bibtex_with_crossrefs
+from md_to_word.transform.bibtex import (
+    BibtexFieldSyntaxError,
+    BibtexParseError,
+    parse_bibtex,
+    parse_bibtex_with_crossrefs,
+)
 
 
 class BiblioError(ValueError):
@@ -31,6 +37,7 @@ class BibliographyData:
     duplicate_keys: tuple[str, ...]
     crossrefs: tuple[str, ...]
     problem: Optional[str]
+    problem_line: Optional[int] = None
 
 
 def looks_like_csl_json(text: str) -> bool:
@@ -81,6 +88,7 @@ def load_bibliography(text: str, lang: str = "en") -> BibliographyData:
     同一份文本只在这里分派一次，避免大库重复分词，也避免各出口各自吞异常。
     """
     problem: Optional[str] = None
+    problem_line: Optional[int] = None
     crossrefs: tuple[str, ...] = ()
     try:
         if looks_like_csl_json(text):
@@ -88,6 +96,20 @@ def load_bibliography(text: str, lang: str = "en") -> BibliographyData:
         else:
             entries, crossref_values = parse_bibtex_with_crossrefs(text)
             crossrefs = tuple(crossref_values)
+    except BibtexFieldSyntaxError as exc:
+        entries = []
+        problem_line = exc.line
+        problem = t(
+            "biblio.bib_field_syntax",
+            lang,
+            key=exc.key,
+            line=exc.line,
+            detail=exc.detail,
+        )
+    except BibtexParseError as exc:
+        entries = []
+        problem_line = exc.line
+        problem = t("biblio.bib_unclosed", lang, key=exc.key, line=exc.line)
     except BiblioError as exc:
         entries = []
         problem = str(exc)
@@ -119,6 +141,7 @@ def load_bibliography(text: str, lang: str = "en") -> BibliographyData:
         duplicate_keys=tuple(duplicates),
         crossrefs=crossrefs,
         problem=problem,
+        problem_line=problem_line,
     )
 
 

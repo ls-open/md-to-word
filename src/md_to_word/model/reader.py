@@ -28,6 +28,7 @@ from md_to_word.model.html_table import (
     HtmlTableError, clean_cell_text, extract_html_table, parse_html_table, starts_html_table,
 )
 from md_to_word.i18n import resolve_lang
+from md_to_word.spec.constants import BLOCK_MARKERS
 from md_to_word.model.numbering import appendix_label
 from md_to_word.preprocessor.blocks import hard_break, resolve_style_name, split_style_line
 from md_to_word.utils.citation_syntax import parse_citation_body, parse_locator
@@ -46,6 +47,7 @@ _LABEL_RE = re.compile(rf"\{{#(?P<label>{LABEL_CHARS})\}}\s*$")
 _BULLET_RE = re.compile(r"^(?P<indent>\s*)[-*+]\s+(?P<text>.*)$")
 _ORDERED_RE = re.compile(r"^(?P<indent>\s*)(?P<num>\d+)[.)]\s+(?P<text>.*)$")
 _FOOTNOTE_DEF_RE = re.compile(r"^\[\^(?P<label>[^\]]+)\]:\s*(?P<text>.*)$")
+_BLOCK_MARKER_NAMES = frozenset(name for name, _example in BLOCK_MARKERS)
 _TABLE_ROW_RE = re.compile(r"^\s*\|(?P<body>.*)\|\s*$")
 _TABLE_SEP_RE = re.compile(r"^\s*\|[\s:|-]+\|\s*$")
 
@@ -477,6 +479,8 @@ def _alignments(separator: str) -> list[str | None]:
 
 
 def _parse_shortcode(name: str, rest: str, line: int) -> Optional[Block]:
+    if name not in _BLOCK_MARKER_NAMES:
+        return None
     if name == "pagebreak":
         return PageBreak()
     if name == "toc":

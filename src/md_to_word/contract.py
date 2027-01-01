@@ -25,7 +25,13 @@ from md_to_word.model.html_table import (
     ALLOWED_CELL_ATTRS, ALLOWED_TAGS, HTML_TABLE_EXAMPLE, HTML_TABLE_EXAMPLE_EN,
     MAX_HTML_TABLE_COLUMNS, MAX_HTML_TABLE_ROWS, MAX_HTML_TABLE_SPAN,
 )
-from md_to_word.spec.constants import STYLE_CANONICAL, YAML_KEYS
+from md_to_word.spec.constants import (
+    BLOCK_MARKERS as BLOCK_MARKER_DEFS,
+    GENERATED_STYLES,
+    HEADING_STYLE_NAMES,
+    STYLE_CANONICAL,
+    YAML_KEYS,
+)
 from md_to_word.spec.presets import list_available_presets
 from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
 from md_to_word.utils.pdf_figure import PDF_SUFFIX, RASTER_SUFFIXES
@@ -47,7 +53,7 @@ RESULT_JSON_KEYS = (
     "diagnostics",
 )
 
-BLOCK_MARKERS = ("{{< pagebreak >}}", "{{< toc >}}", "{{< section … >}}")
+BLOCK_MARKERS = tuple(example for _name, example in BLOCK_MARKER_DEFS)
 
 # 稿件里本引擎能读的图片格式；PDF 会在导出时栅格化。
 FIGURE_FORMATS = tuple(sorted(RASTER_SUFFIXES | {PDF_SUFFIX}))
@@ -57,21 +63,31 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def style_pairs() -> list[dict[str, str]]:
+def style_pairs() -> list[dict[str, str | bool]]:
     """样式词表：每个样式只给中英两个正典名，按词表声明顺序。
 
-    这里列出的每个名字都是稿件/格式文件可直接写的合法输入，不给已经删除的
-    同义写法或内部样式名——Agent 从契约里抄出来的名字必须能直接用。
+    这里列出格式文件的全部正典名，并标明稿件 `%%` 行能否直接写；不给已经删除的
+    同义写法或内部样式名——Agent 从契约里抄出来的名字必须落在正确作用域。
     """
     return [
-        {"style": en, "zh": zh, "en": en}
-        for _target, (zh, en) in STYLE_CANONICAL.items()
+        {
+            "style": en,
+            "zh": zh,
+            "en": en,
+            "manuscript": (
+                target not in HEADING_STYLE_NAMES and target not in GENERATED_STYLES
+            ),
+        }
+        for target, (zh, en) in STYLE_CANONICAL.items()
     ]
 
 
 def style_names(ascii_only: bool) -> list[str]:
-    """某个语言下的样式名，按词表顺序。`--contract` 速查与 `--help` 共用。"""
-    return [p["en" if ascii_only else "zh"] for p in style_pairs()]
+    """稿件 `%%` 可写样式名，按词表顺序；`--contract` 速查使用。"""
+    return [
+        str(p["en" if ascii_only else "zh"])
+        for p in style_pairs() if p["manuscript"]
+    ]
 
 
 def contract_payload(lang: str = "zh") -> dict[str, Any]:
@@ -93,14 +109,7 @@ def contract_payload(lang: str = "zh") -> dict[str, Any]:
     return {
         "version": __version__,
         "lang": lang,
-        "guides": {
-            "agent": str(resources / "guide.md"),
-            "human_zh": str(resources / "guide_zh.md"),
-        },
-        "manuals": {
-            "zh": str(resources / "manual.md"),
-            "en": str(resources / "manual_en.md"),
-        },
+        "manual": str(resources / "manual.md"),
         "presets": presets,
         "csl_styles": csl_styles,
         "styles": style_pairs(),

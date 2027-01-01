@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import re
 import sys
 import tempfile
 from pathlib import Path
@@ -183,11 +182,12 @@ class ContractPreset(TypedDict):
 
 
 class StylePair(TypedDict):
-    """一个样式的中英文正典名。"""
+    """一个样式的中英文正典名及稿件可写范围。"""
 
     style: str
     zh: str
     en: str
+    manuscript: bool
 
 
 class ContractResult(TypedDict):
@@ -195,8 +195,7 @@ class ContractResult(TypedDict):
 
     version: str
     lang: str
-    guides: dict[str, str]
-    manuals: dict[str, str]
+    manual: str
     presets: list[ContractPreset]
     csl_styles: list[str]
     styles: list[StylePair]
@@ -275,91 +274,72 @@ RESOURCES_DIR = Path(__file__).resolve().parent.parent / "resources"
 
 
 def _read_resource(name: str) -> str:
-    """读取包内文档。MCP 不再维护另一份契约，避免和 SKILL.md / guide.md 分叉。"""
+    """读取包内文档。MCP 不维护第二份契约。"""
     return (RESOURCES_DIR / name).read_text(encoding="utf-8")
 
 
-def _read_manual(lang: str) -> str:
-    """手册只有一份；学位论文那一部分在 §9。"""
-    return _read_resource("manual_en.md" if lang == "en" else "manual.md")
+def _read_manual() -> str:
+    """Return the single English manual, including the thesis chapter."""
+    return _read_resource("manual.md")
 
 
 
-def _looks_like_path(value: str) -> bool:
-    """单行输入是路径还是正文。
+def _absolute_mcp_path(value: str, field: str) -> Path:
+    """MCP clients and server processes can have different working directories."""
 
-    只看「含 `/`」会把 `Accuracy 3/4.`、`正文：宋体/Times New Roman 12pt` 这类
-    正常内容误判成缺失文件。判据收紧为：绝对/相对路径前缀、盘符、反斜杠，
-    或已知的文件扩展名。
-    """
-    if "\n" in value or not value.strip():
-        return False
-    cleaned = value.strip()
-    if cleaned.startswith(("/", "~", "./", "../")):
-        return True
-    if re.match(r"^[A-Za-z]:[\\/]", cleaned) or "\\" in cleaned:
-        return True
-    return Path(cleaned).suffix.lower() in {
-        ".md", ".markdown", ".txt", ".docx", ".bib"
-    }
+    candidate = Path(value).expanduser()
+    if not candidate.is_absolute():
+        raise McpInputError(
+            f"`{field}` must be an absolute path; MCP clients and the server may have "
+            "different working directories."
+        )
+    return candidate.resolve()
 
 
-def _resolve_markdown_source(markdown: str) -> tuple[Path, bool]:
-    """Determine whether input is an existing file path or raw markdown content.
-    Returns (Path, is_temporary).
-    """
-    cleaned = markdown.strip()
-    if "\n" not in cleaned:
-        candidate = Path(cleaned).expanduser()
-        if candidate.is_file():
-            return candidate.resolve(), False
-        if _looks_like_path(cleaned):
-            # 路径拼错时不能把路径字符串当正文导出；交回一个不存在的绝对路径，
-            # 由流水线统一报 `pipeline.input_missing`（带 code、file、正确语言）。
-            return candidate.resolve(), False
-
+def _temp_text_file(text: str, suffix: str) -> Path:
     tmp = tempfile.NamedTemporaryFile(
-        suffix=".md",
+        suffix=suffix,
         mode="w",
         encoding="utf-8",
         delete=False,
     )
-    tmp.write(markdown)
+    tmp.write(text)
     tmp.flush()
     tmp.close()
-    return Path(tmp.name), True
+    return Path(tmp.name)
 
 
-def _resolve_format_source(format: str | None) -> tuple[Path | None, bool]:
-    """Determine whether format is a file path or raw string.
-    Returns (Path or None, is_temporary).
-    """
-    if not format:
+def _resolve_markdown_source(
+    markdown: str | None, manuscript_path: str | None,
+) -> tuple[Path, bool]:
+    """Resolve the explicit raw-text or file-path manuscript input."""
+
+    if (markdown is None) == (manuscript_path is None):
+        raise McpInputError("Provide exactly one of `markdown` or `manuscript_path`.")
+    if manuscript_path is not None:
+        return _absolute_mcp_path(manuscript_path, "manuscript_path"), False
+    assert markdown is not None
+    return _temp_text_file(markdown, ".md"), True
+
+
+def _resolve_format_source(
+    format_text: str | None, format_path: str | None,
+) -> tuple[Path | None, bool]:
+    """Resolve an explicit format file or inline format specification."""
+
+    if format_text is not None and format_path is not None:
+        raise McpInputError("Provide at most one of `format` or `format_path`.")
+    if format_path is not None:
+        return _absolute_mcp_path(format_path, "format_path"), False
+    if format_text is None:
         return None, False
-    cleaned = format.strip()
-    if "\n" not in cleaned:
-        candidate = Path(cleaned).expanduser()
-        if candidate.is_file():
-            return candidate.resolve(), False
-        if _looks_like_path(cleaned):
-            # 同上：交给 `resolve_format` 报 `pipeline.format_missing`。
-            return candidate.resolve(), False
-        if resolve_preset_path(cleaned):
-            raise McpInputError(
-                f"`format` accepted a preset name ({cleaned}). "
-                "Pass it as `preset`; `format` is a file path or raw format text."
-            )
-
-    tmp = tempfile.NamedTemporaryFile(
-        suffix=".txt",
-        mode="w",
-        encoding="utf-8",
-        delete=False,
-    )
-    tmp.write(format)
-    tmp.flush()
-    tmp.close()
-    return Path(tmp.name), True
+    cleaned = format_text.strip()
+    if "\n" not in cleaned and resolve_preset_path(cleaned):
+        raise McpInputError(
+            f"`format` received a preset name ({cleaned}). Pass it as `preset`; "
+            "`format` is raw format text and `format_path` is a file path."
+        )
+    return _temp_text_file(format_text, ".txt"), True
 
 
 def create_mcp_server() -> Any:
@@ -410,8 +390,8 @@ def create_mcp_server() -> Any:
             "Compile Markdown into a Word (.docx) document, writing the file to `output_path` or a "
             "computed path. "
             "Ensure structures beyond standard Markdown (e.g. captions, TOC, page breaks, abstract, "
-            "math blocks) follow the contract in get_guide. Uses the provided format file, or defaults "
-            "to a built-in preset. With `base_template`, use exactly one of `keep_until` (cut after "
+            "math blocks) follow the manual (get_manual) and machine contract (get_contract). Uses "
+            "the provided format file, or defaults to a built-in preset. With `base_template`, use exactly one of `keep_until` (cut after "
             "the named paragraph) or `cover_sections` (keep N whole sections); compatibility mode, "
             "mirror margins, punctuation compression and odd/even headers must match the format, or "
             "the export is refused. An explicit `output_path` is replaced if it already exists; "
@@ -421,24 +401,31 @@ def create_mcp_server() -> Any:
         annotations=compile_annotations,
     )
     def compile_markdown(
-        markdown: Annotated[str, Field(description=(
-            "Markdown manuscript as raw text, or a path to an existing .md file. Pass the path "
-            "when the manuscript uses relative bibliography: or image paths; raw text is "
-            "compiled from a temporary directory and cannot resolve them."
-        ))],
+        markdown: Annotated[str | None, Field(description=(
+            "Raw Markdown manuscript text. Provide exactly one of markdown or manuscript_path. "
+            "Raw text is compiled from a temporary directory, so relative bibliography or image "
+            "paths cannot resolve; use manuscript_path for those inputs."
+        ))] = None,
+        manuscript_path: Annotated[str | None, Field(description=(
+            "Absolute path to an existing .md manuscript. Provide exactly one of manuscript_path "
+            "or markdown. Required for relative bibliography or image paths."
+        ))] = None,
         output_path: Annotated[str | None, Field(description=(
-            "Target .docx path; it must end in .docx. An existing file at this path is replaced. "
+            "Absolute target .docx path; it must end in .docx. An existing file is replaced. "
             "If omitted, a file input is written beside the manuscript without overwriting an "
             "existing file (.out.docx is used on collision), while raw text is written to a new "
             "temporary .docx whose path is returned."
         ))] = None,
         format: Annotated[str | None, Field(description=(
-            "Format file path or raw format.txt content. A preset id such as 'zh-academic' is "
-            "rejected here; pass it as preset. Cannot be combined with preset."
+            "Raw format.txt content supplied inline. A preset id such as 'zh-academic' is "
+            "rejected here; pass it as preset. Cannot be combined with format_path or preset."
+        ))] = None,
+        format_path: Annotated[str | None, Field(description=(
+            "Absolute path to a format file. Cannot be combined with inline format or preset."
         ))] = None,
         preset: Annotated[str | None, Field(description=(
             "Built-in preset id from list_presets, for example 'zh-academic'. Used only when "
-            "format is absent; cannot be combined with format."
+            "format and format_path are absent; cannot be combined with either."
         ))] = None,
         generate_pdf: Annotated[bool, Field(description=(
             "Also render a PDF beside the .docx through Microsoft Word on macOS. If rendering "
@@ -449,7 +436,7 @@ def create_mcp_server() -> Any:
             "Does not change the document language, default preset or CSL style."
         ))] = None,
         base_template: Annotated[str | None, Field(description=(
-            "Path to an existing .docx template whose leading sections (cover, declarations, "
+            "Absolute path to an existing .docx template whose leading sections (cover, declarations, "
             "front matter) are preserved while the generated body is poured in. Requires exactly "
             "one of keep_until or cover_sections; mismatched document-wide settings are refused "
             "and nothing is written."
@@ -474,11 +461,16 @@ def create_mcp_server() -> Any:
         fmt_path = None
         in_is_tmp = fmt_is_tmp = False
         try:
-            in_path, in_is_tmp = _resolve_markdown_source(markdown)
-            fmt_path, fmt_is_tmp = _resolve_format_source(format)
+            in_path, in_is_tmp = _resolve_markdown_source(markdown, manuscript_path)
+            fmt_path, fmt_is_tmp = _resolve_format_source(format, format_path)
 
             explicit_output = (
-                Path(output_path).expanduser().resolve() if output_path else None
+                _absolute_mcp_path(output_path, "output_path")
+                if output_path else None
+            )
+            explicit_base = (
+                _absolute_mcp_path(base_template, "base_template")
+                if base_template else None
             )
 
             result = md_to_word.export(
@@ -491,7 +483,7 @@ def create_mcp_server() -> Any:
                 preset=preset,
                 pdf=generate_pdf,
                 lang=lang,
-                base_template=base_template,
+                base_template=explicit_base,
                 cover_sections=cover_sections,
                 keep_until=keep_until,
                 blind_review=blind_review,
@@ -614,25 +606,33 @@ def create_mcp_server() -> Any:
         annotations=read_only,
     )
     def validate_manuscript(
-        markdown: Annotated[str, Field(description=(
-            "Markdown manuscript as raw text, or a path to an existing .md file. Pass the path "
-            "when the manuscript uses relative bibliography: or image paths; raw text is "
-            "checked from a temporary directory and cannot resolve them."
-        ))],
+        markdown: Annotated[str | None, Field(description=(
+            "Raw Markdown manuscript text. Provide exactly one of markdown or manuscript_path. "
+            "Raw text is checked from a temporary directory, so relative bibliography or image "
+            "paths cannot resolve; use manuscript_path for those inputs."
+        ))] = None,
+        manuscript_path: Annotated[str | None, Field(description=(
+            "Absolute path to an existing .md manuscript. Provide exactly one of manuscript_path "
+            "or markdown. Required for relative bibliography or image paths."
+        ))] = None,
         format: Annotated[str | None, Field(description=(
-            "Format file path or raw format.txt content. A preset id such as 'zh-academic' is "
-            "rejected here; pass it as preset. Cannot be combined with preset."
+            "Raw format.txt content supplied inline. A preset id such as 'zh-academic' is "
+            "rejected here; pass it as preset. Cannot be combined with format_path or preset."
+        ))] = None,
+        format_path: Annotated[str | None, Field(description=(
+            "Absolute path to a format file. Cannot be combined with inline format or preset."
         ))] = None,
         preset: Annotated[str | None, Field(description=(
-            "Built-in preset id from list_presets, used when format is absent. Cannot be combined "
-            "with format. An unknown preset yields valid=false with diagnostic pipeline.preset_missing."
+            "Built-in preset id from list_presets, used when inline format and format_path are "
+            "absent. Cannot be combined with either. An unknown preset yields valid=false with "
+            "diagnostic pipeline.preset_missing."
         ))] = None,
         lang: Annotated[str | None, Field(description=(
             "Message language, 'zh' or 'en'; auto-detected from the manuscript when omitted. "
             "Does not change the manuscript language or default preset."
         ))] = None,
         base_template: Annotated[str | None, Field(description=(
-            "Optional .docx base template to check together with the format and cut point. "
+            "Optional absolute .docx base-template path to check with the format and cut point. "
             "Nothing is written; compatibility mismatches and missing sections yield valid=false."
         ))] = None,
         cover_sections: Annotated[int, Field(description=(
@@ -652,15 +652,19 @@ def create_mcp_server() -> Any:
         fmt_path = None
         in_is_tmp = fmt_is_tmp = False
         try:
-            in_path, in_is_tmp = _resolve_markdown_source(markdown)
-            fmt_path, fmt_is_tmp = _resolve_format_source(format)
+            in_path, in_is_tmp = _resolve_markdown_source(markdown, manuscript_path)
+            fmt_path, fmt_is_tmp = _resolve_format_source(format, format_path)
+            explicit_base = (
+                _absolute_mcp_path(base_template, "base_template")
+                if base_template else None
+            )
 
             result = md_to_word.validate(
                 in_path,
                 format=fmt_path,
                 preset=preset,
                 lang=lang,
-                base_template=base_template,
+                base_template=explicit_base,
                 cover_sections=cover_sections,
                 keep_until=keep_until,
                 blind_review=blind_review,
@@ -726,49 +730,34 @@ def create_mcp_server() -> Any:
                     pass
 
     @server.tool(
-        name="get_guide",
-        title="Read the Workflow Guide",
-        description=(
-            "Read this before drafting or compiling. Explains requirements confirmation, "
-            "non-standard Markdown structure mappings, and the compilation contract. Read-only; "
-            "returns the complete packaged guide in one call."
-        ),
-        annotations=read_only,
-    )
-    def get_guide() -> str:
-        """Return the packaged workflow guide; its body is the same as SKILL.md."""
-        return _read_resource("guide.md")
-
-    @server.tool(
         name="get_manual",
         title="Read the Full Manual",
         description=(
-            "Read the full manual when a spelling or behaviour is not certain: every style "
-            "name, YAML key, equation rule, CSL preset and known limit, including custom "
-            "covers, front matter, section/page numbering, and `--base-template`. Read-only; "
-            "the complete manual is returned in one call."
+            "Read the manual before drafting or when a spelling or behaviour is uncertain: "
+            "accepted syntax, semantics, gates, templates and known limits, including custom "
+            "covers, front matter, section/page numbering and `--base-template`. Use "
+            "get_contract for generated inventories such as styles, CSL files, markers and "
+            "result keys. Read-only; returns the complete manual in one call."
         ),
         annotations=read_only,
     )
-    def get_manual(lang: Annotated[str, Field(description=(
-        "Manual language: 'zh' (default) for Simplified Chinese, or 'en' for English. "
-        "Any other value returns the Chinese manual."
-    ))] = "zh") -> str:
-        """Return the manual; `lang` is 'zh' or 'en', including front matter and base templates."""
-        return _read_manual(lang)
+    def get_manual() -> str:
+        """Return the complete English manual."""
+        return _read_manual()
 
     @server.tool(
         name="get_contract",
         title="Read the machine-readable contract",
         description=(
-            "Return the stable contract as one JSON object: version, agent guide and manual "
-            "paths, built-in presets with sha256, accepted style names (Chinese and English), "
+            "Return the stable contract as one JSON object: version, manual path, built-in "
+            "presets with sha256, style names (Chinese and English) with their manuscript-write "
+            "flag, "
             "built-in CSL file names, YAML keys, block markers, figure formats, exit codes and "
             "the --json result keys. "
             "`cli_json_keys` lists the export/validate CLI --json top-level keys; `info --json` "
             "uses its own envelope and MCP tools publish their own output schemas. Read this "
-            "instead of parsing prose; keys and style names do not change between minor "
-            "versions. Read-only."
+            "instead of parsing prose; this response is authoritative for the installed "
+            "version. Read-only."
         ),
         annotations=read_only,
     )
@@ -796,11 +785,11 @@ def create_mcp_server() -> Any:
     )
     def extract_format_from_docx(
         docx_path: Annotated[str, Field(description=(
-            "Path to the reference .docx template. It must come from a word processor; .docx "
+            "Absolute path to the reference .docx template. It must come from a word processor; .docx "
             "files exported by md-to-word are refused because their styles belong to the compiler."
         ))],
         output_path: Annotated[str | None, Field(description=(
-            "Optional destination for the draft format file. When omitted, no file is written and "
+            "Optional absolute destination for the draft format file. When omitted, no file is written and "
             "only format_text is returned. When given, the draft is written atomically, replacing "
             "any existing file at that path; it cannot be the same file as docx_path."
         ))] = None,
@@ -810,14 +799,28 @@ def create_mcp_server() -> Any:
         ))] = "zh",
     ) -> ExtractResult:
         """Extract a draft format file from a reference .docx."""
+        resolved_output = None
         try:
-            text = extract_spec_from_docx(docx_path, output_path, lang)
+            source_docx = _absolute_mcp_path(docx_path, "docx_path")
+            resolved_output = (
+                _absolute_mcp_path(output_path, "output_path")
+                if output_path else None
+            )
+            text = extract_spec_from_docx(
+                str(source_docx), str(resolved_output) if resolved_output else None, lang
+            )
             return {
                 "success": True,
                 "format_text": text,
-                "output_format": str(Path(output_path).expanduser().resolve())
-                if output_path else None,
+                "output_format": str(resolved_output) if resolved_output else None,
                 "errors": [],
+            }
+        except McpInputError as exc:
+            return {
+                "success": False,
+                "format_text": None,
+                "output_format": None,
+                "errors": [str(exc)],
             }
         except Exception as exc:
             logger.exception("Format extraction failed: %s", exc)
@@ -844,7 +847,7 @@ def create_mcp_server() -> Any:
     )
     def read_export_info(
         docx_path: Annotated[str, Field(description=(
-            "Path to a .docx exported by md-to-word. The file is opened read-only."
+            "Absolute path to a .docx exported by md-to-word. The file is opened read-only."
         ))],
         lang: Annotated[str | None, Field(description=(
             "Message language for errors: 'zh' (default when omitted) or 'en'. "
@@ -852,8 +855,17 @@ def create_mcp_server() -> Any:
         ))] = None,
     ) -> ExportInfoResult:
         """Read the current embedded export record without touching Git."""
-        path = Path(docx_path).expanduser().resolve()
         message_lang = resolve_lang("", lang)
+        try:
+            path = _absolute_mcp_path(docx_path, "docx_path")
+        except McpInputError as exc:
+            return {
+                "ok": False,
+                "path": docx_path,
+                "file_sha256": None,
+                "record": None,
+                "error": {"code": "mcp.invalid_argument", "message": str(exc)},
+            }
         if not path.is_file():
             return {
                 "ok": False,
@@ -905,7 +917,7 @@ def create_mcp_server() -> Any:
     )
     def inspect_base_template(
         docx_path: Annotated[str, Field(description=(
-            "Path to the .docx template to inspect. The file is opened read-only."
+            "Absolute path to the .docx template to inspect. The file is opened read-only."
         ))],
         lang: Annotated[str | None, Field(description=(
             "Message language for blocking findings and notes: 'zh' (default when omitted) or 'en'. "
@@ -913,71 +925,20 @@ def create_mcp_server() -> Any:
         ))] = None,
     ) -> InspectBaseResult:
         """Return readability, section count, settings and outline for a base template."""
-        from md_to_word.template.base_inspect import (
-            inspect_base,
-            section_count,
-            section_outline,
-        )
-        from md_to_word.template.base_settings import (
-            BODY_COMPAT_MODE,
-            _compat_mode,
-            _effective_even,
-            _effective_mirror,
-            _effective_punctuation,
-            _east_asia_lang,
-        )
+        from md_to_word.template.base_inspect import inspect_base_details
 
-        path = Path(docx_path).expanduser().resolve()
         message_lang = resolve_lang("", lang)
-        if not path.is_file():
+        try:
+            path = _absolute_mcp_path(docx_path, "docx_path")
+        except McpInputError as exc:
             return {
-                "ok": False, "path": str(path), "section_count": None,
-                "sections": [], "blocking": [t(
-                    "pipeline.base_missing", message_lang, path=path,
-                )], "notes": [],
+                "ok": False, "path": docx_path, "section_count": None,
+                "sections": [], "blocking": [str(exc)], "notes": [],
                 "compat_mode": None, "mirror_margins": None,
                 "punctuation_compression": None, "odd_even_headers": None,
                 "proofing_language": None,
             }
-        report = inspect_base(path, lang=message_lang)
-        compat = _compat_mode(path)
-        mirror = punctuation = even = proofing = None
-        if report.ok and compat != BODY_COMPAT_MODE:
-            key = "base.compat_unknown" if not compat else "base.compat_mismatch"
-            report.blocking.append(t(
-                key, message_lang,
-                base=compat or t("base.common.unset", message_lang),
-                body=BODY_COMPAT_MODE,
-            ))
-        sections: list[str] = []
-        count = None
-        # 即使因兼容模式被判 blocking，只要文件还能打开，就把节数和文档级设置
-        # 一并返回，用户才能一次改齐；真正读不了的在这里兜底成 notes。
-        try:
-            from docx import Document
-
-            doc = Document(str(path))
-            count = section_count(path)
-            sections = section_outline(path, message_lang)
-            mirror = _effective_mirror(doc.settings.element)
-            punctuation = _effective_punctuation(doc.settings.element)
-            even = _effective_even(doc.settings.element)
-            proofing = _east_asia_lang(doc.styles.element)
-        except Exception as exc:  # 结构坏到读不出节：体检已经给过原因，这里不重复抛
-            report.notes.append(str(exc))
-        return {
-            "ok": report.ok,
-            "path": str(path),
-            "section_count": count,
-            "sections": sections,
-            "blocking": report.blocking,
-            "notes": report.notes,
-            "compat_mode": compat or None,
-            "mirror_margins": mirror,
-            "punctuation_compression": punctuation,
-            "odd_even_headers": even,
-            "proofing_language": proofing,
-        }
+        return inspect_base_details(path, message_lang)
 
     @server.tool(
         name="list_presets",
@@ -1064,18 +1025,15 @@ def create_mcp_server() -> Any:
         """Access format.txt specification for a style preset."""
         path = resolve_preset_path(preset)
         if not path or not path.is_file():
-            return f"# Preset '{preset}' not found."
+            raise ValueError(
+                f"Preset '{preset}' not found. Use list_presets to see available presets."
+            )
         return path.read_text(encoding="utf-8")
 
-    @server.resource("guide://contract")
-    def get_contract_guide() -> str:
-        """Access the packaged workflow guide (same text as SKILL.md)."""
-        return _read_resource("guide.md")
-
-    @server.resource("manual://{lang}")
-    def get_manual_resource(lang: str) -> str:
-        """Access the manual: `manual://zh` or `manual://en`."""
-        return _read_manual(lang)
+    @server.resource("manual://full")
+    def get_manual_resource() -> str:
+        """Access the complete manual at `manual://full`."""
+        return _read_manual()
 
     return server
 

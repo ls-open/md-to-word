@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -105,6 +107,40 @@ def test_build_identity_is_stable_while_export_time_is_honest(tmp_path: Path) ->
     assert a["build_id"] == b["build_id"]
     assert a["exported_at"] != b["exported_at"]
     assert first.read_bytes() != second.read_bytes()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 符号链接权限不稳定")
+def test_git_capture_checks_both_a_symlink_and_its_target(git_repo: Path) -> None:
+    """只提交目标文件不够；稿件实际引用的 symlink 也必须在提交里。"""
+    assets = git_repo / "assets"
+    assets.mkdir()
+    target = assets / "figure.png"
+    shutil.copyfile(
+        Path(__file__).resolve().parent / "fixtures/images/tiny.png", target,
+    )
+    os.symlink("assets/figure.png", git_repo / "figure.png")
+    manuscript = git_repo / "paper.md"
+    manuscript.write_text(
+        "# 一\n\n![](figure.png){width=1cm}\n\n正文。\n", encoding="utf-8",
+    )
+    _git(git_repo, "add", "paper.md", "assets/figure.png")
+    _git(git_repo, "commit", "-qm", "target only")
+
+    first = git_repo.parent / "first.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=first, preset="zh-academic",
+    ))
+    assert result.ok, result.errors
+    assert read_export_info(first)["vcs"]["inputs_captured"] is False
+
+    _git(git_repo, "add", "figure.png")
+    _git(git_repo, "commit", "-qm", "include symlink")
+    second = git_repo.parent / "second.docx"
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript, output_path=second, preset="zh-academic",
+    ))
+    assert result.ok, result.errors
+    assert read_export_info(second)["vcs"]["inputs_captured"] is True
 
 
 def test_build_identity_normalizes_csl_newlines(

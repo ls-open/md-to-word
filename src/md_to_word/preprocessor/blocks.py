@@ -14,17 +14,18 @@ from __future__ import annotations
 import re
 
 from md_to_word.i18n import style_examples, t
-from md_to_word.spec.constants import HEADING_STYLE_NAMES, STYLE_MAP
+from md_to_word.spec.constants import (
+    GENERATED_STYLES,
+    HEADING_STYLE_NAMES,
+    STYLE_MAP,
+)
 from md_to_word.utils.masking import FenceTracker
 
 # `%%` 后必须有空白，再接样式名与正文。空白不挑种类：半角空格、制表符、中文输入法
 # 打出的全角空格（U+3000）都收——这里没有歧义，样式名本身不含空白。
 _STYLE_LINE_RE = re.compile(r"^(?P<indent>\s*)%%\s+(?P<rest>\S.*)$")
 
-# 标题类由 `#` 的个数决定，不接受第二套入口
-
-# 参考文献列表由 .bib + csl 生成，不接受手写清单（否则会与生成结果并存、样式打架）
-GENERATED_STYLES = {"Bibliography"}
+# 标题类由 `#` 的个数决定；参考文献列表由文献库生成，二者都不接受 `%%` 入口。
 
 
 def hard_break(line: str) -> tuple[str, bool]:

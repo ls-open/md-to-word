@@ -1,258 +1,249 @@
-# md-to-word 手册
+# md-to-word Manual
+Markdown → compliant Word (`.docx`). Content and layout are separate: Markdown is the source,
+format decisions are declared in the format file, and text, styles and objects are generated
+deterministically. Exports embed their export time, build identity, format hash and optional Git
+summary, so files exported at different times may have different bytes.
 
-期刊论文、课程报告、技术方案、学位论文，都在这一份里。
+`md-to-word --contract` prints this manual's path and the built-in preset paths.
+`--contract --json` is the machine contract for generated inventories and fixed interface data.
+This manual owns meaning and behavior. A contract violation stops at the reported line, and
+diagnostics state the expected form where the rule defines one; rare reminders are not repeated here.
 
-English: `manual_en.md`
+One export combines three input layers (the third is optional):
 
-Markdown → 规范 Word（`.docx`）。内容与排版分离：Markdown 是源，格式全部声明在格式文件里；
-正文、样式与对象确定性生成。每次导出还会写入导出时间、构建标识、格式哈希和可用的 Git 摘要，
-这些信息本身会让不同时间的导出字节不同。
-
-`md-to-word --contract` 打印契约速查、入门文档与本文件的绝对路径、内置预设路径。
-
-一次导出由**三层输入**配合完成（第三层可选）：
-
-| 层级 | 文件 | 管什么（Agent 决策基准） |
+| Layer | File | Controls |
 |:--|:--|:--|
-| **1. 内容与行内样式** | 稿件 `*.md` | 正文、标题分级（`#`）、结构标记（`%% 样式`、`{{< toc >}}`、`{{< section >}}`、`$$…$$ {#eq-}`）、YAML（`bibliography:`、`csl:`、`crossref:`），以及**行内局部格式**（`**加粗**`、`*斜体*`、`~~删除线~~`、`[文字]{.underline}`、`^上标^`、`~下标~`、`` `代码` ``、`[文字](url)`、`[^1]`）。 |
-| **2. 样式与页面规约** | 格式 `*.txt`（不传 `-f` 时只认同目录 `format.txt`，否则用内置预设） | 页面几何（`纸张`、`页边距`、`装订线`、`对称页边距`）、校对与排版（`校对语言`、`标点压缩`）、页眉页脚与页码，以及**样式级**外观（字体、字号、段落颜色 `颜色#RRGGBB`、行距、缩进、三线表/全网格线）。 |
-| **3. 前置底模** *(可选)* | `--base-template 底模.docx` | 仅在需要保留已有 `.docx` 封面、徽标、签字页等固定版式时使用（`--keep-until` / `--cover-sections`）。底模贡献前置几节、主题与默认字体；文档级设置必须与格式一致。 |
+| Content and inline spans | Manuscript `*.md` | Prose, headings, `%%` style lines, block markers, YAML and inline formatting |
+| Styles and page setup | Format `*.txt`, else a preset | Page geometry, language, headers/footers, paragraph and table styles |
+| Front-matter base | `--base-template base.docx` | Preserves existing cover and front matter; document-wide settings must match the format |
 
-判断原则：**局部微调（某几个字加粗、斜体、上下标）写在 Markdown 里；整类段落或页面参数（字体、行距、样式级颜色、装订线、双面镜像、标点压缩）写在 `format.txt` 里；复杂图形封面靠 `--base-template` 保留；普通表格优先写管道表，确需合并时改用严格 HTML 表格语法；行内改文字颜色、多栏、浮动环绕图等仍留到 Word 或模板阶段。**
+Put inline emphasis and sub/superscripts in Markdown, paragraph and page rules in the format file,
+and an existing graphical cover in `--base-template`. Use pipe tables normally and strict HTML
+table syntax only when cells must be merged. Per-word colour, multi-column layouts and floating
+figures belong in Word or a template.
 
-长尾问题由预检和导出时的错误直接指出（带行号与应写形式），手册不逐条罗列。
+## 1. Entry points and status
+CLI, MCP and the Python package share format resolution, pre-flight, the writer and diagnostics;
+their validation entry points also share one full trial export.
 
----
-
-## 1. 入口与退出码
-
-四个入口共用同一套格式解析、预检、试导出、写出器和诊断；区别只在传输方式与入口专属操作。
-
-| 入口 | 调用 | 职责与差异 |
+| Entry point | Call | Scope |
 |:--|:--|:--|
-| CLI | `md-to-word …` | 终端完整入口，提供退出码与 `--json`（用于导出、校验、`info`、`--contract`），以及 `init`、`info`、`--verbose`、`--pdf` 和反推命令；`init` 与反推命令不产出 JSON |
-| MCP | `compile_markdown`、`validate_manuscript`、`read_export_info` 等工具 | 给 MCP 客户端调用；`compile_markdown` 的 `markdown` 和 `format` 可传路径或原文，返回结构化对象，不退出进程。工具名和当前 schema 由 MCP `tools/list` 给出 |
-| Python 包 | `md_to_word.export()`、`md_to_word.validate()`、`md_to_word.read_export_info()` | 前两项是进程内导出与 `--validate-only` 包装，返回 `ExportResult`；读取成品返回内嵌记录 |
-| 技能 | `SKILL.md` / `md-to-word --guide` | 没有独立引擎；给 Agent 规定执行顺序、入口选择和门禁处理，实际调用 CLI 或 MCP |
+| CLI | `md-to-word …` | Export, validate, `info`, `inspect-base`, `--contract`, `init`, `--verbose` and `--pdf` |
+| CLI extractor | `md-to-word-template …` | Reverse-engineer a format draft from a reference `.docx` |
+| MCP | `compile_markdown`, `validate_manuscript`, `read_export_info`, `get_manual`, `get_contract` and supporting tools | Paths or raw text in, structured objects out; `tools/list` is the current schema |
+| Python | `md_to_word.export()`, `validate()`, `read_export_info()` | In-process wrappers returning `ExportResult` or the embedded export record |
 
 ```bash
-md-to-word 稿件.md -o 输出.docx                      # 按稿件语种采用内置预设
-md-to-word 稿件.md --preset zh-thesis -o 输出.docx   # 指定内置预设
-md-to-word 稿件.md -f format.txt -o 输出.docx        # 指定格式文件
-md-to-word 稿件.md --validate-only                  # 预检 + 临时试导出，不写目标 .docx
-md-to-word info 稿件.docx --json                    # 读取成品中的导出信息
-md-to-word --contract                               # 契约速查 + 手册与预设路径
-md-to-word --contract --json                        # 机器可读契约（给 Agent）
-md-to-word 论文.md --base-template 底模.docx --cover-sections 3 -o 论文.docx
+md-to-word manuscript.md -o out.docx                     # automatic preset for the manuscript language
+md-to-word manuscript.md --preset en-apa-student -o out.docx
+md-to-word manuscript.md -f format.txt -o out.docx
+md-to-word manuscript.md --validate-only
+md-to-word info paper.docx --json
+md-to-word --contract
+md-to-word --contract --json
+md-to-word thesis.md --base-template base.docx --cover-sections 3 -o thesis.docx
 ```
 
-- **格式来源按顺序**：显式 `-f` > 显式 `--preset` > 稿件同目录 `format.txt` > 内置预设（简体中文 `zh-academic`，其他 `en-nature`）。繁体中文稿显式用 `--preset zh-tw-academic` 或格式文件。`-f` 与 `--preset` 同时给会按用法错误退出（退出码 `2`），不替你猜；同目录其他 `.txt` 不自动采用。用了哪份看 `--json` 的 `format_source`（`file:` / `preset:`）。
-- **输出路径**：显式 `-o` / `output_path` 按该路径原子替换；省略时若同名 `.docx` 已存在，改用 `.out.docx`、`.out-2.docx` 等，不覆盖上一版。父目录必须已存在；CLI、Python、MCP 使用同一条规则。
-- **两种语言分开**：正式导出与验证时，`--lang` 只改消息语言；默认预设按稿件语种；默认 CSL、交叉引用前缀、公式编号外观按 doc_lang（格式文件 `校对语言：` 优先，否则按正文）。`init --lang` 是例外，它用该值选择起步预设和样例语言。
-- **编码**：稿件、格式文件、`.bib` 只接受 UTF-8（可带 BOM）；其他编码会报错，请另存为 UTF-8 后重试。
+- **Format source**: use exactly one of `-f` or `--preset` when supplied; otherwise use
+  `format.txt` beside the manuscript, then the built-in preset (Simplified Chinese `zh-academic`,
+  other languages `en-nature`). Traditional Chinese must explicitly use `zh-tw-academic` or a
+  format file. `-f` and `--preset` together are a usage error; other `.txt` files beside the
+  manuscript are not picked up. `format_source` records `file:…` or `preset:…`.
+- **Output path**: explicit `-o` / `output_path` is replaced atomically. Without one, an existing
+  same-name `.docx` is left untouched and the output becomes `.out.docx`, `.out-2.docx`, and so on.
+  The parent directory must exist. An output path, and the PDF target created by `--pdf`, must not
+  identify any input used by the build; such a collision is refused before writing. CLI, Python
+  and MCP share this rule.
+- **Path bases**: paths written inside a manuscript, including images and bibliography files, resolve
+  against the manuscript directory. CLI argument paths and explicit `-o` resolve against the current
+  working directory. An omitted output goes beside a manuscript. MCP raw Markdown has no manuscript
+  directory and compiles from a temporary directory: use MCP `manuscript_path` for a file with
+  relative resources. MCP `markdown` and `format` are inline text only, `format_path` is a file,
+  and every MCP filesystem argument must be an absolute path because client and server working
+  directories may differ.
+- **Language settings**: during export and validation, `--lang` changes only the message language.
+  The default preset follows the manuscript language. Default CSL, cross-reference prefixes and
+  equation-number appearance follow `doc_lang` (format `Proofing language:` first, else the prose).
+  `init --lang` is the exception: it selects the starter preset and sample language.
+- **Encoding**: every text input (manuscript, format and bibliography) must be UTF-8, with or
+  without BOM.
 
-**退出码**：`0` 完成；`1` 稿件/门禁/依赖错误；`2` 参数用法错误；`3` `.docx` 已写出但 `--pdf` 未渲染。`0` 只代表过了闸门，版面仍要核对。
+**Exit status**: the machine contract's `exit_codes` maps every process or structured-result
+status to its meaning. A successful export proves the gates passed, not that the layout was checked
+by eye. A skipped optional PDF still leaves a valid `.docx` and records `pdf_skip_reason`.
 
-**`--json`**：给程序与 Agent 用。成功或门禁失败时 stdout 只有一行 JSON，进度日志走 stderr；编译/校验的错误写在 JSON 内，不重复输出到 stderr（用法错误 `2` 与未预料内部异常的 traceback 除外）：
+**`--json`** writes one JSON object to stdout and progress logs to stderr. Compile and validation
+failures stay inside that object, including caught internal exceptions with diagnostic code
+`cli.internal_error`; their tracebacks also go to stderr. Usage errors are stderr-only. The machine
+contract's `cli_json_keys` lists the authoritative export/validate top-level keys. `messages`
+carries progress and reminders, `warnings` only reminders, and each diagnostic has `severity`,
+`code`, `file`, `line` and `message`. Branch on `code`, not prose. `info --json` has its own
+envelope (`{ok, file, file_sha256, ...record}` or `{ok:false, error}`), and MCP schemas come from
+`tools/list`.
 
-```json
-{"ok": true, "returncode": 0, "input": "稿件.md", "output": "…/稿件.docx", "pdf": null,
- "pdf_skip_reason": null,
- "lang": "zh", "doc_lang": "zh", "format_source": "preset:zh-academic",
- "messages": ["…"], "warnings": [], "errors": [],
- "diagnostics": [{"severity": "warning", "code": "gate.heading.level",
-                  "file": "…/稿件.md", "line": 7, "message": "…"}]}
-```
-
-下述导出/校验结果的键名固定，不随版本变。`messages` 是给人读的进度与提醒（提醒按类合并，最多列 8 个行号）；`warnings` 只含提醒；`lang` 是消息语言，`doc_lang` 是文档语言，CLI 的 `format_source` 是 `file:/绝对路径` 或 `preset:名字`（MCP 直接传原始格式文本时为 `inline:format`）；`pdf_skip_reason` 是 `--pdf` 跳过时的原因码，成功为 `null`。解析方读键，不读措辞。
-
-`diagnostics` 每条固定五键：`severity`、`code`、`file`、`line`、`message`。**按 `code` 分支**，`message` 只用于展示。`--contract --json` 给出版本、路径、`sha256`、样式名、YAML 键、标记和退出码；`cli_json_keys` 只列导出/校验 `--json` 的顶层键，MCP 返回 schema 由 `tools/list` 给出，Python 返回 `ExportResult`。参数用法错误（退出码 `2`）不产出 JSON。
-
-`info --json` 单独返回 `{ok, file, file_sha256, ...导出记录}`，失败为 `{ok:false, error}`；其余 schema 见 `--contract --json` 与 MCP `tools/list`。
-
-**Python 调用**：
+**Python**:
 
 ```python
-from md_to_word import export, validate
+from md_to_word import export, validate, read_export_info
 
-result = export("稿件.md", "输出.docx", preset="zh-academic")
-if not result.ok:            # ok = docx 已写出（--pdf 跳过不算失败）
+result = export("manuscript.md", "out.docx", preset="en-nature")
+if not result.ok:
     raise SystemExit("\n".join(result.errors))
-print(result.output_docx)    # result.messages 是进度与提醒
+print(result.output_docx)   # result.messages carries progress and reminders
 
-checked = validate("稿件.md", preset="zh-academic")
-if not checked.ok:           # 与 CLI --validate-only 走同一条完整预检与试导出
-    raise SystemExit("\n".join(checked.errors))
+checked = validate("manuscript.md", preset="en-nature")   # same as --validate-only
+info = read_export_info("out.docx")                        # embedded export record
 ```
 
----
+## 2. Manuscript contract
+A manuscript is ordinary Markdown plus three conventions: headings use `#`, paragraph styles use
+`%%`, and numbered equations use `{#eq-}`. **Arbitrary Markdown does not become a finished
+document**: a contract violation stops pre-flight at the line number rather than producing a file
+whose formatting was never mapped. When an accepted alternative exists, the diagnostic names it.
 
-## 2. 稿件契约
+### 2.1 Headings and levels
+- Document title, subtitle, author and date are body style lines: `%% Title …`, `%% Subtitle …`,
+  `%% Author …`, `%% Date …`. Their position is decided by where the line appears, so putting them
+  in YAML is rejected.
+- Body headings start with `#`; levels run consecutively through `######` and never skip.
+- Append `{.unlisted}` or `{不入目录}` to a heading to keep its `#` hierarchy and equation chapter
+  numbering while excluding it from the TOC. It then does not switch a `{style-title:Heading 1}`
+  running header; use `{{< section >}}` when that heading needs a different header.
+- If headings carry Arabic numbers (`1.`, `2.1`, `2.1.1`), the numbering depth must equal the
+  number of `#` characters.
 
-稿件是普通 Markdown 加三条约定：标题用 `#`，段落样式用 `%%`，带编号公式用 `{#eq-}`。
-**不存在「任意 Markdown 直接生成成品」的路径**：不符合契约时导前预检中止并指到行号，不会产出
-外观正常但格式没映射上的文档。
-
-### 2.1 标题与层级
-
-- 文档主标题写一行 `%% 文档标题 主标题`，位置由这一行决定（可排在封面之后）；副标题、作者、
-  日期同理，各写一行 `%% 副标题` / `%% 作者` / `%% 日期`。**YAML 里不写这四项**，写了会被预检拦下。
-- 正文从 `#` 起是各级章节标题，层级连续不跳级。
-- 某条标题（如「致谢」）要沿用 `#` 的大纲结构或按章编号，但**不进目录**，可在行尾写 `{.unlisted}` 或 `{不入目录}`（如 `# 致谢 {不入目录}`）；它仍保留同级外观，但不会触发 `{样式标题:Heading 1}` 页眉更新（需单独换页眉时可用 `{{< section >}}` 切节）。
-- 标题自带阿拉伯数字编号时（`1.`、`2.1`、`2.1.1`），编号深度等于 `#` 的数量。
-
-### 2.2 段落样式行 `%%`
-
-需要单独指定样式的段落，在**行首**写 `%% 样式名 正文`：
+### 2.2 The paragraph style line `%%`
+To style a paragraph, start the line with `%% Style Name content`:
 
 ```markdown
-%% 摘要标题 摘要
+%% Abstract-Title Abstract
 
-%% 摘要 本文提出一种方法……
+%% Abstract This paper proposes a method …
 
-%% 关键词 关键词：甲；乙；丙
+%% Keywords Keywords: alpha; beta; gamma
 ```
 
-- 符号、样式名、内容同行；**一行即一段，空行结束**，没有闭合符号。
-- 样式名取自封闭词表（完整词表用 `md-to-word --contract --json` 取），写错带行号报错。**标题类（`一级标题` 等）不能写在此处**，层级只由 `#` 定。
-- `参考文献` 也不能写：文献列表由文献库（`.bib` 或 CSL-JSON）生成，**插在 `%% 参考文献标题` 那一行之后**，
-  所以文献后面可以正常接附录、致谢。
-- `%% 摘要标题` 与 `%% 参考文献标题` 是否进目录、是否接入 `{样式标题:Heading 1}` 动态页眉，由格式文件里的
-  `加入目录` / `不入目录` 与 `加入页眉` / `不入页眉` 显式声明（无隐式升级）；写 `加入页眉` 时借用 `Heading 1`
-  供页眉的 `{样式标题:…}` 域识别，外观仍完全按该行声明写出。`不入目录` 与 `加入页眉` 不可同写。
-- 所有块级元素（`$$` 公式、表格首行、独立图片行、短代码、`%%` 行）与相邻正文之间**必须隔开空行**，
-  `%% 表格题注` 可直接贴住表格首行。
+- Symbol, style name and content share one line. **One line is one paragraph and a blank line ends
+  it**; there is no closing fence.
+- Style names come from the closed vocabulary in `--contract --json` `styles`; only entries with
+  `manuscript: true` may follow `%%`. A wrong name is an error with a line number. Heading styles
+  (`Heading-1` etc.) are set by `#`; `Bibliography` is generated from the bibliography file and
+  inserted after `%% References-Title`.
+- `%% Abstract-Title` and `%% References-Title` enter the TOC or drive a `{style-title:Heading 1}`
+  header only when declared with `join-toc`/`no-toc` and `join-header`/`no-header`. `join-header`
+  maps the paragraph to Word's `Heading 1` while preserving its declared look; `no-toc` and
+  `join-header` cannot be combined.
+- Every block-level element (equation, first table row, standalone image, code block, `%%` line)
+  must be separated from adjacent body text by a blank line. A `%% Table-Caption` may sit directly
+  above the first table row.
 
-### 2.3 公式
+### 2.3 Equations
+There is one numbering syntax: `$$…$$ {#eq-label}`. The writer numbers equations in order of
+appearance.
 
-**只有一种编号写法**：`$$…$$ {#eq-标签}`，编号由写出器按出现顺序生成。
-
-公式里的裸 `%` 是 LaTeX 的注释起始符，**它后面整段内容会被丢掉**；字面百分号写 `\%`
-（预检会拦下裸 `%`）。行内公式 `$…$` 与独立公式 `$$…$$` 的转义规则完全一致。
-
-正文里的**变量、符号、数学式**用行内公式 `$x$` 写：反引号 `` `x` `` 落的是等宽代码字体，
-排出来不像正文。
+A bare `%` inside an equation is rejected because LaTeX would treat it as a comment and drop the
+rest of the line; write a literal percent as `\%`. Inline `$…$` and display `$$…$$` share the
+same escaping rules. Write variables and expressions in running text as inline math (`$x$`); a
+backtick becomes monospace code text.
 
 ```markdown
 $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
 ```
 
-- 正文引用写 `@eq-model1`，渲染前缀按文档语言（doc_lang）自动取：中文「式」，其它「Equation」。
-  **交叉引用不加方括号**：`[@eq-model1]` 是引文写法，会被当成一条文献去查，预检会拦下来并提示改成 `@eq-model1`。
-  **前缀由引擎加**，正文写「见 @eq-model1」即可，写成「见式 @eq-model1」会得到「见式 式（1）」。
-  要改前缀就在 YAML 里显式写 `crossref.eq-prefix`。该值是字面前缀，不会自动补空格；英文默认值 `Equation ` 含尾随空格，自定义 `Eq.` 要写成 `"Eq. "`。
-- **按章编号**（学位论文的 `（2-1）` 而非 `（1）`）：YAML 里 `crossref:` 换行缩进一行
-  `chapters: true`。**写成一行 `crossref: chapters: true` 不是合法 YAML**，解析会直接失败。
-  章号取公式所属一级标题的序号，不读标题里手写的数字。公式写在第一个一级标题之前会被
-  预检拦下（按章编号时它前面还没有一级标题，拿不到章号）。
-- **编号外观**：格式文件写一行 `公式编号格式：（{c}-{n}）`——`{n}` 是序号（必写）、`{c}` 是章号（可选）。
-  不写按文档语言给默认：中文 `（5-1）` / `（1）`，英文 `(5.1)` / `(1)`。公式旁的编号与正文里的
-  `@eq-x` 用同一份格式渲染，不会一处带括号一处不带。
-- **附录单独编号**：`# 附录A 实验数据`、`# 附录2 补充推导` 这类一级标题按**附录章**处理——
-  `{c}` 取标题里那个标识（A / 2），附录内的序号重新从 1 起，附录不占正文章号。
-  学校要「（附2-1）」这种前缀，就再写一行 `附录公式编号格式：（附{c}-{n}）`（不写沿用正文那套）。
-- 无编号公式直接写 `$$…$$`：不编号也不占号。写了标签但不引用是允许的，编号照出。
-- **公式段落的段前/段后跟正文样式**：`format.txt` 的 `正文：` 行写 `段前`/`段后`，公式就跟着用。
-  正文是固定行距（`行距20磅`）时，公式段自动改成同值的“最小值”，让高公式自己撑开，不会压住上下文字；
-  单倍/倍数行距不写任何直接格式。
-- 间距命令 `~` `\,` `\:` `\;` `\quad` `\qquad` 都保留（`~` 与 `\ ` 是不换行空格）；数学模式里的
-  普通空格照 LaTeX 的规矩不排版。
-- **多行公式**用 `cases`、`matrix`、`split` 环境（`aligned` 自动按 `split` 处理）。花括号不配对时
-  转换器不报错、只会静默丢内容，预检按行拦下。
-- **不要写 `\tag{…}`**：整条公式会退化成字面文本打进 Word，预检会拦下并给改写示例。
+- Refer with `@eq-model1`. The prefix is added by the engine: Chinese `式`, English `Equation `
+  (trailing space). Write `see @eq-model1`, never `see Equation @eq-model1`. Override the literal
+  prefix with `crossref.eq-prefix` in YAML; the value is not space-padded, so `"Eq. "` needs the
+  trailing space explicitly.
+- `[@eq-model1]` is citation syntax and is rejected; use `@eq-model1`.
+- For per-chapter numbers (`(2-1)`), put `chapters: true` on an indented line under `crossref:` in
+  YAML (a single-line `crossref: chapters: true` is invalid YAML). The chapter number is the
+  ordinal of the level-1 heading containing the equation; an equation before the first level-1
+  heading is rejected. Hand-typed numbers in headings are not read.
+- **Number appearance** is one format-file line, `Equation Number Format: ({c}.{n})`: `{n}` is the
+  ordinal (required), `{c}` the chapter number (optional). Without it English uses `(5.1)` / `(1)`
+  and Chinese uses `（5-1）` / `（1）`. The equation label and `@eq-x` use the same format.
+- Level-1 headings such as `# Appendix B Proof` or `# 附录2 …` restart equation ordinals at 1 and set
+  `{c}` to the appendix identifier. Set `Appendix Equation Number Format: (App {c}.{n})` when the
+  appendix needs a different prefix; appendices take no chapter number.
+- An unlabeled `$$…$$` consumes no number. A label that is never referenced is allowed.
+- Equations inherit the body style's `space-before` / `space-after`. Under fixed body line spacing
+  (`line-spacing 20pt`), equation paragraphs use the same value as minimum spacing so tall
+  equations expand instead of colliding; single/multiple spacing adds no direct formatting.
+- Spacing commands `~`, `\,`, `\:`, `\;`, `\quad`, `\qquad` are preserved. Multi-line equations use
+  `cases`, `matrix` or `split` (`aligned` is treated as `split`); unbalanced braces are rejected by
+  pre-flight. `\tag{…}` is rejected; it would degrade into literal text.
 
-### 2.4 图、表与题注
-
-| 元素 | 写法 | 落到的样式 |
+### 2.4 Figures, tables and captions
+| Element | Write it as | Style |
 |:--|:--|:--|
-| 表格题注 | 表格上方一行 `%% 表格题注 **表 1** 各方案对照` | `Table-Caption` |
-| 表格注释 | 表格下方一行 `%% 表注 注：…` | `Table-Note` |
-| 图片 | `![](path/img.png){width=14cm}`，PDF 图也支持 | `Figure` |
-| 图片题注 | 图片上方或下方一行 `%% 图片题注 图 1 系统架构` | `Image-Caption` |
+| Table caption | Line above the table: `%% Table-Caption **Table 1** Comparison of methods` | `Table-Caption` |
+| Table note | Line below the table: `%% Table-Note Note: …` | `Table-Note` |
+| Image | `![](path/img.png){width=14cm}`; PDF figures are supported | `Figure` |
+| Image caption | Line above or below the image: `%% Image-Caption Figure 1 System overview` | `Image-Caption` |
 
-- 题注与表注都是**独立段落**，行首 `%%` 是唯一样式入口，表注写在表尾后一行；导出会让它们尽量与图表同页，超过一页时仍需在 Word 中核对。
-- 图片行只描述图片本身：方括号里放替代文字，`{width=…}` 可写绝对长度（`cm` / `mm` / `in` / `pt`）或版心百分比（`{width=50%}`）；**不写 `width` 保留原始物理尺寸**。最终宽或高超过版心时预检阻断并给出允许的最大宽度，工具不自动缩放；按提示改 `width` 或格式文件后重导。
-- **图片可以直接引用 PDF**（matplotlib、MATLAB、Origin、Visio、TikZ 的默认导出格式）：导出时按声明
-  宽度的 300 dpi 渲染第 1 页；多页只取第 1 页并出提醒。位图支持 `.png`、`.jpg/.jpeg/.jpe/.jfif`、
-  `.gif`、`.bmp`、`.tif/.tiff`；Word 放不下的 `.svg`、`.webp`、`.eps`、`.emf`、`.wmf` 在预检拦下。
-- **图片不要加 `{#fig-xxx}` 标签**：图片行只认 `width`，其他属性会被预检拦下。图号手写在题注文字里即可。
-- 列宽默认不动（按内容排）。**要定列宽比例，就把分隔行的短横线写得长短不一**（`|:--|:--|:------|`
-  约 2:2:6，按版心铺开；只数短横线）。写成一模一样 = 没指定，也因此无法强制等宽。
-- 分隔行的冒号声明**该列**的对齐（`:--` 靠左、`:--:` 居中、`--:` 靠右）；**不写冒号就是「不表态」**，
-  这一列按 `紧凑：` 的对齐排。冒号是显式表态，写在哪一列就覆盖哪一列的 `紧凑：`。
-- 表要带首尾竖线（`| 甲 | 乙 |`），不带外框的写法认不出。
+Captions and notes are separate `%%` paragraphs. Export keeps them with their object where possible;
+page-spanning cases still need a Word check.
 
-**合并单元格**：普通表格继续用管道表；确需横向或纵向合并时，把**整张表**换成严格 HTML 表格语法，仍然走同一个 `md-to-word` 命令，不需要开关或第二个文件。题注和表注仍写在表格外面。
+- The image line accepts alternative text and only `{width=…}`: absolute lengths (`cm`, `mm`, `in`,
+  `pt`) or a percentage of the text block such as `{width=50%}`. Without `width`, the original
+  physical size is used. If width or height exceeds the text block, export stops and reports the
+  maximum allowed width; nothing is scaled automatically.
+- An image may point at a PDF; page 1 is rendered at 300 dpi for the declared width, with a warning
+  when more pages exist. Supported image formats come from the contract's `figure_formats`. Other
+  formats are blocked; save them as PNG or use a PDF.
+- Do not add `{#fig-xxx}` to an image line. Type figure numbers in captions and table numbers in
+  table captions; only equations have automatic cross-references.
+- Separator-row dash counts set automatic column widths when they differ (`|:--|:--|:------|` equal
+  dashes mean automatic). Colons set alignment (`:--` left, `:--:` centre, `--:` right); no colon
+  follows `Compact:`. Tables require leading and trailing pipes.
 
-```markdown
-<table>
-  <thead>
-    <tr><th rowspan="2">指标</th><th colspan="2">试验组</th><th colspan="2">对照组</th></tr>
-    <tr><th>均值</th><th>标准差</th><th>均值</th><th>标准差</th></tr>
-  </thead>
-  <tbody>
-    <tr><td rowspan="2">随访</td><td>2.0</td><td>0.40</td><td>2.1</td><td>0.50</td></tr>
-    <tr><td>3.0</td><td>0.60</td><td>3.1</td><td>0.70</td></tr>
-  </tbody>
-</table>
-```
+**Merged cells**: keep pipe tables normally. When a table needs spans or a multi-row header,
+replace the whole table with strict HTML table syntax; it runs through the same export command and
+captions and notes stay outside it. The contract's `tables.html` gives the accepted tags,
+`rowspan`/`colspan` limits and a copyable example. `style`, `class`, `align`, `width`, colours, CSS
+and scripts fail. Cells accept inline Markdown and `<br>`, not paragraphs, lists, images or nested
+tables. `thead` holds `th` rows, `tbody` holds `td` rows; without `thead`, leading all-`th` rows
+form the header. A multi-row header repeats with `repeat-header`. Appearance belongs to `Table:`,
+`Table Header:` and `Compact:`; diagonal headers, shading, arbitrary widths and per-cell fonts
+belong in Word or a template.
 
-- 只认 `table`、`thead`、`tbody`、`tr`、`th`、`td`、`br`；只有 `th` / `td` 可写 `rowspan`、`colspan`（1–256），表格最多 4096 行、256 列。其他标签与 `style`、`class`、`align`、`width`、颜色、CSS、脚本一律报错。
-- 单元格内可写行内 Markdown 与 `<br>`，不能放段落、列表、图片或嵌套表格。`thead` 只放 `th` 行、`tbody` 只放 `td` 行；省略 `thead` 时开头连续的全 `th` 行算表头。多行表头会随 `跨页重复` 一起重复。
-- HTML 只表达结构，外观仍由 `表格：`、`表头：`、`紧凑：` 控制；斜线表头、底纹、任意列宽和单格字体在 Word 或模板里处理。
+### 2.5 Block markers
+Only these three markers are recognised, each on its own line with blank lines around it:
 
-### 2.5 块级标记
-
-只承认三种，**独占一行**且与正文隔空行：
-
-| 标记 | 作用 |
+| Marker | Effect |
 |:--|:--|
-| `{{< pagebreak >}}` | 分页 |
-| `{{< toc >}}` / `{{< toc 2 >}}` | 目录域；收几级由格式文件的 `目录N级` 决定，写数字则直接指定（最多五级；写 N 就要有对应的 `目录N级`） |
-| `{{< section >}}` | 普通分节；这一节的外观用格式文件的全局设置 |
-| `{{< section 正文 >}}` | 给**下面这一节**命名；页码格式、页眉、页脚由格式文件里这个名字的声明决定 |
+| `{{< pagebreak >}}` | Page break |
+| `{{< toc >}}` / `{{< toc 2 >}}` | TOC field; depth follows declared `TOC-1/2/3` styles or the number (1–5; N requires matching `TOC N` style) |
+| `{{< section >}}` | Plain section break using the format file's global settings |
+| `{{< section body >}}` | Names the section below it; numbering, header and footer come from that name's declarations |
 
-**节名不是参数，是名字。** 格式文件里先写一行「分节：正文」声明它，再按需要写
-「正文页码：小写罗马 起始1」「正文页眉内容：…」「正文页脚内容：无」；稿件只负责说这是哪一节、
-从哪里开始。`zh-academic`、`zh-thesis` 与 `zh-tw-academic` 预设已经声明了封面 / 前置 / 正文 / 附录，可以直接用；用了没声明的
-节名会在导前报错，并列出可用的节名。
+- A section name must be declared in the format file (`Section: body`, then `body page-number:
+  lowerRoman start 1`, `body header: none`, `body footer: {page}`). `zh-academic`, `zh-thesis`
+  and `zh-tw-academic` declare `封面` / `前置` / `正文` / `附录`. An undeclared name stops export.
+- The marker names the section **below** it. At the top of the manuscript it names the first
+  section and adds no blank page. Do not put `{{< pagebreak >}}` after a section marker; the break
+  already starts a new page.
+- A single-section document can use decimal numbering throughout and needs no section marker.
+- The TOC is a Word field: Word recalculates it on open; press F9 if page numbers have not fully
+  populated. `{{< toc >}}` inserts only the field; write `%% TOC-Heading Contents` before it for a
+  visible heading.
+- TOC entries come from outline levels. `#` headings qualify natively (opt one out with
+  `{.unlisted}` or `{不入目录}`); non-heading title styles use `join-toc` / `no-toc`.
 
-- **它命名的是「它下面那一节」**：要收尾前置件，就在目录之后、第一章之前写
-  `{{< section 正文 >}}`；封面之后写 `{{< section 前置 >}}`，前置件就按前置的页眉页脚与页码排。
-- **出现在文档最前面时**，它直接给第一节命名，不会凭空多出一节空白页。
-- **后面不要再写 `{{< pagebreak >}}`**：分节符已自带「下一页」，叠加会多顶出一页。
-  单节文档（报告、技术方案）通篇阿拉伯页码即可，不需要这个标记。
-
-- 这三个标记是本工具自己的语法，只在本工具里有效。
-- `\newpage` / `\pagebreak` / `\clearpage` 在 docx 里不生效。
-- 目录用**域**而不是静态列表：页码要 Word 现算。打开时自动更新一次，**要完全准确需再按一次 F9**。
-- `{{< toc >}}` 只插入目录域，不自动生成可见标题；需要“目录”标题时，在它前面另写一行 `%% 目录标题 目录`，通常再配 `{{< pagebreak >}}`。
-- 进目录靠**大纲级别**：`#` 标题天然有（单条标题可在行尾加 `{.unlisted}` 或 `{不入目录}` 排除）；非标题类节段样式用 `加入目录` / `不入目录` 控制（不能写在正文类或 `一~六级标题` 上）。
-
-### 2.6 列表、引用块、代码与行内格式
-
-- **列表**：`- ` / `1. ` 落 `正文` 样式，编号与缩进由引擎的三级编号定义决定（在 Word 里回车、
-  改级别、换编号形式都还能用）；**缩进两格就是下一级，最多三级**，第四级起预检报错，不静默压平。
-  引用块里放列表同样支持。
-- **等价写法**：列表的 `*` / `+` / `1)` 与代码围栏的 `~~~` 同样接受；标题行尾的 `###` 会被忽略。
-  它们落到同一结构，不单独算新语法。
-- **引用块**：`> ` 照常写；格式文件需声明 `引用块：` 样式行（内置预设已含）。
-- **代码块**：``` 围栏落 `SourceCode` 样式，底模已给等宽字体、清零缩进、单倍行距、左对齐，
-  **不写 `代码：` 也正常**；要改字号字色才写。行内 `` `code` `` 走 `VerbatimChar` 字符样式，
-  字体在底模里定为 Consolas/宋体、**不在格式文件里**——要改就在 Word 里改这个字符样式。
-- **HTML 注释**：`<!-- … -->` 会在导出前整段剔除，不进入成稿；代码块与行内代码里的原样保留。
-  除上一节的严格 HTML 表格语法外，HTML 标签本身不支持；`&amp;` 这类 HTML 实体会解码成字符。
-- **脚注**：正文写 `[^1]` + `[^1]: 注释文字` 即可，**不必在格式文件里声明**（不写就按正文推定：
-  字体对齐跟正文、字号降一档、单倍行距、序号上标）。脚注里可写行内格式、链接与引文；**公式暂不支持**，
-  会整篇失败并说明，不会静默印成普通文字。
-- **行内格式直接写在正文里**：`**加粗**`、`*斜体*`、`~~删除线~~`、`[下划线]{.underline}`、`H~2~O`、
-  `x^2^`——渲染器直接写成字符属性，不需要在格式文件里声明，也不与样式级设置冲突。
-- **链接**：只写 `[文字](网址)`；带 title 的 `[文字](网址 "标题")` 不支持（Word 里没有落点，预检会拦）。
-- **星号要看两头**：`(1*S*,2*R*)`、`y = 4054.1*x*` 出斜体；只有开闭符**两头都紧挨字母数字**才当乘号
-  （`2*3*4`、`a*b*c`）原样印出。字面星号写 `\*`（反斜杠转义，ASCII 标点通用）。
-- **段落与换行**：**一行一段**，相邻的普通行不会被合并——一行一句的短段落是正常写法，各自还能
-  挂 `%%` 样式。同一段落内部要换行（地址、诗句、长标题），在行尾写一个 `\` 或两个空格，写出时
-  落成段内换行，段落属性仍是一套。**多行地址只写一个样式行**：
+### 2.6 Lists, block quotes, code and inline formatting
+- **Lists**: `- ` and `1. ` land in `Body-Text`; numbering and indentation use the engine's
+  three-level definition. Two spaces indent the next level; a fourth level is rejected. Lists
+  inside block quotes work.
+- **Block quotes**: write `> `; the format file must declare `Block-Text:` (presets do).
+- **Code blocks**: a fenced block uses `SourceCode` with a monospace font, zero indent, single
+  spacing and left alignment from the base template; add `SourceCode:` only to change size or
+  colour. Inline code uses `VerbatimChar`, which is changed in Word rather than `format.txt`.
+- **Footnotes**: write `[^1]` and `[^1]: the note text`. No format declaration is required; default
+  styling follows the body at one size smaller with a superscript number, single spacing and zero
+  paragraph spacing. Inline formatting, links and citations work inside notes; equations are rejected.
+- **Paragraphs and line breaks**: one line is one paragraph; consecutive plain lines are never
+  joined. For a break within a paragraph, end a line with a backslash or two spaces; later lines
+  omit `%%` and continue the same paragraph:
 
   ```markdown
   %% 作者 北京大学计算机学院\
@@ -260,22 +251,22 @@ $$Y_{ij} = \alpha_0 + \beta_1 X_{1,ij} + \varepsilon_{ij}$$ {#eq-model1}
   100871
   ```
 
-  后两行不写 `%%`，它们接续第一行，最终仍是一个段落、一套样式。
-- **字体自由指定**：任意本机已安装字体（`仿宋`、`仿宋_GB2312`、`方正小标宋简体`、`微软雅黑`、`楷体`）。
+- **Inline formatting**: `**bold**`, `*italic*`, `~~strikethrough~~`, `[underline]{.underline}`,
+  `H~2~O` and `x^2^` need no format declaration. Links are `[text](url)`; a title in the link is
+  rejected.
+- Fonts may be any font installed where Word opens the document.
 
-### 2.7 稿件头部：YAML 只放与位置无关的配置
+### 2.7 Manuscript header: YAML carries configuration only
+YAML has no position: anything whose page or paragraph position is chosen by the author goes in a
+body style line. Unknown YAML keys are errors; frontmatter starts and ends with `---` (both `---`
+and `...` end it).
 
-判据只有一条：**YAML 没有位置**。凡是「落在哪一页、哪一段」由作者决定的内容，一律写正文的样式行。
-标题尤其如此——它可能在第一页第一行，也可能排在封面之后；写在 YAML 里就只能是前者。
-
-| 元素 | 写法 |
+| Element | Where it goes |
 |:--|:--|
-| 文献库、CSL 样式 | YAML `bibliography:` / `csl:` |
-| 交叉引用前缀、按章编号 | YAML `crossref:`（`eq-prefix`、`chapters`；图片/表格交叉引用暂不支持） |
-| 引文是否加超链接 | YAML `link-citations:`，默认开启；写 `false` 时文内引用不带内链（文献表的书签仍保留） |
-| 标题、副标题、作者、日期、摘要、关键词、文献区标题 | 正文样式行 |
-
-未知键直接报错（拼错 `bibliograph:` 不会静默变成“没写”）。前置区用 `---` 包起来，结束符 `---` 与 `...` 都接受。
+| Bibliography, CSL style | YAML `bibliography:` / `csl:` |
+| Cross-reference prefixes, chapter numbering | YAML `crossref:` (`eq-prefix`, `chapters`; no figure/table cross-references) |
+| Hyperlinked in-text citations | YAML `link-citations:`, on by default; `false` leaves the bibliography bookmark |
+| Title, subtitle, author, date, abstract, keywords, references title | Body style lines |
 
 ```markdown
 ---
@@ -283,431 +274,384 @@ bibliography: references.bib
 csl: apa.csl
 ---
 
-%% 文档标题 标题
+%% Title My Document Title
 
-%% 作者 张三
+%% Author Jane Doe
 
-%% 摘要 摘要正文……
+%% Abstract The abstract text …
 ```
 
-> **YAML 里写 `title` / `subtitle` / `author` / `date` / `abstract` / `keywords` / `reference-section-title` 会被预检拦下**，
-> 报错直接给出该写成哪一行。
+`title`, `subtitle`, `author`, `date`, `abstract`, `keywords` and `reference-section-title` in YAML
+are rejected with the exact body line to use instead.
 
-### 2.8 不支持的写法
+## 3. The format file
+The format file (`format.txt` throughout; any name works with `-f`) is a closed language with one
+style per line:
 
-这些写法不会报错，只会把原始语法原样印进 Word，因此预检一律拦下并给出替代写法：
+- The first line is `# schema: 1`. A missing, late or different version is rejected without migration.
+- Every style line is a complete property set: font, size, bold/not-bold, italic/not-italic,
+  alignment, line spacing, `space-before`, `space-after` and indentation. Write zero values explicitly.
+- Five base styles are always required. Tables, figures, abstract/keywords, references, TOC, block
+  quotes and footnotes require their own complete sets when used.
+- Copy a built-in preset (paths from `--contract`) and change only what the request specifies.
 
-严格 HTML 表格语法之外的 HTML 标签与 `<https://…>` 自动链接、横向分隔线 `---`、`====` 下划线式标题、定义列表、
-待办勾选框 `- [ ]`、首尾不带竖线的表格、引用块套引用块、全角 `％％`、四空格缩进代码块、
-跨行行内公式、列表项的第二段（空行 + 缩进）、紧跟列表项的围栏代码块（中间不空行）、`#` 后面没空格的标题、
-只有 `#` 没有文字的标题、图片行里 `width` 之外的属性（如 `{align=right}`）、
-Word 放不下的图片格式（`.svg`、`.webp`、`.eps`、`.emf`、`.wmf`，
-请另存为 PNG 或直接引用 PDF）、`==高亮==`、`[文字]{.类名}`（`.underline` 除外）、
-`\(…\)` 行内公式（请写 `$…$`）、`\[…\]` 块级公式（请写 `$$…$$`）、引用式链接 `[文字][ref]` 与定义行 `[ref]: url`（请写 `[文字](url)`）。
+A whole line starting with `#` is a comment; in-line `#` is valid only in colour (`color#1F4E79`).
+`Body-Text: Times New Roman 12pt #bold` is rejected.
 
----
+### 3.1 Vocabulary (one canonical spelling per property per language)
+A style line has the form `<style name>: <property 1> <property 2> …` (`:` or full-width `：`).
+Keywords accept English or Simplified Chinese only; Traditional Chinese key names are not accepted
+in `format.txt` (manuscripts can use Traditional Chinese freely). Any word outside this table is an
+error with its line number—never silently dropped or misread.
 
-## 3. 格式文件
-
-格式文件（示例统一叫 `format.txt`，文件名随意）是一门小语言：一行一种样式，行内属性写全。规矩四条：
-
-1. **第一行写当前 schema**：第一行必须是 `# schema: 1`。缺失、写在其它注释之后、旧值或未来值都按当前规范报错；不提供旧格式迁移，按当前提示重新生成格式文件即可。
-2. **单行属性写全**：每条样式行必须写齐 `字体 字号 [加粗/不加粗 倾斜/不倾斜] 对齐 行距 段前N磅
-   段后N磅 首行缩进N字符`。没有段间距或缩进时，**也要显式写** `段前0磅 段后0磅 首行缩进0字符`。
-3. **按结构成套拼装**：基础五条所有文档都要；表格 / 图片 / 摘要关键词 / 参考文献 / 目录 /
-   引用块 / 脚注按稿件实际出现的结构成套加上。用到了却漏写，导前预检会报。
-4. **从预设起步**：不要在空白里写。复制内置预设（`md-to-word --contract` 给出路径）到稿件旁，
-   只改用户明确提到的那几行。
-
-**注释**：整行 `#` 是注释；**行内 `#` 不是**——`正文：宋体 小四 #加粗` 里的 `#加粗` 会被当成
-没见过的词报错（唯一的行内 `#` 用法是颜色，`颜色#1F4E79`）。
-
-### 3.1 词表（每个属性每种语言一个正典写法）
-
-样式行格式 `<样式名>：<属性1> <属性2> …`（冒号 `：` 或 `:` 皆可）。**关键词仅认简体中文与英文（不收繁体键名**，写繁体文档时键名仍写简体或英文，例 `纸张：A4`、`校对语言：zh-TW`，正文 `.md` 本身繁体/简体/英文皆可）。**表外的词一律报错并指出行号**——解析是整词消费：认不出的词会被指出，既不静默丢弃、也不会被别的规则读错。
-
-| 属性 | 正典写法 | 示例 | 错误写法或说明 |
+| Property | Canonical spelling | Example | Notes / rejected forms |
 |:--|:--|:--|:--|
-| 字体 | `<中文字体>/<西文字体>` 或单字体 | `宋体/Times New Roman` | — |
-| 字号 | `<数字>pt` 或中文号数 | `12pt`、`小四`、`三号` | `12磅`、`12`（无单位） |
-| 加粗 | `加粗` / `不加粗` | `加粗` | — |
-| 倾斜 | `倾斜` / `不倾斜` | `倾斜` | `斜体`、`中等倾斜` |
-| 对齐 | `居中` / `左对齐` / `右对齐` / `两端对齐` | `左对齐` | `靠左`、`靠右`、`分散对齐` |
-| 颜色 | `颜色#<六位十六进制>` | `颜色#1F4E79` | `颜色深蓝`（颜色名在不同设备上解释不一，只收色值）；行内 `{color=…}` 无效 |
-| 行距（倍数） | `行距<数字>倍` | `行距1.25倍` | `1.5倍行距`、`单倍行距`；英文 `line-spacing 20` 表示 20 倍，固定行高须写 `20pt` |
-| 行距（固定值） | `行距<数字>磅` | `行距20磅` | `行距固定值20磅`（死钉在 N 磅，内容比它高会被裁掉） |
-| 行距（最小值） | `行距最小值<数字>磅` | `行距最小值25磅` | `最小行距25磅`——当场报错并给应写形式 |
-| 段前 / 段后 | `段前<数字>磅` `段后<数字>磅` | `段前0磅 段后6磅` | — |
-| 缩进（必填，每行只能一种） | `首行缩进<数字>字符`（中文）/ `首行缩进<数字>英寸`（英文）/ `悬挂缩进<数字>英寸` | `首行缩进2字符`、`首行缩进0字符` | `首行缩进1厘米`、**同行既写首行缩进又写悬挂缩进** |
-| 左缩进 | `左缩进<数字>字符` | `左缩进2字符` | `缩进2字符`、`左缩进2厘米` |
-| 点线制表位 | `点线制表位` | 手打的行加它，行尾页码右对齐 + 点线引导 | 写位置数字；写在 `目录一/二/三级` 上不生效 |
-| 分页控制 | `与下段同页`、`段前分页`、`段中不分页`、`孤行控制` / `取消孤行控制` | `一级标题：… 与下段同页 段前分页` | — （`段前分页` 比手写 `{{< pagebreak >}}` 稳，内容增删后仍自动从新页开始） |
-| 目录收录 | `加入目录` / `不入目录` | `参考文献标题：… 加入目录`、`摘要标题：… 不入目录` | 声明了目录样式时，`摘要标题` 与 `参考文献标题` **联动必填**其一；不可写在正文类（`正文`/`首段`/`普通`/`紧凑`）或 `一~六级标题`（`#` 标题单条排除用 `{不入目录}`） |
-| 页眉收录 | `加入页眉` / `不入页眉` | `参考文献标题：… 加入页眉`、`摘要标题：… 不入页眉` | 页眉写了 `{样式标题:Heading ...}` 时，`摘要标题` 与 `参考文献标题` **联动必填**其一；不可与 `不入目录` 同写，亦不可写在正文类或 `一~六级标题` |
-| 跨页重复 | `跨页重复` | `表头：… 跨页重复` | 写在 `表头：` 以外的样式行（它描述的是表头行） |
-| 无边框 | `无边框`（去掉底模自带下边框） | `文档标题：… 无边框` | `下边框无`——与 `无边框` 产物逐字节相同，故只留一种写法 |
-| 下边框 | `下边框<单线\|双线\|等宽双线\|上粗下细\|三线>` `[边框粗<N>磅]` | `页眉：… 下边框双线 边框粗1.5磅` | 写 `下划线`（那是字符属性）；`边框粗` 单独写（没有下边框时无处可落） |
-| 字符间距 | `字距<N>磅`（正加宽、负紧缩） | `字距0.5磅`、`字距-0.2磅` | `字间距0.5磅`（词序反了） |
-| 纸张 | `纸张：<A4\|Letter>`（不写默认 A4） | `纸张：A4` | `纸张：B5` |
-| 页边距 | `页边距：上<N>cm 下<N>cm 左<N>cm 右<N>cm` | `页边距：上2.54cm 下2.54cm 左2.54cm 右2.54cm` | — |
-| 装订线 | `装订线：<N>cm` | `装订线：1cm` | 版心宽度会减去装订线（开 `对称页边距` 时自动留在每页内侧） |
-| 对称页边距 | `对称页边距：<开\|关>` | `对称页边距：开` | 双面印刷用：启用后 `页边距` 的左右分别作内侧/外侧边距 |
-| 页眉 / 页脚距边界 | `页眉距边界：<N>cm` / `页脚距边界：<N>cm` | `页眉距边界：1.40cm` | — |
-| 文档网格 | `文档网格：每页<N>行` | `文档网格：每页22行` | 上限是「版心高 ÷ 正文行高」（小四 1.3 倍 = 34 行），超过会提醒；**「每行多少字」不设开关** |
-| 西文字体 | `西文字体：<字体>`（全局默认西文） | `西文字体：Times New Roman` | — |
-| 校对语言 | `校对语言：<语言代码>` | `校对语言：zh-CN`、`校对语言：zh-TW` | `校对语言：中文`（不写则按底模英文校对，Word 会把中文整篇标成拼写错误）。**它同时决定默认 CSL、交叉引用前缀与公式编号外观的语种**：显式格式的校对语言优先，没写才按正文判定 |
-| 标点压缩 | `标点压缩：<压缩\|不压缩\|压缩含日文假名>` | `标点压缩：不压缩` | 不写时按 `校对语言` 默认：`zh-CN` 压缩，`zh-TW`/`zh-HK`/`zh-MO`/`en-*` 不压缩（保留繁体全角居中标点），`ja-*` 压缩含假名 |
-| 表格（含表格时必填） | `表格：<居中\|左对齐\|右对齐> <三线表\|全网格线\|顶底线\|无边框> [线宽上/线宽底/线宽表头下<N>磅] [线宽内<N>磅（仅全网格线）] [单元格垂直居中\|顶端\|底端] [单元格内边距<N>cm] [表后间距<N>磅] [行不跨页]` | `表格：居中 三线表 线宽上1磅 线宽底1磅 线宽表头下0.25磅 单元格垂直居中` | 三线表/顶底线写 `线宽内`（没有内部横线）；无边框写任何线宽；`单元格内边距` 是四边同值、用 cm 不用磅；不写默认左右 0.19cm、上下 0（Word 常规）；`表后间距` 落在表格（含表注）之后 |
-| 表内段落 | `紧凑：<段落属性，同样式行语法>` | `紧凑：宋体 五号 居中 …` | — （表内字体字号对齐**只能靠这一行**，不写就继承正文的 2 字符首行缩进） |
-| 表头行（含表格时必填） | `表头：<段落属性> [跨页重复]` | `表头：宋体/Times New Roman 五号 加粗 居中 行距1.0倍 段前0磅 段后0磅 首行缩进0字符 跨页重复` | — |
-| 页眉 / 页脚样式 | `页眉：<段落属性>` / `页脚：<段落属性>` | `页眉：宋体/Times New Roman 小五 居中 行距1.0倍 段前0磅 段后0磅 首行缩进0字符` | 把内容写进样式行——字体段是唯一自由文本，`页眉：某某大学 小五 …` 里的 `某某大学` 会被当成字体名静默收下 |
-| 页眉 / 页脚内容 | `页眉内容：` / `页脚内容：`，及 `偶数页…` / `首页…`、`正文页眉内容：` 这类按节写法 | `页眉内容：{样式标题:Heading 1}` | `{样式标题:一级标题}`（只认 Word 样式名）；写了内容行（含按节的）却不写对应样式行，判为必填行缺失 |
-| 页码格式 | `页码：<阿拉伯\|罗马\|小写罗马\|字母\|大写字母> [起始<N>]` | `页码：阿拉伯 起始1` | `页码：1,2,3`；写了却没有 `{页码}`（页码要印出来得靠页眉页脚内容） |
-| 公式编号位置 | `公式编号：<右侧\|紧跟>` | `公式编号：紧跟` | 不写默认 `右侧`（编号靠版心右边） |
-| 公式编号格式 | `公式编号格式：<模板>`，`{n}`=序号（必写）、`{c}`=章号（可选） | `公式编号格式：（{c}-{n}）` | 写 `{c}` 而稿件没开 `crossref.chapters`（预检会拦） |
-| 附录公式编号格式 | 同上的模板；不写则沿用 `公式编号格式` | `附录公式编号格式：（附{c}-{n}）` | 只在稿件有附录时才有意义（附录里 `{c}` 取标题里的标识） |
-| 脚注（可写可不写） | `脚注：<段落属性>` | `脚注：宋体/Times New Roman 小五 不加粗 不倾斜 左对齐 行距1.0倍 段前0磅 段后0磅 首行缩进0字符` | 写一半（`脚注：宋体 小五`）——声明了就得字段齐备 |
+| Font | `<CJK font>/<Latin font>` or one font | `SimSun/Times New Roman` | — |
+| Font size | `<number>pt` or Chinese size name | `12pt`, `小四`, `三号` | `12`, `12lb`, `12磅` |
+| Bold / italic | `bold`/`not-bold`, `italic`/`not-italic` | `bold` | `notbold`, `bold=true`, `notitalic`, `oblique` |
+| Alignment | `center` / `left` / `right` / `justify` | `left` | `centre`, `middle`, `justified`, `both` |
+| Colour | `color#<six hex digits>` | `color#1F4E79` | colour names; inline `{color=…}` has no effect |
+| Line spacing | `line-spacing <number>` (multiple), `line-spacing <number>pt` (fixed), `min-line-spacing <number>pt` | `line-spacing 1.5`, `line-spacing 20pt`, `min-line-spacing 25pt` | `line-spacing 1.5x`, `line-spacing single`; bare `20` is 20×; `fixed-line-spacing`, `line-spacing-min` |
+| Space before/after | `space-before <number>pt` `space-after <number>pt` | `space-before 0pt space-after 6pt` | — |
+| Indent | `indent <number>chars` (Chinese) or `<number>in` (English), or `hanging-indent <number>in` | `indent 2chars`, `indent 0`, `hanging-indent 0.5in` | `indent 1cm`; first-line and hanging indent on one line |
+| Left indent | `left-indent <number>chars` | `left-indent 2chars` | `indent-left 2chars`, `left-indent 2cm` |
+| Dot-leader tab | `dot-leader-tab` | Add to a hand-typed TOC line | A position number; on `TOC-1/2/3` it has no effect |
+| Pagination | `keep-with-next`, `page-break-before`, `keep-lines`, `widow-control` / `no-widow-control` | `Heading-1: … keep-with-next page-break-before` | — |
+| TOC inclusion | `join-toc` / `no-toc` | `References-Title: … join-toc`, `Abstract-Title: … no-toc` | Required on `Abstract-Title` / `References-Title` whenever TOC styles are declared; invalid on body styles or `Heading-1–6` |
+| Header inclusion | `join-header` / `no-header` | `References-Title: … join-header`, `Abstract-Title: … no-header` | Required when headers use `{style-title:Heading ...}`; cannot combine with `no-toc`; invalid on body styles or `Heading-1–6` |
+| Repeat header | `repeat-header` | `Table Header: … repeat-header` | Only on `Table Header:` |
+| Border | `no-border` or `border-bottom-<single\|double\|even-double\|thick-thin\|triple> [border-width <N>pt]` | `Header: … border-bottom-double border-width 1.5pt` | `border-bottom-none`; `border-width` without a border |
+| Character spacing | `char-spacing <N>pt` | `char-spacing 0.5pt`, `char-spacing -0.2pt` | `letter-spacing 0.5pt` |
+| Paper | `Paper: <A4\|Letter>` (default A4) | `Paper: A4` | `Paper: B5` |
+| Margins | `Margins: top <N>cm bottom <N>cm left <N>cm right <N>cm` | `Margins: top 2.54cm bottom 2.54cm left 2.54cm right 2.54cm` | — |
+| Gutter | `Gutter: <N>cm` | `Gutter: 1cm` | Subtracted from text width; inside edge when `Mirror Margins: on` |
+| Mirror margins | `Mirror Margins: <on\|off>` | `Mirror Margins: on` | `left`/`right` become inside/outside |
+| Header/footer distance | `Header Distance: <N>cm` / `Footer Distance: <N>cm` | `Header Distance: 1.40cm` | — |
+| Document grid | `Document Grid: <N> lines` | `Document Grid: 22 lines` | Ceiling is text-block height ÷ body line height (12pt at 1.3 = 34 lines); no characters-per-line switch |
+| Latin font | `Font: <typeface>` | `Font: Times New Roman` | — |
+| Proofing language | `Proofing Language: <language code>` | `Proofing Language: zh-CN`, `en-US`, `zh-TW` | `Proofing Language: English`; also sets default CSL, cross-reference prefix and equation-number language |
+| Punctuation compression | `Punctuation Compression: <compress\|none\|kana>` | `Punctuation Compression: none` | Defaults: `zh-CN` compress; `zh-TW`/`zh-HK`/`zh-MO`/`en-*` none; `ja-*` kana |
+| Table | `Table: <center\|left\|right> <three-line\|grid\|top-bottom\|none> [border-top/bottom/header <N>pt] [border-inside <N>pt] [valign center\|top\|bottom] [cell-margin <N>cm] [space-after <N>pt] [no-row-split]` | `Table: center three-line border-top 1pt border-bottom 1pt border-header 0.25pt valign center` | Borders invalid for incompatible line types; `cell-margin` is cm and all four sides; `space-after` follows table notes |
+| Paragraphs in tables | `Compact: <paragraph properties>` | `Compact: Times New Roman 10pt center …` | Font, size and alignment of table text come only from this line |
+| Table header | `Table Header: <paragraph properties> [repeat-header]` | `Table Header: Times New Roman 10pt bold not-italic center line-spacing 1.0 space-before 0pt space-after 0pt indent 0 repeat-header` | — |
+| Header/footer styles | `Header: <paragraph properties>` / `Footer: …` | `Header: Times New Roman 9pt center line-spacing 1.0 space-before 0pt space-after 0pt indent 0` | Text placed before the font can be read as a font name |
+| Header/footer content | `Header Content:` / `Footer Content:` plus `Even`/`First` variants | `Header Content: {style-title:Heading 1}` | Only Word style names in `{style-title:…}`; style line is required with a content line |
+| Page-number format | `Page Number: <decimal\|roman\|lowerRoman\|lowerLetter\|upperLetter> [start <N>]` | `Page Number: decimal start 1` | `Page Number: 1,2,3`; must appear through `{page}` in header/footer content |
+| Equation number position | `Equation Number: <right\|inline>` | `Equation Number: inline` | Default `right` |
+| Equation number format | `Equation Number Format: <template>`, `{n}` required, `{c}` optional | `Equation Number Format: ({c}.{n})` | `{c}` without `crossref.chapters` is rejected |
+| Appendix equation format | `Appendix Equation Number Format: <template>` | `Appendix Equation Number Format: (App {c}.{n})` | Falls back to `Equation Number Format` |
+| Footnote | `Footnote: <paragraph properties>` | `Footnote: Times New Roman 9pt not-bold not-italic left line-spacing 1.0 space-before 0pt space-after 0pt indent 0` | Partial property lists are rejected |
 
-版心必须为正数：上下页边距之和小于纸张高度，左右页边距加装订线之和小于纸张宽度；否则格式解析直接报错。
-同一设置只能用一种键名声明一次；中英文键指向同一设置时也算重复，例如 `纸张：A4` 与 `Paper: Letter` 不能同时出现。
+The text block must have positive width and height; margins cannot exceed the paper. Each setting
+may appear only once—Chinese and English key names refer to the same setting. Chinese spellings
+can be mixed into the same line: `加粗`/`不加粗`, `倾斜`/`不倾斜`, `居中`/`左对齐`/`右对齐`/`两端对齐`,
+`行距1.5倍`, `行距20磅`, `段前0磅`, `段后6磅`, `首行缩进2字符`, `悬挂缩进0.5英寸`, `左缩进2字符`,
+`颜色#1F4E79`, `无边框`, `下边框双线`, `边框粗1.5磅`, `字距0.5磅`, `与下段同页`, `段前分页`,
+`段中不分页`, `孤行控制`, `取消孤行控制`, `加入目录`, `不入目录`, `加入页眉`, `不入页眉`, `跨页重复`,
+`点线制表位`. Configuration keys also have Simplified Chinese forms: `纸张：`, `页边距：`,
+`对称页边距：`, `西文字体：`, `校对语言：`, `标点压缩：`, `页眉距边界：`, `页脚距边界：`, `装订线：`,
+`文档网格：`, `页码：`, `表格：`, `表头：`, `页眉：`, `页脚：`, `页眉内容：`, `页脚内容：`, `公式编号：`,
+`公式编号格式：`, `附录公式编号格式：`, `脚注：`.
 
-**页眉页脚可用的域**（封闭集合，写别的直接报错）：`{页码}`、`{总页数}`、
-`{样式标题:<Word 样式名>}`（如 `{样式标题:Heading 1}` = 当前章标题）。域的值由 Word 计算，
-打开或打印预览时更新。
+**Fields in headers and footers** (closed set): `{page}`, `{total-pages}` and
+`{style-title:<Word style name>}` (for example `{style-title:Heading 1}` for the current chapter
+title). Field values are computed by Word on open or print preview.
 
-### 3.2 跨属性规则
+### 3.2 Cross-property rules
+- `Figure` holds the image and `Image-Caption` its caption; a non-centred `Figure:` places it left
+  or right. `Compact` governs table paragraphs only, while list items use `Body-Text`.
+- A border without a width uses Word's default; 1/4 pt is the thinnest single line.
+- With odd/even or first-page headers enabled, unwritten slots are empty rather than inherited.
 
-- **`图` 与 `图片题注` 是两个样式**：`图` 是图片所在的段落（对齐由它的样式行控制），`图片题注`
-  是题注文字。`图：` 的对齐不是「居中」时，图片会靠左或靠右，看上去像"图片没居中"。
-- **`紧凑` 只管表格里的段落**；**列表项走 `正文`**，不跟着 `紧凑` 走（否则每一项会被逐行居中）。
-- **线宽不写就用该边框样式的内置默认值**；1/4 磅是 Word 最细的单实线。
-- **开了奇偶页不同 / 首页不同后，没显式写的那几套容器是「空白」而不是「继承默认」**：只写
-  `页脚内容：{页码}` 再写 `偶数页页眉内容：…`，偶数页会整页没有页码。生成时会自动补齐空缺槽位并提示。
+### 3.3 Obtaining a format file
+- `md-to-word init` writes a complete preset as `format.txt` and an exportable `hello.md`.
+- `md-to-word-template reference.docx -o format.txt` drafts a format from a reference `.docx`;
+  read its to-confirm list and compare it with the original. The result is a reviewable draft,
+  not automatically exportable: add any missing required styles or rows before using it with
+  `-f`.
+- Written or verbal requirements become explicit properties for the same complete set.
+- With no requirements, use a built-in preset, inspect a standard export, then adjust from feedback.
 
-### 3.3 获取格式文件的四种方式
+`--contract --json` returns every preset ID, path, SHA-256 and default language. Without `--preset`,
+Simplified Chinese defaults to `zh-academic`, other manuscripts to `en-nature`; Traditional Chinese
+must explicitly use `zh-tw-academic` or a format file. `--lang` never selects the preset.
 
-| 手上有什么 | 怎么做 |
+### 3.4 Style names
+`--contract --json` returns the closed `styles` list (`style`, `zh`, `en`, `manuscript`). Names
+outside it are errors; `Table` and `Table Header` are configuration rows, not paragraph styles.
+
+- **Always required**: `Title`, `Heading-1`, `Body-Text`, `First-Paragraph`, `Normal`.
+- **Required when used**: deeper headings; tables (`Table`, `Table Header`, `Compact`); figures
+  (`Figure`, `Image-Caption`); TOC (`TOC-Heading`, `TOC-1/2/3`, optional consecutive 4 and 5);
+  abstract (`Abstract-Title`, `Abstract`); references (`References-Title`, `Bibliography`); quotes
+  (`Block-Text`); and the matching header/footer style for any content line.
+- **Scopes**: the document start, every heading and every section marker open a scope. Its first
+  ordinary unstyled paragraph uses `First-Paragraph`, later ones `Body-Text`. Captions, notes,
+  figures, tables, equations, lists, code, quotes, page breaks and TOC do not count or open a scope;
+  `%% First-Paragraph …` forces it.
+- Declared `Abstract-Title` / `References-Title` require `join-toc` or `no-toc` when TOC styles are
+  declared, and `join-header` or `no-header` when headers use `{style-title:Heading ...}`.
+
+### 3.5 Deriving unspecified rules
+1. Copy explicit user or journal requirements.
+2. Otherwise use the authoritative disciplinary standard (for example APA 7, IEEE or GB/T 7714).
+3. Otherwise derive from body: data, notes, code and footnotes one size smaller with single spacing
+   and zero paragraph spacing; captions 1 pt smaller or same-size bold; headings 2–3 pt larger and
+   the title 4–6 pt larger. Built-in presets are the defaults.
+
+## 4. References (`.bib` / CSL-JSON)
+The engine generates the bibliography; the author supplies a library and citation keys.
+
+- With no citations, omit `bibliography:` and `csl:` and do not write `[@key]`.
+- With citations, set `bibliography: refs.json` (recommended) or `refs.bib`. Never write the list or
+  `%% Bibliography`; the engine inserts it after `%% References-Title`.
+- **CSL-JSON** is preferred. The top level is an array or `{"items": [...]}`; each item needs `id`.
+  Use `family`/`given` for personal names and `literal` for organisations or unambiguous names.
+  Content, not extension, decides the format. Malformed JSON reports the file name; CSL-JSON has no
+  `crossref` inheritance. Zotero exports CSL-JSON directly; Crossref metadata can be requested
+  through its API. Other reference managers can export `.bib` or convert their output first.
+- **`.bib`** ignores unknown fields and accepts common exported variants, but an unclosed entry or
+  structurally malformed field is rejected with its key and line. Validate hand-written `.bib`
+  metadata with a BibTeX tool first; the compiler checks structure, not bibliographic accuracy.
+- Hand-written reference lists are unsupported; convert them to CSL-JSON or BibTeX first.
+- `csl:` takes an exact file name from the styles bundled with the package. `--contract --json`
+  returns their generated `csl_styles` list. Without `csl:`, Simplified Chinese uses GB/T
+  7714-2015 numeric; Traditional Chinese and other languages use APA 7th. Numeric styles insert a
+  tab after `[n]`, aligning continuation lines to the `Bibliography` hanging indent.
+
+| Citation syntax | Result |
 |:--|:--|
-| 空目录，先想看到成品 | `md-to-word init` 生成一份完整预设的 `format.txt` 和一份能直接导出的 `hello.md`，再照着改 |
-| 参考 `.docx` 模板 | `md-to-word-template 参考.docx -o format.txt` 反推草稿，**能读出但表达不了的项列在末尾**；手调的直接格式读不到，需对照原文件逐项核对 |
-| 文字或口头的格式说明 | 用户明文指定的部分照填，未提及的同套必填字段按学科规范与正文相对推导补齐 |
-| 什么都没提 | 直接用内置预设，先导一版标准 `.docx` 交付，再按反馈微调 |
+| `[@key]`, `[@a; @b]`, `[@a, p. 33]`, `[see @a]` | Parenthetical citation |
+| `[-@a]`, `[@a; -@b]`, `[see -@a]` | Year-only citation |
+| `@key`, `@a [p. 33]` | Narrative citation |
+| `user@example.com` | Verbatim; `@` after an ASCII letter or digit is not a citation |
 
-内置预设：`zh-academic`（中文默认）、`zh-thesis`（学位论文通用版式：22 行网格、章名双线页眉、点线目录；按学校要求改）、`zh-tw-academic`（繁中：PMingLiU + 微软正黑体 + `zh-TW` +
-标点不压缩）、`zh-report`（现代技术报告，演示版式：一级标题带品牌色，正式报告请去掉颜色行）、
-`zh-gb9704`（GB/T 9704-2012 公文正文：A4、3 号仿宋、每页
-22 行；不含红头/版记，红头版式需自己设计）、`en-nature`（其他语种默认；通用英文单栏版式）、
-`en-apa-student`（APA 7 学生论文）。不传 `--preset` 时简体中文落 `zh-academic`，其他稿件落 `en-nature`，与 `--lang` 无关。繁体中文稿显式选 `zh-tw-academic` 或提供格式文件。
+Unknown keys and citations without `bibliography:` stop pre-flight with a line number.
 
-### 3.4 样式名（封闭词表）
+## 5. Export and gates
+### 5.1 One command and the export record
+An export resolves the format and base template, runs pre-flight, writes a staged OOXML copy,
+checks content integrity and audits it against the format file, then publishes atomically. Its
+validation entry point runs pre-flight and the same writer once in a temporary directory.
 
-`文档标题` `副标题` `作者` `日期` `摘要` `摘要标题` `关键词` `一级标题` `二级标题` `三级标题`
-`四级标题` `五级标题` `六级标题` `正文` `首段` `普通` `紧凑` `表格题注` `表注` `图` `图片题注`
-`参考文献` `参考文献标题` `引用块` `页眉` `页脚` `脚注` `代码` `目录标题` `目录一级` `目录二级`
-`目录三级` `目录四级` `目录五级`
+- `--validate-only` runs format resolution, pre-flight and a full trial export in a temporary
+  directory. It writes no target `.docx`, rejects `-o` and `--pdf`, and supports `--json`.
+- Output is swapped in atomically only after every gate passes. A failed export leaves no partial
+  file and does not alter an existing target.
+- Each normal export writes `customXml/mdw_meta.xml` with an allowlist: version, export time,
+  `build_id`, format hash, `doc_lang`, optional Git commit and `inputs_captured`. Paths, branches,
+  tags, remotes, authors and commit messages are never written. `--blind-review` omits the Git
+  block. A public commit can be looked up, so use it when repository linkage must not travel.
+- `build_id` is stable for the same input content; export time and ZIP bytes are excluded.
+  `inputs_captured` is true only when the recorded commit contains every user-provided build
+  input; bundled presets and default styles are fixed by the tool version and their hashes.
+- Git is optional and affects provenance only. When requested or agreed, commit manuscript,
+  format, figures, bibliography and custom base first, then export outside the tracked inputs:
+  `git add paper.md format.txt figures references.bib && git commit -m "round 23"`;
+  `md-to-word paper.md -o dist/paper-r23.docx --json`; `md-to-word info dist/paper-r23.docx --json`.
+- Post-flight compares every digit string, Chinese character and Latin-script word by occurrence.
+  It catches losses rather than additions and ignores generated TOC, caption numbers and
+  bibliography. It does not verify order, position, layout, bibliography syntax, headers or footers.
 
-- 词表封闭：除上表的中英文正典名之外没有同义词，表外的名字一律报错。
-- 文档开头、每个标题与每个 `{{< section >}}` 之后，第一个未指定样式的普通正文段落用「首段」，其余用「正文」；题注、表注、图表、公式、列表、代码、引用、分页和目录不参与这个计数或开启新范围。`%% 首段 …` 可显式指定，内置预设中两者通常同外观。
-- 每个属性与样式名都有英文正典写法，可与中文混写（`Title:`、`Body-Text:`、`bold`、`not-italic`、
-  `justify`、`line-spacing 1.5`、`space-before 0pt`、`indent 0`），示例见内置预设 `en-nature.txt`。
-  否定式必须带连字符：`not-bold`、`not-italic`。报错文案跟随消息语言 `--lang`（`auto` 按输入语言判定）；它不改变 `doc_lang`。
-- **无条件必填**：`文档标题`、`一级标题`、`正文`、`首段`、`普通`。
-- **用到才必填**：二~六级标题按稿件实际层级；表格 `表格`+`表头`+`紧凑`；图片 `图`+`图片题注`；
-  目录 `目录标题`+`目录一/二/三级`（四级五级可选但要连着写）；摘要 `摘要标题`+`摘要`；生成参考文献时
-  `参考文献标题`+`参考文献`；引用块 `引用块`；`页眉内容` 必配 `页眉`（页脚同理，按节的页眉页脚内容一样算）。
-- `表格`、`表头` 是表格专用配置行，不是段落样式名；上表列的是段落与字符样式。
-- **联动必填**：只有当格式文件**声明了目录样式**时，已声明的 `摘要标题` / `参考文献标题` 须显式写 `加入目录` 或 `不入目录`；
-  只有当页眉写了 **`{样式标题:Heading ...}`** 时，已声明的 `摘要标题` / `参考文献标题` 须显式写 `加入页眉` 或 `不入页眉`。
-  两者都未用的普通报告完全免写。
+**Existing `.docx` files**: styles alone → run `md-to-word-template template.docx -o format.txt`,
+review the draft, fill any missing required styles or rows, then export with `-f`; keep the cover
+too → pass the original with
+`--base-template` and one of `--keep-until` / `--cover-sections`.
 
-### 3.5 用户只提了一部分时怎么推
+The extractor reads effective values after `basedOn` and `docDefaults`: paper, margins, gutter,
+mirror margins, punctuation compression, header/footer distance, page numbers, document grid,
+proofing language, header/footer content and fields, tables, and each style's font, size, spacing,
+indent and alignment. It cannot read direct paragraph formatting or unstyled tables. It reports but
+cannot express non-bottom borders, shading and header/footer pictures. Headers/footers are resolved
+by reference, with a note when sections differ. This tool's own exported products are refused.
 
-1. **明文优先**：用户或期刊写明的一律照填。
-2. **学科体系兜底**：没写明时按学科借权威规范（英文社科 APA 7th、工程 IEEE、中文 GB/T 7714）。
-3. **以正文为基准相对推导**：数据与注释（`紧凑`/表注/代码/脚注）比正文小一档，行距收敛到单倍，
-   段前后 0 磅；题注比正文小 1 磅或同号加粗；一级标题比正文大 2~3 磅，文档标题大 4~6 磅。
+### 5.2 Pre-flight levels
+- **Blocking** findings stop export: they identify an error that would otherwise be silent or a
+  declaration that would never take effect.
+- **Reminders** describe visible non-compliance. They do not block export; equal kinds are merged
+  into one line with up to eight line numbers in `messages`.
 
-默认值以内置预设为准。
+Diagnostics follow `--lang` (`auto` follows the manuscript); within this version, branch on
+`code`, not wording or bracketed category tags.
 
----
-
-## 4. 参考文献（`.bib` / CSL-JSON）
-
-文献列表由引擎生成，作者只提供文献库与正文里的引用 key。没有明确格式要求时直接用内置预设，
-先交一版合规 `.docx`，再按反馈微调。
-
-- **无参考文献**：YAML 不写 `bibliography:` 与 `csl:`，正文不出现 `[@key]`。
-- **有参考文献**：YAML 写 `bibliography: refs.json`（推荐）或 `refs.bib`。文献列表由引擎生成，
-  用户**不写**列表、不写 `%% 参考文献`（会被预检拒绝），只在文献区标题那一行之后由引擎插入。
-- **优先使用 CSL-JSON**（如 Zotero：`文件 → 导出文献库 → 选择 CSL JSON`，Mendeley / Crossref 也支持导出 `.json`）：
-  顶层是条目数组，或 `{"items": [...]}`；每条至少要有 `id`（正文 `[@id]` 靠它对应）。
-  CSL-JSON 可明确区分个人 `family`/`given` 与机构 `literal`，对中文多音姓氏拼音排序最稳妥。
-  按**文件内容**判断，不看扩展名——`.json` 里放 BibTeX 也能读。JSON 写坏时预检直接报错并指到文件；CSL-JSON 没有 `crossref` 继承这回事。
-- **`.bib` 也直接支持，但解析从宽**：BibTeX 的小语法错误（缺右括号、坏条目）可能被跳过，甚至吞掉
-  后面的条目，也不会像 JSON 那样稳定报错。手写 `.bib` 请先用 BibTeX 工具
-  检查一遍；Zotero 导出的 `.bib` 一般没这个问题。
-- **手写文献列表不受支持**：只有手写条目时，先据此生成 `references.json`（CSL-JSON，推荐）或 `references.bib` 再引用。
-- **数字制的序号成一栏**：引擎在 `[1]` 后补一个制表符，`参考文献` 写了 `悬挂缩进` 时正文从缩进处开始。
-- **CSL 样式**：`csl:` 写内置 CSL 文件名（如 `apa.csl`），30 份精确文件名由 `--contract --json` 的 `csl_styles` 给出；不写时简体中文稿（`doc_lang=zh`）按 GB/T 7714-2015 数字制，繁体中文（`zh-tw`）与英文稿按 APA 7th。
-- **正文引用写法**：
-
-  | 写法 | 渲染 |
-  |:--|:--|
-  | `[@key]` | 括号引用；多篇 `[@a; @b]`，带页码 `[@a, p. 33]`（`[@a, 33]` 同义），带前缀 `[see @a]` |
-  | `@key` | 叙述引用（`正如 @a 所指出`）；带页码 `@a [p. 33]` |
-  | `[-@a]` | 只出年份：`[-@a]` → `(2020)`；可与完整引用同组写 `[@a; -@b]`，前缀写 `[see -@a]` |
-  | `user@example.com` | 原样输出——`@` 前是 ASCII 字母或数字时不算引用（汉字不算，中文里写「见@eq-1」是引用） |
-
-- **对不上的 key 会被导前预检拦下**：正文引了 `.bib` 里没有的 key，或 YAML 漏写 `bibliography:`，
-  都在导出前报错并指到行号。
-
----
-
-## 5. 导出与门禁
-
-### 5.1 一条命令做完六件事
-
-```
-导前预检 → 生成样式模板 → 读成文档模型 → 写出 docx → 防丢内容检查 → 产物与格式要求逐条对账
-```
-
-样式模板每次导出实时生成，不落盘复用；样式只有格式文件一个来源。
-
-- 只查不写：`md-to-word 稿件.md --validate-only` 走同一套格式选择、预检和完整试导出，退出码 `0` / `1` / `2`；试导出写到临时目录，不碰目标 `.docx`。
-- 导出失败不留半成品：先写同目录临时文件，全部通过才替换目标；目标原有旧成品时不会被改动。
-- 每次正常导出在 `customXml/mdw_meta.xml` 写入固定白名单：工具版本、导出时间、`build_id`、格式哈希、文档语言，以及可用的 Git 提交号与 `inputs_captured`。不写路径、分支、标签、远程、作者、提交说明等敏感信息；`--blind-review` 省略整个 Git 信息块。
-- `build_id` 由实际输入内容哈希派生，相同输入稳定，不含导出时间或成品 ZIP 字节。`inputs_captured` 只在其记录提交包含全部本次输入时为 `true`。公开仓库的提交号可以被反查，需要隐藏仓库关联时用 `--blind-review`。
-
-反复改稿时，把要保留的交付写到显式路径，例如 `dist/paper-r23.docx`，并把 `dist/` 放进 `.gitignore`。Git 可选，仅影响可追溯性，不阻断普通导出。用户要求或明确同意提交时，可追溯交付先提交稿件、格式、图片、文献和自定义底模，再导出并读回记录：
+### 5.3 Check with your own eyes
+A successful exit only means the gates passed. Table row heights and widths, equation and caption
+placement, headers and footers require Microsoft Word. On macOS with local Microsoft Word, use
+`--pdf` when there are dynamic fields (TOC, `{style-title}` headers, section page numbers) or wide
+tables. If rendering is unavailable or fails, status 3 keeps the `.docx` valid but produces no PDF;
+read `pdf_skip_reason`, and do not treat the missing PDF as visual verification. Inspect the first
+page, widest table, equation-heavy
+page and references:
 
 ```bash
-git add paper.md format.txt figures references.bib && git commit -m "round 23"
-md-to-word paper.md -o dist/paper-r23.docx --json
-md-to-word info dist/paper-r23.docx --json
+md-to-word manuscript.md -o out.docx --pdf
 ```
 
-防丢检查比对原稿的每个数字串、汉字、英文/拉丁词，只查少不查多，不负责顺序、位置、排版、`.bib` 库与页眉页脚；目录、题注编号、文献表等引擎生成内容不参与。
+## 6. Capability limits
+**Fonts and the reading environment**: a `.docx` records font names, not fonts. Presets assume
+fonts found on Chinese Windows + Word (SimSun/SimHei/FangSong/KaiTi, Times New Roman; PMingLiU and
+Microsoft JhengHei for zh-TW; FangZheng XiaoBiaoSong is not a system font and must be installed
+for GB/T 9704 titles). Missing fonts are substituted by Word and can shift pagination. **Microsoft
+Word is the acceptance target**: WPS opens `.docx` but may not expand the TOC and can show
+`Error! The style is not specified.` in a chapter header; check there if the recipient uses WPS.
 
-拿到机构、高校或期刊下发的 `.docx` 时有两种处理：
+**Not supported by this tool**:
 
-- **只要它的样式**：把格式读成格式文件，再照常导出。
-- **要连它的封面一起保留**：那份 `.docx` 当底模，`--base-template` 把正文灌进去。
-  样式仍然来自格式文件，底模只贡献前置件与全局文档设置；还须用 `--keep-until` 或
-  `--cover-sections` 指定前置件终点，底模的文档级设置必须与格式一致。
+| Requirement | What happens |
+|:--|:--|
+| Inline per-word text colour | No `{color=…}` syntax; text stays verbatim. Use Word or a dedicated paragraph style |
+| Diagonal headers, cell shading, HTML/CSS styling | Merged cells use strict HTML table syntax; attributes outside it fail. Add visual splits and shading in Word |
+| Multi-column layouts, floating wrapped figures | Single-column layout and standalone centred figures only; `Mirror Margins: on` and `Gutter` are supported |
+| Splitting over-long equations | Not split; Word wraps at an operator—split into several equations if needed |
+| Live citation/bibliography updates | Written as text at export time, not Word fields; re-export after edits. Use Zotero if live updating in Word is required |
+| Right-to-left scripts | Laid out left-to-right; nothing is lost, but alignment/punctuation direction needs Word |
 
-```
-md-to-word-template 参考模板.docx -o format.txt   # 反推草稿，逐条核对
-md-to-word 论文.md -f format.txt -o 论文.docx
-```
+**Limits of Word / format**:
 
-反推读**样式表的生效值**：纸张、页边距、装订线、对称页边距、标点压缩、页眉页脚距边界、页码格式、文档网格、校对语言、页眉页脚文字与域、表格样式（按文档实际引用的样式）、各样式经 `basedOn` / `docDefaults` 继承后的字体字号行距段距缩进对齐。导出仍由本工具生成模板；多节模板用 `{{< section >}}` 分节。
+| What you see | Constraint |
+|:--|:--|
+| Inline maths with sums/integrals/roots makes a line taller | Line spacing is a paragraph property; Word will not shrink a single inline formula (often about 1.5×) |
 
-反推的边界（草稿末尾会列出）：
+**Design parameters**:
 
-- 读不到：段落上直接手调的格式（行距、缩进、句内加粗）和没挂样式的表格。
-- 格式文件表达不了：下边框以外的边框、底纹（段落/表头灰底）、页眉页脚里的图片与图形。导出后在 Word 里补。
-- 页眉页脚按引用取；各节不同时取正文节并提示。
-
-**不要反推本工具的成品**：产物带 `customXml/mdw_meta.xml`（`kind="product"`），反推器会拒绝。请沿用导出时的 `format.txt`，或换原始模板。反推结果是草稿，末尾逐条核对后再用。
-
-### 5.2 预检分两级，判据是「错了看不看得见」
-
-| 级别 | 判据 | 例子 |
+| Parameter | Default | How to change |
 |:--|:--|:--|
-| **阻断** | 静默出错，事后看不出来 | 内容丢字（表格列数不符）、退化成字面文本（`\tag{}`、未定义交叉引用）、格式不生效（样式名不在模板里、格式文件漏写表格样式）、YAML 里写了摘要关键词、题注写进图片方括号 |
-| **提醒** | 看得见，只是不合规 | 题注离图表远了、标题跳级、分节后多写分页、折行段落、词内星号按字面印出 |
+| Table cell padding | 0.19 cm left/right, 0 top/bottom (Normal Table) | Declare `cell-margin <N>cm` for all four sides; narrow columns shrink |
+| Table column widths | Proportional to separator dashes | Reduce columns or add padding (pre-flight warns about narrow columns) |
+| List depth | Three levels; fourth and beyond block export | Split into a new three-level list or demote to paragraphs |
+| Image wider/taller than text block | Export blocked; max width reported | Reduce `width` as reported, or change margins/gutter/paper |
 
-提醒不阻断导出。同类提醒合并成一条，最多列 8 个行号，并进入 `--json` 的 `messages`。报错文案跟随消息语言 `--lang`（`auto` 按稿件语种判定，显式 `zh`/`en` 覆盖），方括号里是稳定的类别标签。
+**Known CSL differences (not hard boundaries)**:
 
-### 5.3 交付前必须肉眼核对
+| What you will see | What to do |
+|:--|:--|
+| Simplified Chinese author-date bibliographies sort by Hanyu Pinyin; Traditional Chinese by code point | Adjust in Word if stroke order is required, or use a numeric style |
+| `left-margin` / `right-inline` drive the numeric number column; other layouts flow inline | Adjust in Word or edit the style |
 
-退出码 `0` 只代表过了闸门；表格行高列宽、公式与题注落版、页眉页脚仍需在 Word 里核对。
+A narrative citation takes a single `@key` (optionally with a locator, `@a [p. 33]`) and puts the
+author outside the selected style's brackets (`(Smith, 2020)` → `Smith (2020)`); `[@a; @b]`
+remains parenthetical. Numeric styles, citations with nothing after the author (MLA without a
+locator), and layouts that do not put the author first stay parenthetical.
 
-含动态域（目录、`{样式标题}` 页眉、跨节页码）或复杂宽表时，交付前跑一次 `--pdf`：
+**Per-entry language**: Chinese entries print 等 and Western entries et al. in one bibliography.
+Language comes from `language` / `langid` (CSL-JSON `language`); when absent it is inferred from
+the title, then names (Han = Chinese, kana = Japanese, Cyrillic = Russian, Latin = English).
+Chinese journals often give English titles—add `language = {chinese}` to avoid Western treatment.
+The same language selects terms (Chinese 佚名, 卷/期/页, 《》; Western Anon, vol./no./pp., “ ”);
+fixed punctuation in a style does not depend on it.
+
+**Determinism**: the same source and declarations produce the same text, styles, equations,
+citations and object relationships. Normal exports embed export time and Git state, so byte identity
+across time is not promised. ZIP permissions, entry order and platform marker remain pinned.
+
+## 7. Built-in CSL
+`csl:` accepts an exact file name from the bundled styles; `--contract --json` returns the
+complete `csl_styles` list. The collection covers common general, medical, publisher
+and Chinese-standard styles. Simplified Chinese defaults to GB/T 7714-2015 numeric; Traditional
+Chinese and other languages default to APA 7th. To request another frequently used style, open an
+issue with the journal or publisher name; new styles enter the bundled set after validation.
+
+The citation engine implements three CSL disambiguation methods: initials for same-surname first
+authors, additional names for shared first authors, and year suffixes (`2020a` / `2020b`). Only
+what the selected style declares is applied; numeric styles are untouched.
+
+## 8. Wrong output with no error
+Diagnostics already carry line, original word and expected form. These raise no error and only
+make the output wrong:
+
+| Symptom | Cause and fix |
+|:--|:--|
+| The font looks right but is wrong in Word | Reference template theme attributes override the explicit font; the generator strips `asciiTheme` / `eastAsiaTheme` / `themeColor` / `themeFill` |
+| Inline equations make a line taller or clipped | Inline math follows paragraph line spacing; under fixed spacing (`line-spacing 20pt`) overflow is clipped, so use `min-line-spacing` or a larger value |
+| Appendix equations numbered (1-1) | The appendix heading was written as level-2 (`## Appendix A`); write a level-1 (`#`) heading |
+| Front matter needs page numbers but no header | Declare only `front header: none`; keep `front footer: {page}`, do not write `front footer: none` |
+
+## 9. Theses
+### 9.1 What a thesis has that a journal paper does not
+Start from `zh-thesis` and adjust to the school's rules. The rest of this section covers the
+structures that differ from a journal paper.
+
+### 9.2 Cover and front matter
+A cover is usually a set: Chinese and English covers, originality statement and authorisation.
+`format.txt` cannot express absolute positioning, text boxes or fixed-grid alignment. Keep the
+school `.docx` with `--base-template`; build a text-only cover with `{{< section cover >}}`, body
+style lines and simple pictures followed by `{{< section front >}}`; or merge the cover in Word
+after export. Do not paste an existing cover into the output: same-named styles are redefined and
+the body follows.
+
+### 9.3 Pour the body into an existing cover template (`--base-template`)
+Run `md-to-word inspect-base base.docx --json` before choosing a cut point; it reports the
+section count, the first text in each section, document-wide settings and blocking problems.
 
 ```bash
-md-to-word 稿件.md -o 输出.docx --pdf
+md-to-word manuscript.md -f format.txt --base-template base.docx --keep-until "author signature" -o out.docx
 ```
 
-拿到 PDF 后查四处：首页 / 最宽表格页 / 公式密集页 / 参考文献页。
+- `--keep-until <text>` keeps through the paragraph containing that text inclusive, inserts a
+  section break and drops the rest. `--cover-sections N` keeps whole leading sections. Missing,
+  ambiguous or after-contents cuts are refused. The cut point must be a body paragraph, not text
+  inside a table. The contents page is never kept; cut before it and write `{{< toc >}}` in the
+  manuscript.
+- The base supplies front-matter sections, theme, default font/size and undeclared styles. The
+  format file supplies body paper, margins, gutter, page numbering, mirroring, punctuation
+  compression, proofing language and declared styles.
+- `Mirror Margins`, `Punctuation Compression`, odd/even headers and compatibility mode must match
+  the base or export is refused. Convert the base in Word (File > Info > Convert) for a
+  compatibility mismatch, then re-check the cut point.
+- Front matter is preserved node-for-node, but body pagination can differ from standalone export;
+  front-matter pages are verified on a Word machine and the body still needs a Word check.
+- No output is produced unless verification passes. Structural checks run everywhere; layout checks
+  require Word. Comments or tracked changes in the base skip layout verification; check the cut
+  point, fields and macro buttons manually.
+- `--blind-review` removes comments and their content, custom properties, the thumbnail and
+  identifying document properties, neutralises revision authors and omits Git data. It does not
+  anonymise body, cover or header names. It applies only at export time and cannot rewrite an
+  existing `.docx`; re-export from Markdown, optionally using the old file as `--base-template`.
 
----
-
-## 6. 能力边界
-
-**字体与打开环境**：`.docx` 只记录字体名，不嵌入字体；最终显示取决于**打开文件的机器**。
-预设按中文 Windows + Microsoft Word 的常见字体声明（宋体/黑体/仿宋/楷体、Times New Roman；
-zh-tw 的新細明體/微軟正黑體；公文的方正小标宋简体不是系统自带，需自行安装）。缺字体时 Word
-会替换，分页与换行可能变，但文件里的字体声明不变；正式交付前在目标机器或 Word 里核对一次。
-**验收目标是 Microsoft Word**：WPS 能打开 `.docx`，但目录不会自动展开，章名页眉可能显示
-`Error! The style is not specified.`，不保证与 Word 一致；交付给用 WPS 的收件方时，请用 WPS 打开核对。
-
-**先分清责任**：三张表分别列本工具明确不做的、Word/格式本身的限制、可以配置的设计参数。
-标成“Word”的不是本工具的缺陷，换工具也一样；标成“本工具不支持”的，写法上会保留原文或明确中止，不静默吞掉内容。
-
-**本工具明确不支持**：
-
-| 需求 | 会怎样 |
-|:--|:--|
-| 行内局部改文字颜色（如某几个字标红） | 没有 `{color=…}` 行内语法；写了会**原样留在正文**，不会变色。要局部改色就在 Word 里改，或抽成独立段落样式 |
-| 斜线表头、单元格底纹、HTML/CSS 表格样式 | 合并单元格使用严格 HTML 表格语法；该语法之外的样式属性会报错，这些视觉装饰仍在 Word 里做 |
-| 多栏混排、文字环绕的浮动图 | 单栏是唯一正文版式，图片走独立居中图段；双面印刷的 `对称页边距：开` 与 `装订线` 支持 |
-| 任意制表位 | 格式文件只认 `点线制表位`（右对齐 + 点线引导）；其它制表位在 Word 里加 |
-| 列表项里紧跟正文的围栏代码块（中间不空行） | 列表项只承载段落；导出会中止，并提示把代码块移出列表。中间空一行再缩进写，代码块会作为独立段落排在列表之后（不再属于该列表项） |
-| 脚注里的公式 | 脚注只支持行内格式、链接与引文；公式会中止导出 |
-| 自动拆分超长公式 | 不拆行；按 Word 规则断行，断点不理想请手工拆成多条 |
-| PDF 图保持矢量 | 按 300 dpi 栅格化嵌入；需要矢量请在导出后的 Word 里替换 |
-| 引文与文献表的自动更新（Word 域 / Zotero 插件） | 引文与文献表在导出时写成文本，不是 Word 域；在 Word 里改稿不会自动更新，改完稿件重新导出。需要 Word 内实时更新请用 Zotero 插件 |
-| 阿拉伯语、希伯来语等从右到左文字 | 按从左到右排版（不写段落 bidi）：内容不丢，但对齐与标点方向不符合 RTL 习惯；导出后在 Word 里设段落方向 |
-| 某个样式同时声明「不入目录」和「加入页眉」 | 格式文件校验直接报错：两者物理互斥。改声明，或用 `{{< section >}}` 切节设置该节页眉 |
-
-**Word / 格式本身的限制**（不是本工具能改的）：
-
-| 会看到什么 | 原因 |
-|:--|:--|
-| 行内公式含求和/积分/根号，所在行变高 | 行距是段落级属性，Word 不会为单个行内公式压缩；常见约 1.5 倍 |
-
-**设计参数（可配置，不是缺陷）**：
-
-| 参数 | 默认行为 | 怎么改 |
-|:--|:--|:--|
-| 表格单元格内边距 | 左右 0.19cm、上下 0（与 Word 的 Normal Table 一致） | 写 `单元格内边距Ncm` 改成四周同值；窄列会相应变窄 |
-| 表格列宽 | 按分隔行 `---` 的段数比例分配 | 列多时每列会变窄，预检会提醒窄列；要留白就减少列数或加内边距 |
-| 列表层级 | 最多三级，第四级起阻断导出 | 拆成新的三级列表，或降级为正文段落 |
-| 图片宽或高超过版心 | 阻断导出，并给出该图允许的最大宽度 | 按报错改小 `width`（未写 `width` 的图直接补上），或调整页边距、装订线或纸张 |
-
-**CSL 的已知差异（不是硬边界）**：
-
-| 会看到什么 | 怎么办 |
-|:--|:--|
-| 简体中文著者-出版年制文献表按汉语拼音排序，繁体中文按字符编码排序 | 需要笔画顺序时在 Word 中微调，或改用数字制 |
-| 样式的 `left-margin` / `right-inline` 用于数字制的序号栏；其他排法会按流水排 | 需要不同的栏位排法时在 Word 里调，或改样式 |
-
-叙述式引用的语法只接受**单个 `@key`**（可带定位符，如 `@a [p. 33]`），输出时作者在所选样式的
-括号外（`（张三，2020）` → `张三（2020）`）；`[@a; @b]` 仍是括号式多篇引用。数字制、作者后
-无内容（如无定位符的 MLA）或作者不在开头的布局保持括号式。
-
-**逐条语言**：中文条目印「等」、西文条目印「et al.」，同一份文献表里各按各的。语言先取文献的
-`language` / `langid`（CSL-JSON 的 `language`）；没写时按题名的文字判断（其次看作者）：汉字为中文、
-假名为日文、西里尔字母为俄文，拉丁字母按英文处理。中文期刊常给英文题名，这类条目请在 `.bib`
-里显式写 `language = {chinese}`，否则会被当成西文条目。条目语言也决定样式取用的术语
-（中文条目的「佚名」「卷/期/页」与《》，西文条目的 Anon、vol./no./pp. 与 `“ ”`）；样式里直接写出的
-固定标点（如括号、分隔符）不受语言影响。
-
-**确定性口径**：同一份源与声明生成相同的正文、样式、公式、引文和对象关系。普通导出会嵌入
-导出时间与 Git 状态，因此字节不保证跨时间相同。压缩包内部的权限、条目顺序和平台标识仍会固定，
-避免额外随机差异；跨机器核对请看解包后的内容。
-
----
-
-## 7. 内置 CSL
-
-`csl:` 只接受下列 30 份内置样式的精确文件名。清单：
-
-| 组 | 文件名（`csl:` 直接写这个） |
-|:--|:--|
-| 通用（先看这组） | `apa.csl`（英文稿与繁体中文稿默认）、`chicago-author-date.csl`、`modern-language-association.csl`、`harvard-cite-them-right.csl`、`ieee.csl`、`acm-sig-proceedings.csl`、`nature.csl`、`science.csl`、`cell.csl` |
-| 医学与生命科学 | `american-medical-association.csl`、`bmj.csl`、`the-lancet.csl`、`elsevier-vancouver.csl`、`sage-vancouver.csl`、`springer-vancouver.csl`、`american-chemical-society.csl` |
-| 出版商通用 | `elsevier-with-titles.csl`、`elsevier-harvard.csl`、`emerald-harvard.csl`、`springer-basic-author-date.csl`、`springer-mathphys-brackets.csl`、`springer-lecture-notes-in-computer-science.csl`、`multidisciplinary-digital-publishing-institute.csl`、`frontiers.csl` |
-| 中文国标 | `chinese-gb7714-2015-numeric.csl`（简体中文稿默认）、`chinese-gb7714-2015-author-date.csl`、`china-national-standard-gb-t-7714-2025-numeric.csl` |
-| 中文社科期刊 | `shxyj.csl`（《社会学研究》著者—出版年制，由 Zeping Lee 制作，CC BY-SA 3.0） |
-| 其他 | `iso690-author-date-en.csl`、`iso690-numeric-en.csl` |
-
-**消歧三条由本工具补**（CSL 的处理阶段，引文引擎不实现）：同姓不同人补首字母（`(D. Zhang et
-al., 2024)`）、同首作者不同合作者补姓名（`(Bai, Sun, et al., 2024)`）、仍分不开时加年份后缀
-（`2020a` / `2020b`，文内与文献表同步）。样式声明了哪条才做哪条，数字制不受影响。
-
----
-
-## 8. 结果不对，但工具不会报错
-
-报错文案本身带行号、原词与应写形式，这里不复述。下列情况不报错，只会让成品不对，交付前应逐项核对。
-
-| 现象 | 原因与处置 |
-|:--|:--|
-| 字体看起来对、Word 里却不是 | 参考模板的主题属性覆盖了显式字体；反推后由生成器剥离 `asciiTheme`/`eastAsiaTheme`/`themeColor`/`themeFill` 等 |
-| 行内公式把所在行撑高或压住 | 行内公式参与正文段落行距；固定行距（`行距20磅`）下超高部分会被裁切，改用 `行距最小值` 或加大行距 |
-| 附录公式编成 (1-1) | 附录标题写成了二级标题（`## 附录 A`），被当成普通小节；附录标题要用 `#` 一级标题 |
-| 前置件缺页眉但又要有页码 | 只写「前置页眉内容：无」，页脚保留 `{页码}`；不要写「前置页脚内容：无」 |
-
----
-
-## 9. 学位论文
-
-### 9.1 学位论文比期刊论文多了什么
-
-从 `zh-thesis` 预设起步，按学校要求改。
-
-### 9.2 封面与前置件
-
-封面通常是一组（中英文封面、原创性声明、版权授权书），`format.txt` 表达不了绝对定位、文本框与固定行高的精确对齐。三条路：
-
-1. `--base-template`：把学校/期刊的 `.docx` 当前置件，正文换成我们排的。
-2. 纯文字封面：只有文字与简单图片时，在最前面写 `{{< section 封面 >}}`，用 `%%` 样式行 + 图片，最后写 `{{< section 前置 >}}` 收尾；先确认规范允许。
-3. 导出后在 Word 里合并。不要把已有封面复制粘贴进产物：同名样式会被重定义，正文跟着变形。
-
-### 9.3 把正文灌进已有封面模板（`--base-template`）
-
-```bash
-md-to-word 稿件.md -f format.txt --base-template 底模.docx --keep-until 作者签名 -o 输出.docx
-```
-
-- `--keep-until 某段文字`：以该段为最后一行（含），之后插入分节符并丢弃其余内容；要留整节用 `--cover-sections N`。想留整页就写这一页最后一行。切点必须在正文段落上：封面表格里的文字不能当切点；找不到、命中多处、或切点落在目录之后都直接拒绝。
-- 底模里有目录时，切点必须停在目录之前；目录由稿件 `{{< toc >}}` 生成。
-- 底模贡献前置件各节（含页面设置、页眉页脚、页码格式）、主题与默认字体字号、未声明的样式。正文的纸张、页边距、装订线、页码、镜像边距、标点压缩、校对语言和声明过的样式来自格式文件。
-- `对称页边距`、`标点压缩`、奇偶页页眉/页脚、Word 兼容模式必须与底模一致，否则拒绝。兼容模式不一致时用 Word「文件 > 信息 > 转换」升级底模（普通保存不升级），转换后重新检查切点。
-- 前置件逐节点保留，但正文分页可能与单独导出不同；装了 Word 的机器会逐页验封面，正文仍需在 Word 里过一眼。
-- 验不过不产出文件。结构验真跨平台；版面验真仅 macOS + Word。底模带批注/修订时跳过版面验真并提示人工核对。切点选得对不对、封面里的域和宏按钮需人工确认。
-- 盲审：加 `--blind-review` 会删除批注及其正文、自定义属性和缩略图，清空作者、单位、标题等文档属性，并把修订作者改为中性值；导出记录中的整个 Git 信息块也省略。它不改正文、封面和页眉文字，其中的姓名需自行处理。该开关只在导出时生效；已有 `.docx` 不能直接事后清洗，需从 Markdown 重新导出，必要时把原文件作为 `--base-template`。
-
-### 9.4 分节与页码
-
-格式文件声明三个角色：
+### 9.4 Sections and page numbers
+Declare roles in `format.txt`:
 
 ```
 # schema: 1
-分节：封面
-封面页脚内容：无
-分节：前置
-前置页码：小写罗马 起始1
-前置页眉内容：无
-前置页脚内容：{页码}
-分节：正文
-正文页码：阿拉伯 起始1
+Section: cover
+cover footer: none
+Section: front
+front page-number: lowerRoman start 1
+front header: none
+front footer: {page}
+Section: body
+body page-number: decimal start 1
 ```
 
-稿件按下一节从哪里开始来写标记：
+Mark them in the manuscript:
 
 ```markdown
-{{< section 封面 >}}
+{{< section cover >}}
 
-%% 文档标题 论文题目
+%% Title Thesis title
 
-{{< section 前置 >}}
+{{< section front >}}
 
-%% 目录标题 目录
+%% TOC-Heading Contents
 {{< toc >}}
 
-{{< section 正文 >}}
+{{< section body >}}
 
-# 第一章 绪论
+# 1 Introduction
 ```
 
-`zh-academic`、`zh-thesis` 与 `zh-tw-academic` 已声明封面 / 前置 / 正文 / 附录；自己的格式文件可换成 `cover` / `front` / `body`。文档最前面的标记只命名第一节，不增加空白页；分节符自带下一页，后面不要再写 `{{< pagebreak >}}`。
+`zh-academic`, `zh-thesis` and `zh-tw-academic` declare `封面` / `前置` / `正文` / `附录`; use those
+with built-in presets or declare `cover` / `front` / `body` yourself. A leading marker only names
+the first section and adds no blank page. A section break already starts a new page, so do not
+follow it with `{{< pagebreak >}}`.
 
-### 9.5 公式按章、按附录编号
+### 9.5 Numbering equations by chapter and by appendix
+Set `crossref.chapters: true` on nested YAML lines. Use
+`Equation Number Format: ({c}-{n})` for body equations and
+`Appendix Equation Number Format: (App {c}.{n})` for appendices.
 
-```yaml
-crossref:
-  chapters: true
-```
-
-正文用 `公式编号格式：（{c}-{n}）`，附录用 `附录公式编号格式：（附{c}-{n}）`。
-
-### 9.6 双线章名页眉
-
-格式文件写 `页眉内容：{样式标题:Heading 1}`。生效条件是：
-
-- 每章用 `#`，写 `##` 取不到章标题；
-- `参考文献标题` 与已声明的 `摘要标题` 写 `加入目录 加入页眉`，或明确写 `不入页眉`；
-- `{.unlisted}` 标题不会切换页眉，需要新页眉时改用 `{{< section >}}`。
+### 9.6 Double-ruled chapter headers
+Write `Header Content: {style-title:Heading 1}` in the format file. Every chapter must use `#`
+(`##` does not supply the title); `References-Title` and any declared `Abstract-Title` must use
+`join-toc join-header` or explicitly `no-header`; `{.unlisted}` headings do not switch the running
+header—use `{{< section >}}` when they need one.

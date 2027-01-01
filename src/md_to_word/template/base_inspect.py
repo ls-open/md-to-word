@@ -11,6 +11,7 @@ import posixpath
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from lxml import etree
 
@@ -371,3 +372,68 @@ def dropped_head(base: Path, cover_sections: int) -> str:
         if text:
             return text[:24]
     return ""
+
+
+def inspect_base_details(docx_path: Path | str, lang: str) -> dict[str, Any]:
+    """Read-only base-template probe shared by the CLI and MCP entry points."""
+
+    from docx import Document
+
+    from md_to_word.template.base_settings import (
+        BODY_COMPAT_MODE,
+        _compat_mode,
+        _east_asia_lang,
+        _effective_even,
+        _effective_mirror,
+        _effective_punctuation,
+    )
+
+    path = Path(docx_path).expanduser().resolve()
+    if not path.is_file():
+        return {
+            "ok": False, "path": str(path), "section_count": None,
+            "sections": [], "blocking": [t(
+                "pipeline.base_missing", lang, path=path,
+            )], "notes": [],
+            "compat_mode": None, "mirror_margins": None,
+            "punctuation_compression": None, "odd_even_headers": None,
+            "proofing_language": None,
+        }
+
+    report = inspect_base(path, lang=lang)
+    compat = _compat_mode(path)
+    mirror = punctuation = even = proofing = None
+    if report.ok and compat != BODY_COMPAT_MODE:
+        key = "base.compat_unknown" if not compat else "base.compat_mismatch"
+        report.blocking.append(t(
+            key, lang,
+            base=compat or t("base.common.unset", lang),
+            body=BODY_COMPAT_MODE,
+        ))
+    sections: list[str] = []
+    count = None
+    # 即使因兼容模式被判 blocking，只要文件还能打开，也把节数和文档级设置返回，
+    # 用户才能一次改齐；真正读不了的在这里兜底成 notes。
+    try:
+        doc = Document(str(path))
+        count = section_count(path)
+        sections = section_outline(path, lang)
+        mirror = _effective_mirror(doc.settings.element)
+        punctuation = _effective_punctuation(doc.settings.element)
+        even = _effective_even(doc.settings.element)
+        proofing = _east_asia_lang(doc.styles.element)
+    except Exception as exc:  # 结构坏到读不出节：体检已经给过原因，这里不重复抛
+        report.notes.append(str(exc))
+    return {
+        "ok": report.ok,
+        "path": str(path),
+        "section_count": count,
+        "sections": sections,
+        "blocking": report.blocking,
+        "notes": report.notes,
+        "compat_mode": compat or None,
+        "mirror_margins": mirror,
+        "punctuation_compression": punctuation,
+        "odd_even_headers": even,
+        "proofing_language": proofing,
+    }

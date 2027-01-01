@@ -96,6 +96,84 @@ def test_an_empty_bibliography_with_a_citation_is_a_gate_error(tmp_path: Path) -
     assert "gate.bib.empty" in _codes(report), report.errors
 
 
+def test_blocking_citation_and_yaml_findings_carry_structured_lines(tmp_path: Path) -> None:
+    bare = validate_manuscript(
+        _manuscript(tmp_path, "unknown_key: value", "# 一\n\n正文 [@a]。"),
+        spec_path=PRESET,
+    )
+    by_code = {d.code: d for d in bare.diagnostics}
+    assert by_code["gate.citation.no_bibliography"].line == 7
+    assert by_code["gate.yaml.unknown"].line == 2
+
+
+def test_an_unclosed_bibtex_entry_is_blocked_with_its_line(tmp_path: Path) -> None:
+    (tmp_path / "refs.bib").write_text(
+        "@article{a,\n  author={One, A},\n  title={Alpha, year={2020}}\n",
+        encoding="utf-8",
+    )
+    report = validate_manuscript(
+        _manuscript(tmp_path, "bibliography: refs.bib", "正文 [@a]。"),
+        spec_path=PRESET,
+    )
+    assert not report.valid
+    assert "gate.bib.invalid" in _codes(report), report.errors
+    assert any("a" in error and "1" in error for error in report.errors), report.errors
+
+
+@pytest.mark.parametrize(
+    ("source", "line"),
+    [
+        ("@article{a,\n  author={One, A},\n  title {Alpha},\n  year={2020}\n}\n", 3),
+        ('@article{a,\n  author={One, A},\n  title="Alpha,\n  year={2020}\n}\n', 1),
+    ],
+)
+def test_malformed_bibtex_fields_are_not_silently_dropped(
+    tmp_path: Path, source: str, line: int,
+) -> None:
+    """少了 `=` 或引号没收口时，不能带着缺标题/错误值继续导出。"""
+    (tmp_path / "refs.bib").write_text(source, encoding="utf-8")
+    report = validate_manuscript(
+        _manuscript(tmp_path, "bibliography: refs.bib", "正文 [@a]。"),
+        spec_path=PRESET,
+    )
+    assert not report.valid
+    bad = next(d for d in report.diagnostics if d.code == "gate.bib.invalid")
+    assert bad.file and bad.file.endswith("refs.bib")
+    assert bad.line == line, bad
+    assert "a" in bad.message and str(line) in bad.message, bad.message
+
+
+def test_parenthesized_bibtex_allows_parentheses_inside_quoted_values() -> None:
+    from md_to_word.transform.biblio import load_bibliography
+
+    data = load_bibliography(
+        '@article(a,\n'
+        '  title = "Half-open interval [0, 1)",\n'
+        '  author = {Doe, Jane},\n'
+        '  year = {2020}\n'
+        ')\n',
+        "en",
+    )
+    assert data.problem is None, data.problem
+    assert data.keys == {"a"}
+    assert data.entries[0]["title"] == "Half-open interval [0, 1)"
+
+
+def test_bibtex_entry_delimiters_inside_percent_comments_are_ignored() -> None:
+    from md_to_word.transform.biblio import load_bibliography
+
+    data = load_bibliography(
+        '@article(a,\n'
+        '  title = {Valid title}, % comment with a closing )\n'
+        '  author = {Doe, Jane},\n'
+        '  year = {2020}\n'
+        ')\n',
+        "en",
+    )
+    assert data.problem is None, data.problem
+    assert data.entries[0]["title"] == "Valid title"
+
+
 def test_duplicate_bibliography_keys_are_reported(tmp_path: Path) -> None:
     (tmp_path / "refs.bib").write_text(BIB + BIB, encoding="utf-8")
     report = validate_manuscript(
@@ -109,7 +187,7 @@ def test_duplicate_bibliography_keys_are_reported(tmp_path: Path) -> None:
 def test_external_csl_files_and_paths_are_rejected_in_preflight(
     tmp_path: Path, written: str,
 ) -> None:
-    """产品路径只认 30 份内置样式；本地文件即使存在也不进入引擎。"""
+    """产品路径只认包内内置样式；本地文件即使存在也不进入引擎。"""
     (tmp_path / "refs.bib").write_text(BIB, encoding="utf-8")
     (tmp_path / "private.csl").write_text(
         '<style xmlns="http://purl.org/net/xbiblio/csl" version="1.0" class="in-text">'

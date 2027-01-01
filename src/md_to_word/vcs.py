@@ -125,31 +125,45 @@ def _relative_inputs(
     inputs: Iterable[Path],
     trusted_roots: Iterable[Path],
 ) -> tuple[list[str], bool]:
-    trusted = []
+    trusted: set[Path] = set()
     for value in trusted_roots:
         try:
-            trusted.append(Path(value).expanduser().resolve())
+            raw = Path(value).expanduser()
+            trusted.add(Path(os.path.abspath(raw)))
+            trusted.add(raw.resolve())
         except OSError:
             continue
+
+    def is_tool_input(path: Path) -> bool:
+        return any(_is_within(path, allowed) for allowed in trusted)
+
     rels: set[str] = set()
     unattested = False
     for path in inputs:
         try:
-            resolved = Path(path).expanduser().resolve()
+            logical = Path(os.path.abspath(Path(path).expanduser()))
+            resolved = logical.resolve()
         except OSError:
             unattested = True
             continue
-        if any(_is_within(resolved, allowed) for allowed in trusted):
+        # 包内预设/默认 CSL 由工具版本确定。用户输入若是 symlink，则逻辑路径
+        # 与解析后的目标都参与 Git 核对：只查目标会漏掉未提交的 symlink，
+        # 只查 symlink 又无法证明外部目标被提交。
+        if is_tool_input(logical) and is_tool_input(resolved):
             continue
-        try:
-            rel = resolved.relative_to(root)
-        except ValueError:
-            unattested = True
-            continue
-        if rel.parts:
-            rels.add(rel.as_posix())
-        else:
-            unattested = True
+        variants = [logical]
+        if resolved != logical:
+            variants.append(resolved)
+        for variant in variants:
+            try:
+                rel = variant.relative_to(root)
+            except ValueError:
+                unattested = True
+                continue
+            if rel.parts:
+                rels.add(rel.as_posix())
+            else:
+                unattested = True
     return sorted(rels), unattested
 
 

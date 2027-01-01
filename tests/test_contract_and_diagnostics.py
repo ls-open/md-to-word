@@ -25,8 +25,8 @@ def test_contract_payload_comes_from_real_files() -> None:
     payload = contract_payload("zh")
 
     assert payload["version"]
-    assert Path(payload["guides"]["agent"]).is_file()
-    assert Path(payload["manuals"]["zh"]).is_file()
+    assert Path(payload["manual"]).is_file()
+    assert "guides" not in payload and "manuals" not in payload
 
     for preset in payload["presets"]:
         path = Path(preset["path"])
@@ -44,7 +44,7 @@ def test_contract_payload_comes_from_real_files() -> None:
 
     expected_csl = sorted(path.name for path in get_csl_dir().glob("*.csl"))
     assert payload["csl_styles"] == expected_csl
-    assert len(payload["csl_styles"]) == 30
+    assert payload["csl_styles"]
     assert all(resolve_builtin_csl(name) is not None for name in payload["csl_styles"])
 
     styles = {s["style"]: s for s in payload["styles"]}
@@ -56,6 +56,10 @@ def test_contract_payload_comes_from_real_files() -> None:
     assert styles["Footnote"]["en"] == "Footnote"
 
     assert set(payload["exit_codes"]) == {"0", "1", "2", "3"}
+    from md_to_word.model.reader import read_markdown
+
+    for marker in payload["block_markers"]:
+        read_markdown(marker + "\n")
     assert payload["cli_json_keys"] == list(RESULT_JSON_KEYS)
     assert payload["tables"]["pipe"]["merges"] is False
     assert payload["tables"]["html"]["merges"] is True
@@ -80,6 +84,9 @@ def test_contract_payload_comes_from_real_files() -> None:
     for item in payload["styles"]:
         assert item["style"] == item["en"]
         assert item["zh"] in STYLE_MAP and item["en"] in STYLE_MAP
+        assert item["manuscript"] == (
+            item["style"] not in {"Heading-1", "Heading-2", "Heading-3", "Heading-4", "Heading-5", "Heading-6", "Bibliography"}
+        )
 
 
 def test_contract_json_is_one_object_on_stdout(capsys) -> None:

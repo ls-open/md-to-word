@@ -15,7 +15,7 @@ import subprocess
 import pytest
 
 from md_to_word.cli import main
-from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_PDF_SKIPPED, EXIT_USAGE
+from md_to_word.status import EXIT_ERROR, EXIT_OK, EXIT_USAGE
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -110,7 +110,7 @@ def test_no_arguments_prints_a_usable_brief(capsys) -> None:
     code, output = _run([], capsys)
 
     assert code == EXIT_USAGE
-    assert "md-to-word init" in output and "--guide" in output and "--help" in output
+    assert "md-to-word init" in output and "--contract" in output and "--help" in output
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="scripts/export.sh 是 bash 脚本")
@@ -133,27 +133,13 @@ def test_skill_entry_survives_a_broken_manuscript(tmp_path: Path) -> None:
     "doc",
     [
         "SKILL.md",
-        "src/md_to_word/resources/guide.md",
         "src/md_to_word/resources/manual.md",
-        "src/md_to_word/resources/manual_en.md",
     ],
 )
-def test_documented_exit_codes_match_the_code(doc: str) -> None:
-    """四份入口文档必须写出 0/1/2/3 —— 少一个，Agent 就会误判一次失败。"""
-    raw = (REPO_ROOT / doc).read_text(encoding="utf-8").splitlines()
-    lines = [line.replace("**", "") for line in raw]  # 去掉加粗标记再匹配
-    paragraph: list[str] = []
-    for i, line in enumerate(lines):
-        if "退出码：" in line or "Exit codes:" in line:
-            for follow in lines[i:]:
-                if not follow.strip():
-                    break
-                paragraph.append(follow)
-            break
-    joined = " ".join(paragraph)
-    assert joined, f"{doc} 没有写退出码"
-    for code in (EXIT_OK, EXIT_ERROR, EXIT_USAGE, EXIT_PDF_SKIPPED):
-        assert f"`{code}`" in joined, f"{doc} 的退出码缺少 {code}：{joined}"
+def test_agent_docs_point_to_generated_exit_codes(doc: str) -> None:
+    """入口文档解释状态处理，但不另抄一份退出码表。"""
+    text = (REPO_ROOT / doc).read_text(encoding="utf-8")
+    assert "exit_codes" in text, f"{doc} 没有指向契约的退出码表"
 
 
 # ── 门禁分级、聚合与 `--json` 的一致性 ──────────────────────────────────

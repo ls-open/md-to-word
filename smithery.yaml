@@ -12,7 +12,7 @@ configSchema:
 commandFunction: |-
   (config) => ({
     command: 'uvx',
-    args: ['--from', 'md-to-word-docx[mcp]', 'md-to-word-mcp'],
+    args: ['--from', 'md-to-word-docx[mcp]>=6.2.0', 'md-to-word-mcp'],
     env: {}
   })
 

@@ -89,7 +89,7 @@ def apply_base_template(
         # 版面验真只有在装了 Word 的机器上才做得了。做不了不等于不做——
         # 结构那一关已经保证封面一个字节没动，剩下的"排出来一样不一样"只能请人看。
         layout_verified = word_pdf.can_render_word_pdf()[0]
-        skipped_for_markup = False
+        layout_skip_reason = None if layout_verified else "unavailable"
         if layout_verified and (
             _has_layout_markup(base) or (origin is not None and _has_layout_markup(origin))
         ):
@@ -98,15 +98,17 @@ def apply_base_template(
             # 这一层明确跳过，交给人工核对。
             report.notes.append(t("base.note.layout_skipped_markup", lang))
             layout_verified = False
-            skipped_for_markup = True
+            layout_skip_reason = "markup"
         if layout_verified:
             ok, why = verify_cover_pages(
                 base, staged, sentinels, lang, cover_sections=cover_sections, origin=origin)
             if not ok:
                 raise BaseTemplateError(why, report.notes)
-        elif not skipped_for_markup:
+        elif layout_skip_reason == "unavailable":
             report.notes.append(t("base.note.layout_skipped", lang))
         staged.replace(out)
     finally:
         staged.unlink(missing_ok=True)
-    return BaseOutcome(cover_sections, layout_verified, report.notes)
+    return BaseOutcome(
+        cover_sections, layout_verified, report.notes, layout_skip_reason,
+    )

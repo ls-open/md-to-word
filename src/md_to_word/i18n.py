@@ -38,13 +38,13 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "表格：普通表用 Markdown 管道表；需要合并单元格时，整表改用严格 HTML 表格语法，"
         "运行 `md-to-word --contract` 可看示例；\n"
         "查看导出 Word 的构建信息：`md-to-word info 稿件.docx`；\n"
-        "第一次用先过一遍 `md-to-word --guide`（流程、门禁、边界）。",
+        "流程、词表与边界：`md-to-word --contract` 给出手册路径。",
         "Exit codes: 0=ok / 1=manuscript or gate failure / 2=usage error / 3=docx written, PDF skipped\n"
         "To start quickly: `md-to-word init` writes a format file and a sample manuscript;\n"
         "Tables: use Markdown pipes normally; for merged cells replace the whole table with strict "
         "HTML table syntax (`md-to-word --contract` prints an example);\n"
         "Inspect an exported DOCX: `md-to-word info paper.docx`;\n"
-        "read `md-to-word --guide` once (workflow, gates, boundaries).",
+        "workflow, vocabulary and limits: `md-to-word --contract` prints the manual path.",
     ),
     "cli.help": ("显示本帮助后退出", "show this help message and exit"),
     "cli.version": ("显示版本号后退出", "show program's version number and exit"),
@@ -78,14 +78,14 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "  md-to-word 稿件.md -o 稿件.docx             按稿件语种选内置预设导出\n"
         "  md-to-word info 稿件.docx                   读取成品中的导出时间、格式与 Git 信息\n"
         "  md-to-word 稿件.md -o 稿件.docx --json      结果写成一行 JSON\n\n"
-        "流程、门禁与全部写法：md-to-word --guide\n"
+        "流程、门禁与全部写法：md-to-word --contract 给出手册路径\n"
         "全部选项：md-to-word --help",
         "md-to-word {version} — compile Markdown into Word (.docx) that matches a declared format\n\n"
         "  md-to-word init                            write a format file and a sample manuscript\n"
         "  md-to-word paper.md -o paper.docx          export with the preset for the manuscript's language\n"
         "  md-to-word info paper.docx                 read export time, format and Git information\n"
         "  md-to-word paper.md -o paper.docx --json   result as one JSON object\n\n"
-        "Workflow, gates and full vocabulary: md-to-word --guide\n"
+        "Workflow, gates and full vocabulary: md-to-word --contract\n"
         "All options: md-to-word --help",
     ),
     "cli.verbose": (
@@ -109,10 +109,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "init.done": (
         "已生成：\n  {directory}/format.txt（{preset} 预设，整份都可以改）\n"
         "  {directory}/hello.md（能直接导出）\n\n下一步：{command}\n"
-        "流程与全部写法：md-to-word --guide",
+        "流程与全部写法：md-to-word --contract 给出手册路径",
         "Created:\n  {directory}/format.txt (the {preset} preset — edit it in place)\n"
         "  {directory}/hello.md (exports as-is)\n\nNext: {command}\n"
-        "Workflow and full vocabulary: md-to-word --guide",
+        "Workflow and full vocabulary: md-to-word --contract prints the manual path",
     ),
     "init.preset_missing": (
         "未找到预设: {name}\n  内置预设是 zh-academic、zh-thesis、zh-tw-academic、zh-report、zh-gb9704、en-nature 与 en-apa-student。",
@@ -128,13 +128,21 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "Could not write {path}: {err}\n"
         "  The directory may be read-only, the disk full, or a same-name directory may occupy the path.",
     ),
-    "cli.guide": (
-        "打印 Agent 操作指南后退出：执行顺序、状态字段与恢复、门禁和边界（第一次用先读它）",
-        "Print the Agent workflow guide, then exit: order of work, status and recovery, gates and boundaries",
+    "inspect_base.desc": (
+        "只读检查学校或期刊底模的节数、各节开头与文档级兼容设置",
+        "Inspect a school or journal base template without modifying it",
+    ),
+    "inspect_base.file_arg": (
+        "要检查的 .docx 底模",
+        ".docx base template to inspect",
+    ),
+    "inspect_base.summary": (
+        "底模：{path}（{count} 节）",
+        "Base template: {path} ({count} section(s))",
     ),
     "cli.json": (
-        "把结果写成一行 JSON 到 stdout（给程序与 Agent 解析，键名不随版本变）",
-        "Print the result as one JSON object on stdout (for programs and agents; keys are stable)",
+        "把结果写成一行 JSON 到 stdout（给程序与 Agent 解析；键名见当前契约）",
+        "Print the result as one JSON object on stdout (for programs and agents; see the current contract for keys)",
     ),
     "contract.exit.ok": ("0 = 全部门禁通过", "0 = every gate passed"),
     "contract.exit.error": (
@@ -220,6 +228,18 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "  继续会毁掉这份输入。用 -o 指到另一个 .docx 文件。",
         "The output path is an input this export depends on: {path}\n"
         "  Continuing would destroy that input. Point -o at a different .docx file.",
+    ),
+    "pipeline.output_pdf_is_dependency": (
+        "PDF 输出路径同时是本次导出的输入文件：{path}\n"
+        "  继续会覆盖稿件引用的文件。去掉 --pdf，或用 -o 换一个输出位置。",
+        "The PDF output path is also an input to this export: {path}\n"
+        "  Continuing would overwrite a file used by the manuscript. Remove --pdf or choose another -o location.",
+    ),
+    "pipeline.input_changed": (
+        "导出期间输入文件发生了变化：{path}\n"
+        "  本次成品和来源记录可能不一致，因此没有发布。确认文件稳定后重新导出。",
+        "A build input changed during export: {path}\n"
+        "  The output and provenance record could disagree, so nothing was published. Re-run after the file is stable.",
     ),
     "pipeline.stale_pdf": (
         "本次没有生成新的 PDF：{path} 还是上一次的（{when}），别把它当成这次的结果。",
@@ -661,6 +681,18 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "The bibliography defines duplicate citation keys: {keys}. Only one entry survives "
         "the export, so citations point at an arbitrary one; merge each pair into one entry.",
     ),
+    "biblio.bib_unclosed": (
+        "BibTeX 条目「{key}」（第 {line} 行起）没有闭合；继续解析会把后续字段误当成值，"
+        "请补齐花括号或改用结构化 BibTeX 工具重新导出。",
+        "BibTeX entry {key!r} starting at line {line} is not closed; continuing would fold later "
+        "fields into a wrong value. Balance the braces or re-export it from a BibTeX tool.",
+    ),
+    "biblio.bib_field_syntax": (
+        "BibTeX 条目「{key}」（第 {line} 行）的字段写法不完整：{detail}。"
+        "字段需写成 `name = {{value}}`，字段之间用逗号分隔。",
+        "BibTeX entry {key!r} has an incomplete field at line {line}: {detail}. "
+        "Write fields as `name = {{value}}` and separate them with commas.",
+    ),
     "biblio.json_invalid": (
         "CSL-JSON 文献库无法解析：{reason}",
         "the CSL-JSON bibliography could not be parsed: {reason}",
@@ -774,6 +806,11 @@ _MESSAGES: dict[str, tuple[str, str]] = {
         "前置件 {pages} 节的内容与原件逐节点一致（这台机器没有 Word，没做版面验真），正文已灌入",
         "Front matter ({pages} sections) matches the original node by node; no Word here, so "
         "the layout was not checked. Body poured in",
+    ),
+    "pipeline.base_ok_structure_markup": (
+        "前置件 {pages} 节的内容与原件逐节点一致（底模含批注或修订标记，已跳过版面验真），正文已灌入",
+        "Front matter ({pages} sections) matches the original node by node; the base contains "
+        "comments or tracked revisions, so layout verification was skipped. Body poured in",
     ),
     "pipeline.blind_review_done": (
         "已清理文档属性（盲审）：作者、单位、自定义属性、缩略图、批注（含内容）与修订作者不再随成品带出。"
@@ -1193,10 +1230,10 @@ _MESSAGES: dict[str, tuple[str, str]] = {
     "extractor.note.tabs_limited": (
         "用了 {count} 个制表位（{where}）——本工具的 `点线制表位` 只能表达"
         "「右对齐 + 点线 + 落在版心右边界」那一种，其余的草稿里没法表达，"
-        "需要在 Word 里手工设（任意制表位见手册 §6）",
+        "需要在 Word 里手工设",
         "{count} tab stop(s) found ({where}) — this tool's `dot-leader-tab` can only express "
         "right-aligned + dot leader + at the right edge of the text block; the rest cannot be "
-        "expressed in the draft and must be set by hand in Word (see the manual §6)",
+        "expressed in the draft and must be set by hand in Word",
     ),
     "extractor.note.table_border_default": (
         "表格边框不是四种标准样式之一，已按三线表处理",

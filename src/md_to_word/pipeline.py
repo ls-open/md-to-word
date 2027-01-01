@@ -339,6 +339,28 @@ def _parse_format_spec(fmt_content: str, res: ExportResult) -> Optional[Template
         return None
 
 
+def _looks_like_format_file(path: Path) -> bool:
+    """Only name neighbouring `.txt` files that actually resemble a format spec.
+
+    A repository normally contains README.txt or other prose files. Treating every
+    `.txt` as a possible format makes every export noisy without helping the caller.
+    Content-based detection keeps real near-miss format files visible.
+    """
+    try:
+        if path.stat().st_size > 1_000_000:
+            return False
+        text, _encoding = read_text_file(path)
+        # `# schema:` is the format file's explicit identity marker. Keeping
+        # damaged or future-version drafts visible is more useful than parsing
+        # only perfect current-schema files.
+        return any(
+            line.lstrip("\ufeff \t\r\n").lower().startswith("# schema:")
+            for line in text.splitlines()[:80]
+        )
+    except (OSError, TextDecodeError):
+        return False
+
+
 def resolve_format(
     in_p: Path,
     res: ExportResult,
@@ -398,7 +420,11 @@ def resolve_format(
             res.format_source = f"file:{named}"
             res.messages.append(t("pipeline.txt_named", res.lang, path=named.name))
         else:
-            others = sorted(p.name for p in in_p.parent.glob("*.txt") if p.is_file())
+            others = sorted(
+                p.name
+                for p in in_p.parent.glob("*.txt")
+                if p.is_file() and _looks_like_format_file(p)
+            )
             if others:
                 shown = join_terms(others[:3], res.lang) + ("…" if len(others) > 3 else "")
                 # 这是「你以为在用、其实没用」：必须进 warnings，Agent 才会转述。
@@ -589,11 +615,31 @@ def _trial_export(
             resolved_format=(fmt_file, fmt_content),
             bibliography=bibliography,
         )
+    # 试导出不只是问一句「写不写得出来」。可选字体、文献 crossref、Git 来源等
+    # 提醒也在这条真实写出路径中产生，必须与正式导出一样回到调用方；否则
+    # `--validate-only` 会给出比正式导出更干净的一份结果。外层的预检与格式
+    # 解析已经记过同一批诊断，因此按内容去重，而不是整批丢弃或整批叠加。
+    for error in outcome.errors:
+        if error not in res.errors:
+            res.errors.append(error)
+    for warning in outcome.warnings:
+        if warning not in res.warnings:
+            res.warnings.append(warning)
+        if warning not in res.messages:
+            res.messages.append(warning)
+    known_diagnostics = set(res.diagnostics)
+    for diagnostic in outcome.diagnostics:
+        if diagnostic in known_diagnostics:
+            continue
+        known_diagnostics.add(diagnostic)
+        res.diagnostics.append(diagnostic)
+    for message in outcome.messages:
+        if message not in res.messages:
+            res.messages.append(message)
+
     if outcome.ok:
         return True
     res.returncode = EXIT_ERROR
-    res.errors.extend(outcome.errors)
-    res.diagnostics.extend(outcome.diagnostics)
     return False
 
 
@@ -682,7 +728,10 @@ def _model_asset_paths(model, base_dir: Path) -> list[Path]:
     def walk(blocks) -> None:
         for block in blocks:
             if isinstance(block, Figure):
-                found.append((base_dir / block.path).resolve())
+                # Keep the logical path the writer actually opens. Resolving a
+                # symlink here would hash its old target while the writer could
+                # later follow the link to a newly substituted target.
+                found.append(Path(os.path.abspath(base_dir / block.path)))
             elif isinstance(block, ListBlock):
                 for item in block.items:
                     walk(item.blocks)
@@ -717,6 +766,62 @@ def _optional_text_hash(path: Optional[Path]) -> Optional[str]:
     return hash_bytes(text.encode("utf-8"))
 
 
+@dataclass(frozen=True)
+class _BuildInputSnapshot:
+    """Paths and reread inputs that the embedded build record claims were compiled."""
+
+    manuscript: Path
+    format_file: Path
+    bibliography: Optional[Path]
+    assets: tuple[tuple[Path, Optional[str]], ...]
+    base: Optional[Path]
+    base_sha256: Optional[str]
+
+    def _all_paths(self) -> list[Path]:
+        paths = [self.manuscript, self.format_file]
+        if self.bibliography is not None:
+            paths.append(self.bibliography)
+        paths.extend(path for path, _digest in self.assets)
+        if self.base is not None:
+            paths.append(self.base)
+        return paths
+
+    def contains(self, candidate: Path) -> bool:
+        target = Path(os.path.abspath(candidate.expanduser()))
+        for path in self._all_paths():
+            if os.path.abspath(path) == os.fspath(target):
+                return True
+            try:
+                if os.path.samefile(path, target):
+                    return True
+            except OSError:
+                pass
+        return False
+
+    def changed_path(self) -> Optional[Path]:
+        """Return a file-backed input changed after its recorded hash.
+
+        稿件、格式与文献库正文由内存快照贯穿本轮构建，不再回读；只有写出时仍按
+        路径重新打开的图片资产和底模需要复核。
+        """
+        for path, expected_hash in self.assets:
+            if _optional_file_hash(path) != expected_hash:
+                return path
+        if self.base is not None and _optional_file_hash(self.base) != self.base_sha256:
+            return self.base
+        return None
+
+
+def _reject_changed_inputs(snapshot: _BuildInputSnapshot, res: ExportResult) -> bool:
+    changed = snapshot.changed_path()
+    if changed is None:
+        return False
+    _fail(res, "pipeline.input_changed", t(
+        "pipeline.input_changed", res.lang, path=changed,
+    ), file=changed)
+    return True
+
+
 def _build_export_info(
     *,
     options: ExportOptions,
@@ -732,18 +837,16 @@ def _build_export_info(
     csl_path: Optional[Path],
     base_path: Optional[Path],
     base_sha256: Optional[str] = None,
-) -> dict:
+) -> tuple[dict, _BuildInputSnapshot]:
     """Assemble the allowlisted export record after every effective input is known."""
 
     from md_to_word import __version__
 
     assets = _model_asset_paths(model, manuscript_path.parent)
-    asset_hash_cache: dict[Path, Optional[str]] = {}
-
-    def _cached_asset_hash(path: Path) -> Optional[str]:
-        if path not in asset_hash_cache:
-            asset_hash_cache[path] = _optional_file_hash(path)
-        return asset_hash_cache[path]
+    asset_items = tuple((path, _optional_file_hash(path)) for path in assets)
+    effective_base_hash = (
+        base_sha256 if base_sha256 is not None else _optional_file_hash(base_path)
+    )
 
     exported_at = (
         normalize_exported_at(options.exported_at)
@@ -759,10 +862,8 @@ def _build_export_info(
             hash_bytes(bib_text.encode("utf-8")) if bib_path is not None else None
         ),
         "csl_sha256": _optional_text_hash(csl_path),
-        "assets_sha256": [_cached_asset_hash(p) for p in assets],
-        "base_template_sha256": (
-            base_sha256 if base_sha256 is not None else _optional_file_hash(base_path)
-        ),
+        "assets_sha256": [digest for _path, digest in asset_items],
+        "base_template_sha256": effective_base_hash,
         "doc_lang": doc_lang,
         "options": {
             "blind_review": bool(options.blind_review),
@@ -787,7 +888,7 @@ def _build_export_info(
             trusted_roots=(Path(__file__).resolve().parent,),
         )
 
-    return make_export_info(
+    info = make_export_info(
         tool_version=__version__,
         exported_at=exported_at,
         build_components=components,
@@ -796,6 +897,15 @@ def _build_export_info(
         doc_lang=doc_lang,
         vcs=vcs,
     )
+    snapshot = _BuildInputSnapshot(
+        manuscript=manuscript_path,
+        format_file=fmt_file,
+        bibliography=bib_path,
+        assets=asset_items,
+        base=base_path,
+        base_sha256=effective_base_hash,
+    )
+    return info, snapshot
 
 
 def _postflight_failure(
@@ -826,6 +936,21 @@ def _postflight_failure(
     return None
 
 
+def _implicit_output_candidates(input_path: Path | str):
+    """省略输出时的固定命名序列，不依赖随机数。"""
+
+    base = Path(input_path).expanduser().resolve().with_suffix(".docx")
+    yield base
+    alternate = base.with_name(base.stem.removesuffix(".out") + ".out.docx")
+    if alternate != base:
+        yield alternate
+    stem = alternate.name.removesuffix(".out.docx")
+    index = 2
+    while True:
+        yield alternate.with_name(f"{stem}.out-{index}.docx")
+        index += 1
+
+
 def resolve_output_path(
     input_path: Path | str,
     output_path: Optional[Path | str] = None,
@@ -837,18 +962,42 @@ def resolve_output_path(
     """
     if output_path:
         return Path(output_path).expanduser().resolve()
-    candidate = Path(input_path).expanduser().resolve().with_suffix(".docx")
-    if not candidate.exists():
+    for candidate in _implicit_output_candidates(input_path):
+        if not candidate.exists():
+            return candidate
+
+
+def _publish_implicit(
+    staged: Path,
+    input_path: Path | str,
+    *,
+    protected_pdf_inputs: Optional[_BuildInputSnapshot] = None,
+) -> Path:
+    """原子认领一个尚不存在的隐式输出名，再替换为成稿。
+
+    `exists()` 与真正发布之间可能有另一个进程写出同名文件。这里用 `O_EXCL`
+    逐项认领，认领失败就顺延到下一个固定名字，因此不会互相覆盖，也不会出现
+    随机命名。若同时请求 `--pdf`，候选名对应的 PDF 若也是本次构建输入，同样
+    跳过，避免竞争改变 `.docx` 名后覆盖稿件引用的 PDF。
+    """
+    for candidate in _implicit_output_candidates(input_path):
+        if (
+            protected_pdf_inputs is not None
+            and protected_pdf_inputs.contains(candidate.with_suffix(".pdf"))
+        ):
+            continue
+        try:
+            fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+        except FileExistsError:
+            continue
+        os.close(fd)
+        try:
+            os.replace(staged, candidate)
+        except OSError:
+            candidate.unlink(missing_ok=True)
+            raise
         return candidate
-    candidate = candidate.with_name(candidate.stem.removesuffix(".out") + ".out.docx")
-    if not candidate.exists():
-        return candidate
-    stem = candidate.name.removesuffix(".out.docx")
-    for i in range(2, 100):
-        numbered = candidate.with_name(f"{stem}.out-{i}.docx")
-        if not numbered.exists():
-            return numbered
-    return candidate.with_name(f"{stem}.out-{os.urandom(4).hex()}.docx")
+    raise RuntimeError("unreachable: implicit output candidates are unbounded")
 
 
 def _resolved_output(options: ExportOptions) -> Path:
@@ -878,15 +1027,21 @@ def run_export_pipeline(options: ExportOptions) -> ExportResult:
     """执行导出；失败时若目标位置还躺着上一次的成品，明确提醒别拿错。"""
     out_p = _resolved_output(options)
     before = _output_snapshot(out_p)
-    pdf_p = out_p.with_suffix(".pdf") if (options.make_pdf and out_p) else None
-    before_pdf = _file_snapshot(pdf_p)
     res = _run_export_pipeline(options)
-    if options.make_pdf and pdf_p is not None and before_pdf is not None:
-        after_pdf = _file_snapshot(pdf_p)
-        if res.returncode == EXIT_PDF_SKIPPED and after_pdf is not None and after_pdf[:2] == before_pdf[:2]:
-            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(before_pdf[2]))
+    actual_pdf_p = (
+        res.output_docx.with_suffix(".pdf")
+        if options.make_pdf and res.output_docx is not None
+        else (out_p.with_suffix(".pdf") if options.make_pdf and out_p else None)
+    )
+    # 状态 3 表示本次没有发布 PDF；最终路径上若有文件，它一定不是本次产物。
+    # 用 `res.output_docx` 而不是起跑前预测的名字，才能覆盖并发顺延后的路径。
+    if options.make_pdf and actual_pdf_p is not None:
+        after_pdf = _file_snapshot(actual_pdf_p)
+        if res.returncode == EXIT_PDF_SKIPPED and after_pdf is not None:
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(after_pdf[2]))
             _warn(res, "pipeline.stale_pdf",
-                  t("pipeline.stale_pdf", res.lang, path=pdf_p, when=when), file=pdf_p)
+                  t("pipeline.stale_pdf", res.lang, path=actual_pdf_p, when=when),
+                  file=actual_pdf_p)
     if res.ok or out_p is None or before is None:
         return res
     try:
@@ -1143,7 +1298,13 @@ def _run_export_pipeline(
 
                     bib_data = load_bibliography(bib_text, res.lang)
                 if bib_data.problem:
-                    _fail(res, "gate.bib.invalid", bib_data.problem, file=bib_path)
+                    _fail(
+                        res,
+                        "gate.bib.invalid",
+                        bib_data.problem,
+                        file=bib_path,
+                        line=bib_data.problem_line,
+                    )
                     return res
                 citation_keys = set(bib_data.keys)
 
@@ -1193,7 +1354,7 @@ def _run_export_pipeline(
                         reason=join_terms(missing_keys[:5], res.lang),
                     ), file=in_p)
                     return res
-            export_info = _build_export_info(
+            export_info, build_inputs = _build_export_info(
                 options=options,
                 manuscript_path=in_p,
                 manuscript_text=manuscript_text,
@@ -1208,6 +1369,18 @@ def _run_export_pipeline(
                 base_path=base_plan.base if base_plan is not None else None,
                 base_sha256=base_plan.base_sha256 if base_plan is not None else None,
             )
+            if options.make_pdf:
+                pdf_target = out_p.with_suffix(".pdf")
+                if build_inputs.contains(pdf_target):
+                    _fail(res, "pipeline.output_pdf_is_dependency", t(
+                        "pipeline.output_pdf_is_dependency", res.lang, path=pdf_target,
+                    ), file=pdf_target)
+                    return res
+            if build_inputs.contains(out_p):
+                _fail(res, "pipeline.output_is_dependency", t(
+                    "pipeline.output_is_dependency", res.lang, path=out_p,
+                ), file=out_p)
+                return res
             recorded_vcs = export_info.get("vcs")
             if isinstance(recorded_vcs, dict):
                 if recorded_vcs.get("commit") is None:
@@ -1304,8 +1477,17 @@ def _run_export_pipeline(
 
         # 10. 普通导出：门禁全过之后才把临时产物换到目标路径
         if not options.base_template:
+            if _reject_changed_inputs(build_inputs, res):
+                return res
             try:
-                os.replace(render_target, out_p)
+                if options.output_path:
+                    os.replace(render_target, out_p)
+                else:
+                    out_p = _publish_implicit(
+                        render_target,
+                        in_p,
+                        protected_pdf_inputs=build_inputs if options.make_pdf else None,
+                    )
             except OSError as exc:
                 _fail(res, "pipeline.write_failed",
                       t("pipeline.write_failed", res.lang, path=out_p, err=exc), file=out_p)
@@ -1385,8 +1567,17 @@ def _run_export_pipeline(
                 logger.info("✓ " + t("pipeline.numeric_ok", res.lang))
             if options.blind_review and not _blind_review(res, injected_target, out_p):
                 return res
+            if _reject_changed_inputs(build_inputs, res):
+                return res
             try:
-                os.replace(injected_target, out_p)
+                if options.output_path:
+                    os.replace(injected_target, out_p)
+                else:
+                    out_p = _publish_implicit(
+                        injected_target,
+                        in_p,
+                        protected_pdf_inputs=build_inputs if options.make_pdf else None,
+                    )
             except OSError as exc:
                 _fail(res, "pipeline.write_failed",
                       t("pipeline.write_failed", res.lang, path=out_p, err=exc), file=out_p)
@@ -1394,7 +1585,12 @@ def _run_export_pipeline(
             injected_target = None
             res.output_docx = out_p
             # 「逐页一致」只有真排过版才说得出口
-            key = "pipeline.base_ok" if outcome.layout_verified else "pipeline.base_ok_structure"
+            if outcome.layout_verified:
+                key = "pipeline.base_ok"
+            elif outcome.layout_skip_reason == "markup":
+                key = "pipeline.base_ok_structure_markup"
+            else:
+                key = "pipeline.base_ok_structure"
             logger.info("✓ " + t(key, res.lang, pages=outcome.cover_sections))
 
         # 12. 可选 PDF 渲染 (Visual QA)

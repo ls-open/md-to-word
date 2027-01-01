@@ -38,13 +38,13 @@ def test_long_acceptance_rejects_invalid_counts(args: list[str]) -> None:
     assert proc.returncode == 2, proc.stdout + proc.stderr
 
 
-def test_acceptance_guide_check_is_not_silently_skipped() -> None:
-    """`&&` 左边的失败会被 set -e 放过；--guide 必须始终验 Agent 指南。"""
+def test_acceptance_checks_the_single_manual_and_removed_entry() -> None:
+    """安装验收必须确认唯一手册进包，且旧 guide 入口确实已经删除。"""
     script = (ROOT / "scripts" / "acceptance.sh").read_text(encoding="utf-8")
-    assert '--lang en --guide' in script
-    assert '--lang zh --guide' in script
-    assert '--guide（默认）不是 Agent 指南' in script
-    assert 'resources/guide_zh.md' in script
+    assert 'resources/manual.md' in script
+    assert 'GUIDE_CODE=$?' in script and '"$GUIDE_CODE" -eq 2' in script
+    assert 'unrecognized arguments: --guide' in script
+    assert 'for f in resources/guide.md' not in script
     assert '| grep -q "Markdown" && echo' not in script
 
 

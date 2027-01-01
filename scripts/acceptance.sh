@@ -2,7 +2,7 @@
 # acceptance.sh — 发布前的安装验收：建包 → 干净 venv 安装 → 把所有入口跑一遍。
 #
 # 为什么单独一遍：测试跑的是源码树，用户拿到的是 wheel。两者之间会漏东西——
-# `guide.md` 没进包、控制台脚本指向错的模块、依赖少写一个，测试全绿但装完不能用。
+# `manual.md` 没进包、控制台脚本指向错的模块、依赖少写一个，测试全绿但装完不能用。
 # 每次发版前跑一次，比事后去 PyPI 上发现问题便宜得多。
 #
 # 用法: bash scripts/acceptance.sh
@@ -41,16 +41,16 @@ BIN="$TMP/venv/bin"
 step "命令行入口"
 "$BIN/md-to-word" --version
 "$BIN/md-to-word" --contract >/dev/null && echo "   --contract ok"
-"$BIN/md-to-word" --guide | head -1 | grep -q "Markdown" || {
-    echo "   --guide（默认）不是 Agent 指南"; exit 1;
+set +e
+"$BIN/md-to-word" --guide >"$TMP/guide.out" 2>"$TMP/guide.err"
+GUIDE_CODE=$?
+set -e
+[ "$GUIDE_CODE" -eq 2 ] || { echo "   --guide 应以用法错误退出 2，实际为 $GUIDE_CODE"; exit 1; }
+test ! -s "$TMP/guide.out" || { echo "   --guide 不应写出指南内容"; exit 1; }
+grep -q "unrecognized arguments: --guide" "$TMP/guide.err" || {
+    echo "   --guide 失败原因不是未知参数："; cat "$TMP/guide.err"; exit 1;
 }
-"$BIN/md-to-word" --lang en --guide | head -1 | grep -q "Markdown" || {
-    echo "   --guide --lang en 不是 Agent 指南"; exit 1;
-}
-"$BIN/md-to-word" --lang zh --guide | head -1 | grep -q "Markdown" || {
-    echo "   --guide --lang zh 不是 Agent 指南"; exit 1;
-}
-echo "   --guide 始终输出 Agent 指南 ok"
+echo "   旧 --guide 入口已按未知参数删除"
 "$BIN/md-to-word-template" --help >/dev/null && echo "   md-to-word-template ok"
 # MCP 的 SDK 是可选依赖，这里只验入口点接线：参数表在 import SDK 之前建好，
 # 没装 `[mcp]` 时 `--help` 也应当可用。
@@ -62,17 +62,19 @@ step "AI 操作员黑盒场景"
 
 step "包内文档"
 SITE=$("$TMP/venv/bin/python" -c "import md_to_word, pathlib; print(pathlib.Path(md_to_word.__file__).parent)")
-for f in resources/guide.md resources/guide_zh.md \
-         resources/manual.md resources/manual_en.md; do
-    test -f "$SITE/$f" || { echo "   缺少 $f"; exit 1; }
+test -f "$SITE/resources/manual.md" || { echo "   缺少 resources/manual.md"; exit 1; }
+# 反向也查一遍：源里已经没有的文档，不能因为 build/ 残留又混进 wheel。
+for stale in resources/guide.md resources/guide_zh.md resources/manual_en.md resources/SKILL.md; do
+    if [ -e "$SITE/$stale" ]; then
+        echo "   wheel 里混入了已删除的文档：$stale"
+        exit 1
+    fi
 done
-# 反向也查一遍：源里已经没有的文档，不能因为 build/ 残留又混进 wheel
-stale=$(find "$SITE/resources" -maxdepth 1 -name 'manual-thesis*' | head -1)
-if [ -n "$stale" ]; then
-    echo "   wheel 里混入了已删除的文档：$(basename "$stale")"
+if find "$SITE/resources" -maxdepth 1 -name 'manual-thesis*' | grep -q .; then
+    echo "   wheel 里混入了已删除的文档：manual-thesis*"
     exit 1
 fi
-echo "   guide + 两册手册（中英各一）都在，且没有残留旧文档"
+echo "   唯一手册已在包内，且没有残留旧文档"
 
 step "init → 导出"
 mkdir "$TMP/work" && cd "$TMP/work"
@@ -83,7 +85,7 @@ test -f hello.docx
 
 step "契约 JSON、导前预检与失败路径"
 "$BIN/md-to-word" --contract --json |
-    "$TMP/venv/bin/python" -c 'import json,sys; d=json.load(sys.stdin); assert d["version"] and d["presets"] and d["cli_json_keys"], d'
+    "$TMP/venv/bin/python" -c 'import json,sys,pathlib; d=json.load(sys.stdin); assert d["version"] and d["presets"] and d["cli_json_keys"] and pathlib.Path(d["manual"]).is_file() and "guides" not in d and "manuals" not in d, d'
 echo "   --contract --json 可解析"
 "$BIN/md-to-word" hello.md --validate-only >/dev/null
 echo "   --validate-only 通过"

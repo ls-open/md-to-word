@@ -58,7 +58,7 @@ fi
 cat >&2 <<'MSG'
 找不到实现：本目录缺 src/md_to_word，也没有已安装的 md-to-word。
 
-  pip install md-to-word-docx      # 改用 pip 分发的版本
+    pip install "md-to-word-docx>=6.2.0"      # 改用 pip 分发的版本
 
 或重新获取完整仓库（自带 src/）。
 MSG

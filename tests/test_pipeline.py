@@ -241,13 +241,15 @@ def _write_manuscript(tmp_path: Path) -> Path:
 
 
 def test_unpicked_txt_files_are_named(tmp_path: Path) -> None:
-    """没传 -f 时只认 `format.txt`；旁边的 .txt 一概不猜，但要在提醒里点名。
+    """没传 -f 时只认 `format.txt`；旁边的格式草稿不猜，但要在提醒里点名。
 
     猜「唯一那个 .txt 大概是格式文件」看着贴心，实则是把笔记当格式用——静默用错格式，
     比直接不认它难查得多。不猜，但也不能装作没看见：用户以为它生效了才是真问题。
     """
     (tmp_path / "doc.md").write_text("# 引言\n\n正文。\n", encoding="utf-8")
-    (tmp_path / "随手记.txt").write_text("这是笔记\n", encoding="utf-8")
+    (tmp_path / "随手记.txt").write_text(
+        "# schema: 1\n正文：宋体 12pt\n坏行：不存在\n", encoding="utf-8",
+    )
 
     result = run_export_pipeline(
         ExportOptions(input_path=tmp_path / "doc.md", output_path=tmp_path / "doc.docx")
@@ -256,6 +258,19 @@ def test_unpicked_txt_files_are_named(tmp_path: Path) -> None:
     assert result.returncode == 0, result.errors
     assert any("随手记.txt" in msg for msg in result.messages), result.messages
     assert any("格式文件" in msg for msg in result.messages), result.messages
+
+
+def test_prose_txt_files_do_not_create_repeated_warnings(tmp_path: Path) -> None:
+    (tmp_path / "paper.md").write_text("# 引言\n\n正文。\n", encoding="utf-8")
+    (tmp_path / "README.txt").write_text("Project notes, not a format spec.\n", encoding="utf-8")
+
+    result = run_export_pipeline(ExportOptions(
+        input_path=tmp_path / "paper.md",
+        output_path=tmp_path / "paper.docx",
+    ))
+
+    assert result.ok, result.errors
+    assert not any(d.code == "pipeline.txt_ignored" for d in result.diagnostics)
 
 
 def test_contract_cheatsheet_needs_no_manuscript(capsys) -> None:
@@ -324,24 +339,17 @@ def test_json_output_survives_an_internal_error(tmp_path: Path, capsys, monkeypa
     assert "Traceback" in captured.err, "traceback 仍要留给维护者，不能静默"
 
 
-def test_guide_is_readable_without_the_skill_directory(capsys) -> None:
-    """只装了 pip 包的人也要能一条命令读到「按什么顺序做」。
+def test_contract_points_to_the_manual_and_guide_option_is_gone(capsys) -> None:
+    """包内只有一册手册；旧的分发副本不再以命令入口出现。"""
+    from md_to_word.cli import build_parser, main
 
-    主要操作者是 AI：`--guide` 始终给 Agent 操作指南，不按消息语言换成人类速览。
-    中文速览仍随包发布，但由 README 与 `--contract` 的路径提供给真人读者。
-    """
-    from md_to_word.cli import main
-
-    assert main(["--guide"]) == 0
+    assert main(["--contract"]) == 0
     out = capsys.readouterr().out
-    assert "Read this before the first run" in out and "## 1. The work, in order" in out
+    assert "manual.md" in out and "guide" not in out.lower()
 
-    assert main(["--guide", "--lang", "zh"]) == 0
-    assert capsys.readouterr().out == out
-
-    assert main(["--guide", "--lang", "en"]) == 0
-    english = capsys.readouterr().out
-    assert english == out
+    with pytest.raises(SystemExit) as exc:
+        build_parser("zh").parse_args(["--guide"])
+    assert exc.value.code == 2
 
 
 def test_init_writes_an_exportable_pair(tmp_path: Path, capsys) -> None:
@@ -497,6 +505,43 @@ def test_the_success_line_does_not_claim_a_page_check_that_never_ran(
     text = " | ".join(lines)
     assert "逐页一致" not in text, f"没排过版却说逐页一致：{text}"
     assert "逐节点一致" in text, text
+
+
+def test_markup_skip_is_not_reported_as_missing_word(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    """有 Word 但主动跳过版面验真时，不能说成这台机器没有 Word。"""
+    import zipfile
+
+    import md_to_word.pipeline as pipeline_mod
+    from md_to_word.visual_qa import word_pdf
+
+    keys: list[str] = []
+    real_t = pipeline_mod.t
+
+    def record(key, *args, **kwargs):
+        keys.append(key)
+        return real_t(key, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline_mod, "t", record)
+    monkeypatch.setattr(word_pdf, "can_render_word_pdf", lambda: (True, "ok"))
+
+    base = _two_section_base(tmp_path / "base.docx")
+    with zipfile.ZipFile(base, "a") as archive:
+        archive.writestr("word/comments.xml", "<comments/>")
+    manuscript = tmp_path / "m.md"
+    manuscript.write_text("# 第一章 绪论\n\n正文。\n", encoding="utf-8")
+
+    result = run_export_pipeline(ExportOptions(
+        input_path=manuscript,
+        output_path=tmp_path / "o.docx",
+        base_template=str(base),
+        cover_sections=1,
+    ))
+
+    assert result.returncode == 0, result.errors
+    assert "pipeline.base_ok_structure_markup" in keys
+    assert "pipeline.base_ok_structure" not in keys
 
 
 def test_the_output_says_which_version_and_format_made_it(tmp_path: Path) -> None:
@@ -701,7 +746,7 @@ def test_one_build_parses_bibliography_once(
         encoding="utf-8",
     )
     real_load = biblio.load_bibliography
-    real_iter = bibtex._iter_entries
+    real_iter = bibtex._iter_entries_located
     calls = 0
     iter_calls = 0
 
@@ -716,7 +761,7 @@ def test_one_build_parses_bibliography_once(
         yield from real_iter(text)
 
     monkeypatch.setattr(biblio, "load_bibliography", counted_load)
-    monkeypatch.setattr(bibtex, "_iter_entries", counted_iter)
+    monkeypatch.setattr(bibtex, "_iter_entries_located", counted_iter)
     options = ExportOptions(
         input_path=manuscript,
         output_path=tmp_path / "paper.docx",
