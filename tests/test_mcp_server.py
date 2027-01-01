@@ -636,14 +636,16 @@ def test_resolve_markdown_source_raw_content():
     p.unlink()
 
 
-def test_mcp_missing_markdown_path_is_an_error() -> None:
+def test_mcp_missing_markdown_path_is_an_error(tmp_path: Path) -> None:
     """路径拼错不能当成正文导出成一份“内容是路径”的 docx。"""
+    missing = tmp_path / "definitely-missing" / "paper.md"
+
     async def _run():
         server = create_mcp_server()
         # 语种显式给：稿件不存在时没有正文可判语种，默认按项目主语言中文。
         res = await server.call_tool(
             "compile_markdown",
-            {"manuscript_path": "/definitely/missing/paper.md", "lang": "en"},
+            {"manuscript_path": str(missing), "lang": "en"},
         )
         assert not res.is_error
         data = res.structured_content
